@@ -82,6 +82,15 @@ CREATE TABLE IF NOT EXISTS "broker_master" (
   PRIMARY KEY ("id")
 );
 
+-- Table: "broker_gropu"
+CREATE TABLE IF NOT EXISTS "broker_gropu" (
+  "id" SERIAL PRIMARY KEY,
+  "main_broker_name" TEXT NOT NULL,
+  "sub_broker_name" TEXT NOT NULL,
+  "supp_name" TEXT NOT NULL,
+  "created_at" TIMESTAMPTZ DEFAULT now()
+);
+
 -- Table: "closing_stock"
 CREATE TABLE IF NOT EXISTS "closing_stock" (
   "id" UUID DEFAULT gen_random_uuid() NOT NULL,

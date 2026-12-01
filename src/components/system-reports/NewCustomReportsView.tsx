@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { exportToCSV } from '../../utils/exportHelpers';
-import { ReportFilterCriteria } from '../../services/systemReportEngine';
+import { ReportFilterCriteria, createBrokerGroupResolver } from '../../services/systemReportEngine';
 import { calculateWeightTolerance } from '../../lib/weightTolerance';
 import { ExcessShortSettlementModal } from '../ExcessShortSettlementModal';
 import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../../lib/mrNumberUtils';
@@ -100,7 +100,9 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           matMismatchRes,
           sattaMismatchRes,
           scpDedRes,
-          sattaBaseRatesRes
+          sattaBaseRatesRes,
+          brokerMasterRes,
+          brokerGroupRes
         ] = await Promise.all([
           supabase.from('purchase_master').select('*').order('created_at', { ascending: false }),
           supabase.from('final_arrival').select('*').order('date', { ascending: false }),
@@ -115,7 +117,9 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           supabase.from('material_mismatch').select('*').then(r => r, () => ({ data: [] })),
           supabase.from('satta_mismatch').select('*').then(r => r, () => ({ data: [] })),
           supabase.from('sauda_check_point_deductions').select('*').order('updated_at', { ascending: false }).then(r => r, () => ({ data: [] })),
-          supabase.from('satta_base_rates').select('*').order('start_date', { ascending: false }).order('created_at', { ascending: false }).then(r => r, () => ({ data: [] }))
+          supabase.from('satta_base_rates').select('*').order('start_date', { ascending: false }).order('created_at', { ascending: false }).then(r => r, () => ({ data: [] })),
+          supabase.from('broker_master').select('*').then(r => r, () => ({ data: [] })),
+          supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] }))
         ]);
 
         const rawPos = poRes.data || [];
@@ -130,6 +134,22 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
         const rawSattaMismatches = (sattaMismatchRes as any)?.data || [];
         const rawScpDeductions = (scpDedRes as any)?.data || [];
         const rawSattaBaseRates = (sattaBaseRatesRes as any)?.data || [];
+        const rawBrokerMaster = (brokerMasterRes as any)?.data || [];
+        const rawBrokerGroups = (brokerGroupRes as any)?.data || [];
+
+        const brokerMasterMap = new Map<string, string>();
+        rawBrokerMaster.forEach((b: any) => {
+          const code = String(b.brok_code || b.broker_code || b.code || '').trim().toUpperCase();
+          const name = String(b.brok_name || b.broker_name || b.name || '').trim();
+          if (code && name) brokerMasterMap.set(code, name);
+          if (name) brokerMasterMap.set(name.toUpperCase(), name);
+        });
+        const brokerGroupResolver = createBrokerGroupResolver(rawBrokerGroups);
+        const resolveReportBroker = (rawBrk?: any, rawSup?: any, fallback: string = 'DIRECT'): string => {
+          const clean = String(rawBrk || '').trim();
+          const masterName = clean ? (brokerMasterMap.get(clean.toUpperCase()) || clean) : '';
+          return brokerGroupResolver.resolveBroker(masterName, String(rawSup || '').trim(), fallback).toUpperCase().trim();
+        };
 
         const cleanPoKey = (s: any) =>
           String(s || '')
@@ -241,7 +261,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             poNo: rawPoNo.toUpperCase(),
             poDate: String(rec.po_date || rec.date || rec.s_date || rec.created_at || '').split('T')[0],
             supplier: String(rec.supplier || rec.supplier_name || 'UNKNOWN SUPPLIER').toUpperCase().trim(),
-            broker: String(rec.broker || rec.broker_name || 'DIRECT').toUpperCase().trim(),
+            broker: resolveReportBroker(rec.broker || rec.broker_name, rec.supplier || rec.supplier_name, 'DIRECT'),
             area: String(rec.area || rec.agency || 'MAIN AREA').toUpperCase().trim(),
             agency: String(rec.agency || '-').toUpperCase().trim(),
             totalQty,
@@ -518,14 +538,19 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
               poRec?.supplier ||
               'UNKNOWN SUPPLIER'
             ).toUpperCase().trim(),
-            broker: String(
+            broker: resolveReportBroker(
               insp.broker_name ||
               insp.broker ||
               matchedFa?.broker ||
               matchedTmr?.broker ||
-              poRec?.broker ||
+              poRec?.broker,
+              insp.supplier_name ||
+              insp.supplier ||
+              matchedFa?.supplier ||
+              matchedTmr?.supplier ||
+              poRec?.supplier,
               'DIRECT'
-            ).toUpperCase().trim(),
+            ),
             lorryNumber: String(
               insp.lorry_number ||
               insp.lorry_no ||
@@ -567,7 +592,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             settDate: String(s.sett_date || s.mr_date || s.created_at || '').split('T')[0],
             poNo: s.po_no || fa.po_no || '-',
             supplier: String(s.supplier || fa.supplier || 'UNKNOWN').toUpperCase().trim(),
-            broker: String(s.broker || fa.broker || 'DIRECT').toUpperCase().trim(),
+            broker: resolveReportBroker(s.broker || fa.broker, s.supplier || fa.supplier, 'DIRECT'),
             materialValue: matVal,
             challanApmc,
             actualApmc,
@@ -617,7 +642,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             graceDays: Number(po.grace_days || 0),
             deliveryPenaltyRate: Number(po.delivery_penalty || po.shipment_penalty || 0),
             supplier: String(po.supplier || po.supplier_name || '').toUpperCase().trim(),
-            broker: String(po.broker || po.broker_name || '').toUpperCase().trim()
+            broker: resolveReportBroker(po.broker || po.broker_name, po.supplier || po.supplier_name, '')
           };
           poDeliveryMap.set(key, entry);
           extractPoSuffixKeys(po.po_no || po.po_number || po.contract_po_no).forEach(sk => {
@@ -645,7 +670,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             graceDays: Number(cp.grace_days ?? existing?.graceDays ?? 0),
             deliveryPenaltyRate: Number(cp.delivery_penalty || cp.shipment_penalty || existing?.deliveryPenaltyRate || 0),
             supplier: String(cp.supplier || cp.supplier_name || existing?.supplier || '').toUpperCase().trim(),
-            broker: String(cp.broker || cp.broker_name || existing?.broker || '').toUpperCase().trim()
+            broker: resolveReportBroker(cp.broker || cp.broker_name || existing?.broker, cp.supplier || cp.supplier_name || existing?.supplier, '')
           };
 
           keys.forEach(k => poDeliveryMap.set(k, entry));
@@ -882,14 +907,15 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
               'UNKNOWN'
             ).toUpperCase().trim();
 
-            const brokerName = String(
+            const brokerName = resolveReportBroker(
               poInfo?.broker ||
               tmr?.broker ||
               fa?.broker ||
               mi?.broker_name ||
-              sett?.broker ||
+              sett?.broker,
+              supplierName,
               'DIRECT'
-            ).toUpperCase().trim();
+            );
 
             const calcBreakdown = (weightQtl > 0 && penaltyRate > 0)
               ? `Due: ${deliveryToDate || '-'} → Temp Arr: ${tempArrivalDate || '-'} (${weightQtl} Qtl × ${detentionDays}d × ₹${penaltyRate})`
@@ -1062,9 +1088,11 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             savedDed?.supplier || cp?.supplier || cp?.supplier_name || cp?.supp_name || 'UNKNOWN SUPPLIER'
           ).toUpperCase().trim();
 
-          const broker = String(
-            savedDed?.broker || cp?.broker || cp?.broker_name || 'DIRECT'
-          ).toUpperCase().trim();
+          const broker = resolveReportBroker(
+            savedDed?.broker || cp?.broker || cp?.broker_name,
+            supplier,
+            'DIRECT'
+          );
 
           const area = String(cp?.area || cp?.location || '').toUpperCase().trim();
           const agency = String(cp?.agency || '').toUpperCase().trim();

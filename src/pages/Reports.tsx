@@ -206,7 +206,8 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       'payment_master',
       'mr_settlement_master',
       'material_mismatch',
-      'satta_mismatch'
+      'satta_mismatch',
+      'broker_gropu'
     ],
     skipInitialLoad: true
   });
@@ -227,8 +228,8 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
 
       if (filters.financialYear && t.financialYear !== filters.financialYear) return false;
       if (filters.month && t.month !== filters.month) return false;
-      if (filters.broker && t.broker !== filters.broker) return false;
-      if (filters.supplier && t.supplier !== filters.supplier) return false;
+      if (filters.broker && (t.broker || '').trim().toUpperCase() !== filters.broker.trim().toUpperCase()) return false;
+      if (filters.supplier && (t.supplier || '').trim().toUpperCase() !== filters.supplier.trim().toUpperCase()) return false;
       if (filters.agency) {
         const matchesDetail = Array.isArray(t.detailAgencies) && t.detailAgencies.includes(filters.agency);
         const parts = (t.agency || '').split(',').map(p => p.trim());

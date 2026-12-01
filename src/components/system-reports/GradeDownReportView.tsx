@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { exportToCSV } from '../../utils/exportHelpers';
-import { ReportFilterCriteria } from '../../services/systemReportEngine';
+import { ReportFilterCriteria, createBrokerGroupResolver } from '../../services/systemReportEngine';
 import { extractInspectionMrNo } from '../../lib/mrNumberUtils';
 import { HorizontalRankBarChart } from '../reports/charts/HorizontalRankBarChart';
 import { HistogramChart } from '../reports/charts/HistogramChart';
@@ -91,13 +91,15 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         return;
       }
 
-      const [inspRes, inspDetRes, settRes, settDetRes, scpRes, poRes] = await Promise.all([
+      const [inspRes, inspDetRes, settRes, settDetRes, scpRes, poRes, brokerMasterRes, brokerGroupRes] = await Promise.all([
         supabase.from('material_inspection').select('*').order('created_at', { ascending: false }),
         supabase.from('material_inspection_details').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('mr_settlement_master').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('mr_settlement_detail').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('sauda_check_point').select('*').then(r => r, () => ({ data: [] })),
-        supabase.from('purchase_master').select('*').then(r => r, () => ({ data: [] }))
+        supabase.from('purchase_master').select('*').then(r => r, () => ({ data: [] })),
+        supabase.from('broker_master').select('*').then(r => r, () => ({ data: [] })),
+        supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] }))
       ]);
 
       const inspections = inspRes.data || [];
@@ -106,6 +108,22 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
       const settDetails = (settDetRes as any)?.data || [];
       const scps = (scpRes as any)?.data || [];
       const pos = (poRes as any)?.data || [];
+      const rawBrokerMaster = (brokerMasterRes as any)?.data || [];
+      const rawBrokerGroups = (brokerGroupRes as any)?.data || [];
+
+      const brokerMasterMap = new Map<string, string>();
+      rawBrokerMaster.forEach((b: any) => {
+        const code = String(b.brok_code || b.broker_code || b.code || '').trim().toUpperCase();
+        const name = String(b.brok_name || b.broker_name || b.name || '').trim();
+        if (code && name) brokerMasterMap.set(code, name);
+        if (name) brokerMasterMap.set(name.toUpperCase(), name);
+      });
+      const brokerGroupResolver = createBrokerGroupResolver(rawBrokerGroups);
+      const resolveReportBroker = (rawBrk?: any, rawSup?: any): string => {
+        const clean = String(rawBrk || '').trim();
+        const masterName = clean ? (brokerMasterMap.get(clean.toUpperCase()) || clean) : '';
+        return brokerGroupResolver.resolveBroker(masterName, String(rawSup || '').trim(), 'DIRECT').trim().toUpperCase();
+      };
 
       // Exact PO metadata lookup
       const poMetaMap = new Map<string, any>();
@@ -113,9 +131,10 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         const k = normPoKey(p.po_no || p.contract_po_no || p.sauda_no);
         if (k) {
           const prev = poMetaMap.get(k) || {};
+          const resolvedSup = p.supplier || p.challan_supplier || prev.supplier || 'UNKNOWN';
           poMetaMap.set(k, {
-            broker: p.broker || prev.broker || 'DIRECT',
-            supplier: p.supplier || p.challan_supplier || prev.supplier || 'UNKNOWN',
+            broker: resolveReportBroker(p.broker || prev.broker, resolvedSup),
+            supplier: resolvedSup,
             area: p.area || prev.area || 'UNASSIGNED',
             agency: p.agency || prev.agency || '-',
             grade: p.grade || p.quality || prev.grade || '-'
@@ -176,8 +195,8 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         const settInfo = settGdByMr.get(mk);
 
         const mrDate = String(insp.mr_date || insp.date || insp.arrival_date || insp.created_at || '').split('T')[0];
-        const broker = String(insp.broker_name || insp.broker || poMeta?.broker || 'DIRECT').trim().toUpperCase();
         const supplier = String(insp.supplier_name || insp.supplier || poMeta?.supplier || 'UNKNOWN SUPPLIER').trim().toUpperCase();
+        const broker = resolveReportBroker(insp.broker_name || insp.broker || poMeta?.broker, supplier);
         const area = String(insp.area || poMeta?.area || 'UNASSIGNED AREA').trim().toUpperCase();
         const agency = String(insp.agency || poMeta?.agency || '-').trim().toUpperCase();
         const lorryNo = String(insp.lorry_number || insp.lorry_no || '-').trim().toUpperCase();

@@ -40,3 +40,15 @@ export {
   calculateExecutiveOverviewMetrics,
   calculateMillInspectionRankings
 } from './system-reports/systemReportMetrics';
+
+export type {
+  BrokerGroupRow,
+  BrokerGroupResolver
+} from './system-reports/brokerGroupResolver';
+
+export {
+  createBrokerGroupResolver,
+  isDirectBrokerName,
+  isValidSupplierForDirectFallback,
+  resolveBusinessDimensionBroker
+} from './system-reports/brokerGroupResolver';

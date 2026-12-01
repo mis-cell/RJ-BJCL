@@ -996,6 +996,19 @@ export async function runDatabaseMigrations() {
           ALTER TABLE IF EXISTS agency_master ADD COLUMN IF NOT EXISTS area_name TEXT;
           ALTER TABLE IF EXISTS agency_master ADD COLUMN IF NOT EXISTS area_code TEXT;
 
+          -- Broker group mapping table for Reports section
+          CREATE TABLE IF NOT EXISTS broker_gropu (
+            id SERIAL PRIMARY KEY,
+            main_broker_name TEXT NOT NULL,
+            sub_broker_name TEXT NOT NULL,
+            supp_name TEXT NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          ALTER TABLE IF EXISTS broker_gropu DISABLE ROW LEVEL SECURITY;
+          CREATE INDEX IF NOT EXISTS idx_broker_gropu_main ON broker_gropu(main_broker_name);
+          CREATE INDEX IF NOT EXISTS idx_broker_gropu_sub ON broker_gropu(sub_broker_name);
+          CREATE INDEX IF NOT EXISTS idx_broker_gropu_supp ON broker_gropu(supp_name);
+
           -- Performance Indexes to prevent Disk I/O depletion
           CREATE INDEX IF NOT EXISTS idx_sauda_master_no ON sauda_master(sauda_no);
           CREATE INDEX IF NOT EXISTS idx_sauda_master_created ON sauda_master(created_at DESC);

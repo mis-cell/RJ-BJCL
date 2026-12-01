@@ -226,6 +226,7 @@ const TABLE_UNIQUE_KEYS: Record<string, string[]> = {
   unit_master: ['id', 'unit_name'],
   supply_master: ['id', 'supp_code'],
   broker_master: ['id', 'brok_code'],
+  broker_gropu: ['id'],
   area_master: ['id', 'area_code'],
   agency_master: ['id'],
   grade_master: ['id', 'grade_code'],
@@ -308,6 +309,7 @@ async function ensureDatabaseIntegrity() {
   } catch (_) {}
 
   await ensureAgencyMasterOneTimeImport().catch(() => {});
+  await ensureBrokerGropuOneTimeImport().catch(() => {});
   await ensureDuplicateClubbingCleanupOnce().catch(() => {});
 }
 
@@ -1016,6 +1018,169 @@ async function ensureAgencyMasterOneTimeImport(): Promise<void> {
     agencyImportPromise = null;
   });
   return agencyImportPromise;
+}
+
+let brokerGropuImportPromise: Promise<void> | null = null;
+
+async function ensureBrokerGropuOneTimeImport(): Promise<void> {
+  if (brokerGropuImportPromise) return brokerGropuImportPromise;
+  brokerGropuImportPromise = (async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS "app_one_time_migrations" (
+          "migration_key" TEXT PRIMARY KEY,
+          "applied_at" TIMESTAMPTZ DEFAULT NOW(),
+          "details" TEXT
+        )
+      `);
+
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS "broker_gropu" (
+          "id" SERIAL PRIMARY KEY,
+          "main_broker_name" TEXT NOT NULL,
+          "sub_broker_name" TEXT NOT NULL,
+          "supp_name" TEXT NOT NULL,
+          "created_at" TIMESTAMPTZ DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_broker_gropu_main" ON "broker_gropu" ("main_broker_name")`);
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_broker_gropu_sub" ON "broker_gropu" ("sub_broker_name")`);
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_broker_gropu_supp" ON "broker_gropu" ("supp_name")`);
+      tableColumnsCache.delete('broker_gropu');
+
+      const migrationKey = 'broker_gropu_csv_import_once_v1';
+      const onceCheck = await client.query(
+        `SELECT 1 FROM "app_one_time_migrations" WHERE "migration_key" = $1 LIMIT 1`,
+        [migrationKey]
+      );
+
+      if ((onceCheck.rowCount || 0) === 0) {
+        let importedCount = 0;
+        const cntRes = await client.query(`SELECT COUNT(*)::int AS cnt FROM "broker_gropu"`);
+        const currentCount = Number(cntRes.rows?.[0]?.cnt ?? 0);
+
+        if (currentCount === 0) {
+          interface BrokerGropuSeedRow {
+            id: number;
+            main_broker_name: string;
+            sub_broker_name: string;
+            supp_name: string;
+          }
+
+          let seedRows: BrokerGropuSeedRow[] = [];
+          const jsonSeedPath = path.resolve(process.cwd(), 'scripts', 'broker_gropu_once.json');
+          if (fs.existsSync(jsonSeedPath)) {
+            const rawJson = fs.readFileSync(jsonSeedPath, 'utf8');
+            const parsed = JSON.parse(rawJson);
+            if (Array.isArray(parsed)) {
+              seedRows = parsed
+                .filter(
+                  (r: any) =>
+                    r &&
+                    Number.isFinite(Number(r.id)) &&
+                    String(r.main_broker_name || '').trim() !== '' &&
+                    String(r.sub_broker_name || '').trim() !== '' &&
+                    String(r.supp_name || '').trim() !== ''
+                )
+                .map((r: any) => ({
+                  id: Number(r.id),
+                  main_broker_name: String(r.main_broker_name).trim(),
+                  sub_broker_name: String(r.sub_broker_name).trim(),
+                  supp_name: String(r.supp_name).trim(),
+                }));
+            }
+          } else {
+            const csvSeedPath = path.resolve(
+              process.cwd(),
+              'public',
+              'assets',
+              'aistudio',
+              'broker_group_3c4cd712.csv'
+            );
+            if (fs.existsSync(csvSeedPath)) {
+              const rawCsv = fs.readFileSync(csvSeedPath, 'utf8');
+              const lines = rawCsv.split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean);
+              for (let i = 1; i < lines.length; i++) {
+                const parts = lines[i].split(',');
+                if (parts.length !== 4) continue;
+                const id = Number(parts[0].trim());
+                const main_broker_name = parts[1].trim();
+                const sub_broker_name = parts[2].trim();
+                const supp_name = parts[3].trim();
+                if (Number.isFinite(id) && main_broker_name && sub_broker_name && supp_name) {
+                  seedRows.push({ id, main_broker_name, sub_broker_name, supp_name });
+                }
+              }
+            }
+          }
+
+          const batchSize = 200;
+          for (let i = 0; i < seedRows.length; i += batchSize) {
+            const batch = seedRows.slice(i, i + batchSize);
+            const insParams: any[] = [];
+            const valueGroups: string[] = [];
+            for (const row of batch) {
+              insParams.push(
+                row.id,
+                row.main_broker_name,
+                row.sub_broker_name,
+                row.supp_name
+              );
+              const base = insParams.length - 3;
+              valueGroups.push(`($${base}, $${base + 1}, $${base + 2}, $${base + 3})`);
+            }
+            if (valueGroups.length > 0) {
+              const res = await client.query(
+                `INSERT INTO "broker_gropu" ("id", "main_broker_name", "sub_broker_name", "supp_name")
+                 VALUES ${valueGroups.join(', ')}
+                 ON CONFLICT ("id") DO NOTHING`,
+                insParams
+              );
+              importedCount += res.rowCount || 0;
+            }
+          }
+
+          if (importedCount > 0) {
+            await client.query(`
+              DO $$
+              DECLARE seq_name TEXT;
+              BEGIN
+                SELECT pg_get_serial_sequence('"broker_gropu"', 'id') INTO seq_name;
+                IF seq_name IS NOT NULL THEN
+                  EXECUTE format('SELECT setval(%L, COALESCE((SELECT MAX("id") FROM "broker_gropu"), 1))', seq_name);
+                END IF;
+              END $$;
+            `);
+            console.log(`[DB One-Time Import] Imported ${importedCount} rows into public.broker_gropu (one-time only).`);
+          }
+        }
+
+        await client.query(
+          `INSERT INTO "app_one_time_migrations" ("migration_key", "details")
+           VALUES ($1, $2)
+           ON CONFLICT ("migration_key") DO NOTHING`,
+          [
+            migrationKey,
+            currentCount === 0
+              ? `Imported ${importedCount} rows once into broker_gropu; CSV seed disconnected.`
+              : `Skipped import (broker_gropu already had ${currentCount} rows); CSV seed disconnected.`
+          ]
+        );
+      }
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  })().finally(() => {
+    brokerGropuImportPromise = null;
+  });
+  return brokerGropuImportPromise;
 }
 
 /**
@@ -2434,6 +2599,7 @@ export async function recoverMissingDataFromAllSources(): Promise<{
     { table: 'marka_master', pk: 'id' },
     { table: 'supply_master', pk: 'id' },
     { table: 'broker_master', pk: 'id' },
+    { table: 'broker_gropu', pk: 'id' },
     { table: 'agency_master', pk: 'id' },
     { table: 'area_master', pk: 'id' },
     { table: 'grade_master', pk: 'id' },

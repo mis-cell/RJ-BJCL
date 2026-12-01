@@ -38,8 +38,8 @@ export const matchesFilters = (
   if (!filters) return true;
 
   // 2. Filter dropdowns
-  if (filters.supplier && supplier && !supplier.toLowerCase().includes(filters.supplier.toLowerCase())) return false;
-  if (filters.broker && broker && !broker.toLowerCase().includes(filters.broker.toLowerCase())) return false;
+  if (filters.supplier && !(supplier || '').toLowerCase().includes(filters.supplier.toLowerCase())) return false;
+  if (filters.broker && !(broker || '').toLowerCase().includes(filters.broker.toLowerCase())) return false;
   if (filters.area && area && !area.toLowerCase().includes(filters.area.toLowerCase())) return false;
   if (filters.agency && agency && !agency.toLowerCase().includes(filters.agency.toLowerCase())) return false;
   if (filters.po && poNo && !poNo.toLowerCase().includes(filters.po.toLowerCase())) return false;

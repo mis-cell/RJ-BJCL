@@ -128,7 +128,12 @@ export const Priority2Analysis: React.FC<Priority2AnalysisProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
               {groupedData.map((row, idx) => {
-                const rowTxns = filtered.filter(t => String(t[dimension] || 'UNASSIGNED') === row.key);
+                const rowTxns = filtered.filter(t => {
+                  if (dimension === 'broker' || dimension === 'supplier') {
+                    return String(t[dimension] || 'UNASSIGNED').trim().toUpperCase() === row.key.trim().toUpperCase();
+                  }
+                  return String(t[dimension] || 'UNASSIGNED') === row.key;
+                });
 
                 return (
                   <tr

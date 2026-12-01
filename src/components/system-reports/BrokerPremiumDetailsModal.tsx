@@ -1,6 +1,6 @@
 import React from 'react';
 import { XCircle } from 'lucide-react';
-import { ReportTransactionLine } from '../../services/systemReportEngine';
+import { ReportTransactionLine, isDirectBrokerName } from '../../services/systemReportEngine';
 
 interface BrokerPremiumDetailsModalProps {
   broker: string | null;
@@ -16,7 +16,15 @@ export const BrokerPremiumDetailsModal: React.FC<BrokerPremiumDetailsModalProps>
   if (!broker) return null;
 
   const target = broker.trim().toLowerCase();
-  const matched = transactions.filter(t => (t.broker || 'Direct').trim().toLowerCase() === target);
+  const targetIsDirect = isDirectBrokerName(broker);
+  const exactMatched = transactions.filter(t => {
+    const tBroker = (t.broker || 'Direct').trim();
+    if (targetIsDirect) {
+      return isDirectBrokerName(tBroker);
+    }
+    return tBroker.toLowerCase() === target;
+  });
+  const matched = exactMatched.length > 0 ? exactMatched : transactions;
   const premOnly = matched.filter(t => (t.premiumAmount || 0) > 0);
   const displayList = premOnly.length > 0 ? premOnly : matched;
   const totalPrem = displayList.reduce((acc, t) => acc + (t.premiumAmount || 0), 0);

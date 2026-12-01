@@ -18,7 +18,9 @@ import {
   ReportTransactionLine,
   PaymentOperationsVoucher,
   groupTransactionsByDimension,
-  calculateMillInspectionRankings
+  calculateMillInspectionRankings,
+  resolveBusinessDimensionBroker,
+  isDirectBrokerName
 } from '../../services/systemReportEngine';
 import { HorizontalRankBarChart } from '../reports/charts/HorizontalRankBarChart';
 import { BrokerPremiumDetailsModal } from './BrokerPremiumDetailsModal';
@@ -120,7 +122,10 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
   const [rankMetric, setRankMetric] = useState<'score' | 'value'>('score');
 
   const brokerMillRankings = useMemo(
-    () => calculateMillInspectionRankings(filteredMillInspections, 'broker'),
+    () =>
+      calculateMillInspectionRankings(filteredMillInspections, 'broker', {
+        useSupplierForDirectBroker: true
+      }),
     [filteredMillInspections]
   );
 
@@ -128,7 +133,9 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
   const [selectedPremiumBroker, setSelectedPremiumBroker] = useState<{ name: string; txns: ReportTransactionLine[] } | null>(null);
 
   const groupedData = useMemo(() => {
-    const raw = groupTransactionsByDimension(filtered, dimension);
+    const raw = groupTransactionsByDimension(filtered, dimension, {
+      useSupplierForDirectBroker: mode === 'business'
+    });
     return [...raw].sort((a, b) => {
       if (dimension === 'month') return a.key.localeCompare(b.key);
       if (sortBy === 'qty') return b.quantityMT - a.quantityMT;
@@ -137,7 +144,7 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
       if (sortBy === 'deduction') return b.deductionAmount - a.deductionAmount;
       return b.purchaseValue - a.purchaseValue;
     });
-  }, [filtered, dimension, sortBy]);
+  }, [filtered, dimension, sortBy, mode]);
 
   // =========================================================================
   // REPORT 2 DATA: SAUDA CHECK POINT TO MILL INSPECTION
@@ -263,12 +270,13 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
 
     filteredPaymentOperations.forEach((p, idx) => {
       if (Number(p.premiumAmount || 0) <= 0) return;
-      const bKey = (p.broker && p.broker.trim() && p.broker.trim() !== '-')
+      const bDisplay = (p.broker && p.broker.trim() && p.broker.trim() !== '-')
         ? p.broker.trim()
         : 'Direct / Unassigned';
+      const bKey = bDisplay.toUpperCase();
       if (!map.has(bKey)) {
         map.set(bKey, {
-          key: bKey,
+          key: bDisplay,
           voucherCount: 0,
           mrSet: new Set<string>(),
           quantityQtl: 0,
@@ -482,7 +490,15 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono tabular-nums text-[11px] text-slate-700">
                 {groupedData.map((row, idx) => {
-                  const rowTxns = filtered.filter(t => String(t[dimension] || 'UNASSIGNED') === row.key);
+                  const rowTxns = filtered.filter(t => {
+                    if (dimension === 'broker') {
+                      return resolveBusinessDimensionBroker(t.broker, t.supplier).trim().toUpperCase() === row.key.trim().toUpperCase();
+                    }
+                    if (dimension === 'supplier') {
+                      return String(t.supplier || 'UNASSIGNED').trim().toUpperCase() === row.key.trim().toUpperCase();
+                    }
+                    return String(t[dimension] || 'UNASSIGNED') === row.key;
+                  });
                   return (
                     <tr
                       key={row.key}
@@ -626,7 +642,13 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
           }
           onBarClick={(item) => {
             const name = item.fullName || item.label;
-            const subTxns = filtered.filter(t => String(t[rankEntity] || 'UNASSIGNED').toUpperCase() === name.toUpperCase());
+            const targetUpper = name.trim().toUpperCase();
+            const subTxns = filtered.filter(t => {
+              if (rankEntity === 'broker' && targetUpper === 'DIRECT / UNASSIGNED') {
+                return isDirectBrokerName(t.broker);
+              }
+              return String(t[rankEntity] || 'UNASSIGNED').trim().toUpperCase() === targetUpper;
+            });
             onDrillDown(`${entityLabel.toUpperCase()}: ${name}`, subTxns);
           }}
         />
@@ -666,7 +688,13 @@ export const UnifiedBusinessAnalysisView: React.FC<UnifiedBusinessAnalysisViewPr
                   </tr>
                 ) : (
                   millRankings.map((item, idx) => {
-                    const subTxns = filtered.filter(t => String(t[rankEntity] || 'UNASSIGNED').toUpperCase() === item.key.toUpperCase());
+                    const targetUpper = item.key.trim().toUpperCase();
+                    const subTxns = filtered.filter(t => {
+                      if (rankEntity === 'broker' && targetUpper === 'DIRECT / UNASSIGNED') {
+                        return isDirectBrokerName(t.broker);
+                      }
+                      return String(t[rankEntity] || 'UNASSIGNED').trim().toUpperCase() === targetUpper;
+                    });
                     const tierCls =
                       item.tier === 'Excellent'
                         ? 'bg-emerald-100 text-emerald-800 border-emerald-200'

@@ -25,6 +25,7 @@ import {
   getSeasonalMoistureLimit,
   ActiveMoistureRule
 } from "./shortExcessCalculator";
+import { createBrokerGroupResolver } from "./brokerGroupResolver";
 
 export interface LoadedSystemReportData {
   allTransactions: ReportTransactionLine[];
@@ -97,7 +98,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         scpDeductions,
         materialMismatches,
         sattaMismatches,
-        moistureLogicRows
+        moistureLogicRows,
+        brokerGroupRows
       ] = await Promise.all([
         dbModule.fetchAll('purchase_master').catch(() => []),
         dbModule.fetchAll('purchase_detail_master').catch(() => []),
@@ -127,7 +129,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         dbModule.fetchAll('sauda_check_point_deductions').catch(() => []),
         dbModule.fetchAll('material_mismatch').catch(() => []),
         dbModule.fetchAll('satta_mismatch').catch(() => []),
-        dbModule.fetchAll('moisture_logic').catch(() => [])
+        dbModule.fetchAll('moisture_logic').catch(() => []),
+        dbModule.fetchAll('broker_gropu').catch(() => [])
       ]);
 
     const inspections = [...(rawMatInspections || []), ...(rawMillInspMasters || [])].filter((r: any) => {
@@ -149,6 +152,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       }
     });
 
+    const brokerGroupResolver = createBrokerGroupResolver(brokerGroupRows || []);
+    const resolveGroupedBroker = (rawBroker?: any, rawSupplier?: any, defaultValue: string = 'Direct'): string => {
+      const cleanRaw = String(rawBroker || '').trim();
+      const masterResolved = cleanRaw ? (brokerMap.get(cleanRaw.toUpperCase()) || cleanRaw) : '';
+      return brokerGroupResolver.resolveBroker(masterResolved, rawSupplier, defaultValue);
+    };
+
     const mrToMasterMap = new Map<string, any>();
     const poToBrokerMap = new Map<string, string>();
     const mrToBrokerMap = new Map<string, string>();
@@ -158,9 +168,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     (pos || []).forEach((p: any) => {
       const pNo = String(p.po_no || '').trim().toUpperCase();
       const brk = String(p.broker || '').trim();
+      const supp = String(p.supplier || p.challan_supplier || p.party_name || '').trim();
       const sNo = String(p.sauda_no || '').trim();
       if (pNo) {
-        if (brk) poToBrokerMap.set(pNo, brokerMap.get(brk.toUpperCase()) || brk);
+        if (brk) poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
         if (sNo) poToSaudaMap.set(pNo, sNo);
       }
     });
@@ -169,8 +180,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const pNo = String(s.po_no || '').trim().toUpperCase();
       const sNo = String(s.sauda_no || '').trim();
       const brk = String(s.broker || '').trim();
+      const supp = String(s.supplier || s.challan_supplier || s.party_name || '').trim();
       if (pNo) {
-        if (brk) poToBrokerMap.set(pNo, brokerMap.get(brk.toUpperCase()) || brk);
+        if (brk) poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
         if (sNo) poToSaudaMap.set(pNo, sNo);
       }
     });
@@ -178,22 +190,24 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     (saudas || []).forEach((s: any) => {
       const sNo = String(s.sauda_no || '').trim().toUpperCase();
       const brk = String(s.broker || '').trim();
+      const supp = String(s.supplier || s.challan_supplier || '').trim();
       if (sNo && brk) {
-        saudaToBrokerMap.set(sNo, brokerMap.get(brk.toUpperCase()) || brk);
+        saudaToBrokerMap.set(sNo, resolveGroupedBroker(brk, supp, 'Direct'));
       }
     });
 
     (mrSettMaster || []).forEach((m: any) => {
       const mrNo = String(m.mr_no || '').trim().toUpperCase();
+      const supp = String(m.supplier || m.supplier_name || '').trim();
       if (mrNo) {
         mrToMasterMap.set(mrNo, m);
         const brk = String(m.broker || '').trim();
-        if (brk) mrToBrokerMap.set(mrNo, brokerMap.get(brk.toUpperCase()) || brk);
+        if (brk) mrToBrokerMap.set(mrNo, resolveGroupedBroker(brk, supp, 'Direct'));
       }
       const pNo = String(m.po_no || '').trim().toUpperCase();
       const brk = String(m.broker || '').trim();
       if (pNo && brk) {
-        poToBrokerMap.set(pNo, brokerMap.get(brk.toUpperCase()) || brk);
+        poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
       }
     });
 
@@ -222,8 +236,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       });
     };
 
-    const getBrokerEntry = (name: string) => {
-      const cleanName = brokerMap.get(name.toUpperCase()) || name || 'Direct';
+    const getBrokerEntry = (name: string, supplierName?: string) => {
+      const cleanName = resolveGroupedBroker(name, supplierName, 'Direct');
       const upper = cleanName.toUpperCase();
       if (!brokerSettlementMap[upper]) {
         brokerSettlementMap[upper] = {
@@ -268,7 +282,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!rawBrk && poNo) rawBrk = poToBrokerMap.get(poNo) || '';
       if (!rawBrk && saudaNo) rawBrk = saudaToBrokerMap.get(saudaNo) || '';
 
-      const { entry, cleanName } = getBrokerEntry(rawBrk);
+      const { entry, cleanName } = getBrokerEntry(rawBrk, String(s.supplier || s.supplier_name || '').trim());
 
       const moistClaim = Number(s.moist_claim ?? s.claim_moisture ?? s.summary_delivery_claim ?? 0);
       const moistSett = Number(s.moist_sett ?? 0);
@@ -341,7 +355,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!rawBrk && poNo) rawBrk = poToBrokerMap.get(poNo) || '';
       if (!rawBrk && saudaNo) rawBrk = saudaToBrokerMap.get(saudaNo) || '';
 
-      const { entry, cleanName } = getBrokerEntry(rawBrk);
+      const { entry, cleanName } = getBrokerEntry(rawBrk, String(m.supplier || m.supplier_name || '').trim());
 
       const mrDetails = detailsByMr.get(mrNo) || [];
       let mrMoistClaim = 0;
@@ -463,7 +477,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         processedMrKeySet.add(mrNo);
         let rawBrk = String(d.broker || '').trim();
         if (!rawBrk && mrNo) rawBrk = mrToBrokerMap.get(mrNo) || '';
-        const { entry, cleanName } = getBrokerEntry(rawBrk);
+        const { entry, cleanName } = getBrokerEntry(rawBrk, String(d.supplier || d.supplier_name || '').trim());
 
         const moistClaim = Number(d.moist_claim || 0);
         const moistSett = Number(d.moist_sett || 0);
@@ -525,7 +539,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!processedMrKeySet.has(mrNo)) {
         let rawBrk = String(m.broker || '').trim();
         if (!rawBrk && mrNo) rawBrk = mrToBrokerMap.get(mrNo) || '';
-        const { entry, cleanName } = getBrokerEntry(rawBrk);
+        const { entry, cleanName } = getBrokerEntry(rawBrk, String(m.supplier || m.supplier_name || '').trim());
         const moistClaim = Number(m.moist_claim || 0);
         const moistSett = Number(m.moist_sett || 0);
         const dustClaim = Number(m.dust_claim || 0);
@@ -599,7 +613,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!rawBrk && poNo) rawBrk = poToBrokerMap.get(poNo) || '';
       if (!rawBrk && saudaNo) rawBrk = saudaToBrokerMap.get(saudaNo) || '';
 
-      const { entry, cleanName } = getBrokerEntry(rawBrk);
+      const { entry, cleanName } = getBrokerEntry(rawBrk, String(insp.supplier_name || insp.supplier || insp.party_name || '').trim());
 
       // Extract values strictly from the specified database mappings:
       // Moisture Sett (%): claim_moisture
@@ -1538,7 +1552,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         shortExcessByPo.set(pk, Math.max(shortExcessByPo.get(pk) || 0, item.deductionAmount));
       }
       const resolvedSup = supplyMap.get(item.supplier.toUpperCase()) || item.supplier || 'Direct Supplier';
-      const resolvedBrk = brokerMap.get(item.broker.toUpperCase()) || item.broker || 'Direct';
+      const resolvedBrk = resolveGroupedBroker(item.broker, resolvedSup, 'Direct');
       const resolvedAg = item.agency && !isInvalidAgency(item.agency) ? (agencyMap.get(item.agency.toUpperCase()) || item.agency) : 'Direct Purchase / Head Office';
       const resolvedAr = item.area && !isInvalidArea(item.area) ? (areaMap.get(item.area.toUpperCase()) || item.area) : 'Unassigned Area';
       const isoDate = normalizeToISODate(item.saudaDate);
@@ -1623,7 +1637,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
 
       const rawBrk = String(po.broker || '').trim();
-      const broker = brokerMap.get(rawBrk.toUpperCase()) || rawBrk || 'Direct';
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
 
       const details = findPoDetails(poNo, saudaNo, po.po_id || po.id);
 
@@ -1892,11 +1906,11 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const saudaNo = String(insp.sauda_no || (poKey ? poToSaudaMap.get(poKey) : '') || rawPo).trim();
       const scpMeta = (poKey ? scpMetaByKey.get(poKey) : undefined) || (saudaNo ? scpMetaByKey.get(normKey(saudaNo)) : undefined);
 
-      const rawBrk = String(insp.broker_name || insp.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
-      const broker = brokerMap.get(rawBrk.toUpperCase()) || rawBrk || 'Direct';
-
       const rawSup = String(insp.supplier_name || insp.supplier || insp.party_name || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+
+      const rawBrk = String(insp.broker_name || insp.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
 
       const rawAg = String(insp.agency || scpMeta?.agency || '').trim();
       const agency = rawAg && !isInvalidAgency(rawAg) ? (agencyMap.get(rawAg.toUpperCase()) || rawAg) : (scpMeta?.agency || 'Direct Purchase / Head Office');
@@ -2091,11 +2105,11 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
       const inspMeta = (mrNo ? mrQualityMetaMap.get(normKey(mrNo)) : undefined) || (mk ? mrQualityMetaMap.get(mk) : undefined);
 
-      const rawBrk = String(p.broker || p.broker_name || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || (mrNo ? mrToBrokerMap.get(normKey(mrNo)) : '') || '').trim();
-      const broker = brokerMap.get(rawBrk.toUpperCase()) || rawBrk || 'Direct';
-
       const rawSup = String(p.supplier || p.supplier_name || p.party_name || inspMeta?.supplier || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+
+      const rawBrk = String(p.broker || p.broker_name || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || (mrNo ? mrToBrokerMap.get(normKey(mrNo)) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
 
       const agency = inspMeta?.agency || scpMeta?.agency || 'Direct Purchase / Head Office';
       const area = inspMeta?.area || scpMeta?.area || 'Unassigned Area';
@@ -2150,10 +2164,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
       const inspMeta = (pm.mrNo ? mrQualityMetaMap.get(normKey(pm.mrNo)) : undefined) || (mk ? mrQualityMetaMap.get(mk) : undefined);
 
-      const rawBrk = String(pm.broker || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
-      const broker = brokerMap.get(rawBrk.toUpperCase()) || rawBrk || 'Direct';
       const rawSup = String(pm.supplier || pm.partyName || inspMeta?.supplier || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrk = String(pm.broker || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
       const date = normalizeToISODate(pm.paymentDate || '');
 
       paymentOperations.push({
@@ -2196,10 +2210,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const poNo = String(f.po_no || f.contract_no || f.contract_po_no || f.sauda_no || '').trim();
       const poKey = normKey(poNo);
       const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
-      const rawBrk = String(f.broker || f.broker_name || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
-      const broker = brokerMap.get(rawBrk.toUpperCase()) || rawBrk || 'Direct';
       const rawSup = String(f.supplier || f.supplier_name || f.challan_supplier || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrk = String(f.broker || f.broker_name || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
       const date = normalizeToISODate(f.date || f.arrival_date || f.final_arrival_date || f.created_at || '');
 
       const candidateKeys = [
@@ -2321,7 +2335,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     };
 
     // Populate master lists for dropdowns and totals
-    const brokerSet = new Set<string>();
+    const brokerSetMap = new Map<string, string>();
+    const addMasterBroker = (name?: string) => {
+      const clean = String(name || '').trim();
+      if (!clean || clean === '-' || clean.toUpperCase() === 'DIRECT') return;
+      const upper = clean.toUpperCase();
+      if (!brokerSetMap.has(upper)) brokerSetMap.set(upper, clean);
+    };
     const supplierSet = new Set<string>();
     const agencySet = new Set<string>();
     const areaSet = new Set<string>();
@@ -2331,9 +2351,12 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const saudaSet = new Set<string>();
     const poSet = new Set<string>();
 
+    brokerGroupResolver.mainBrokers.forEach(mb => addMasterBroker(mb));
     (brokers || []).forEach((b: any) => {
       const name = String(b.brok_name || b.broker_name || b.name || '').trim();
-      if (name && name.toUpperCase() !== 'DIRECT' && name !== '-') brokerSet.add(name);
+      if (name && name.toUpperCase() !== 'DIRECT' && name !== '-') {
+        addMasterBroker(resolveGroupedBroker(name, '', ''));
+      }
     });
     (suppliers || []).forEach((s: any) => {
       const name = String(s.supp_name || s.supply_name || s.supplier_name || s.name || '').trim();
@@ -2353,7 +2376,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     });
 
     transactionLines.forEach(t => {
-      if (t.broker && t.broker !== 'Direct') brokerSet.add(t.broker);
+      if (t.broker && t.broker !== 'Direct') addMasterBroker(t.broker);
       if (t.supplier && t.supplier !== 'Unassigned Supplier' && t.supplier !== 'Direct Supplier') supplierSet.add(t.supplier);
       if (Array.isArray(t.detailAgencies) && t.detailAgencies.length > 0) {
         t.detailAgencies.forEach(ag => {
@@ -2372,6 +2395,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (t.saudaNo) saudaSet.add(t.saudaNo);
       if (t.poNo && t.poNo !== 'Pending P.O.') poSet.add(t.poNo);
     });
+    millInspectionRecords.forEach(m => {
+      if (m.broker && m.broker !== 'Direct') addMasterBroker(m.broker);
+    });
+    paymentOperations.forEach(p => {
+      if (p.broker && p.broker !== 'Direct') addMasterBroker(p.broker);
+    });
+    const brokerSet = new Set<string>(brokerSetMap.values());
 
     // Build Consolidated ALL PO Summary across Sauda Desk, Sauda Check Point, and Final PO
     const resolveSupplierName = (raw?: string) => {
@@ -2379,10 +2409,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!c) return 'Unassigned Supplier';
       return supplyMap.get(c.toUpperCase()) || c;
     };
-    const resolveBrokerName = (raw?: string) => {
-      const c = String(raw || '').trim();
-      if (!c) return 'Direct';
-      return brokerMap.get(c.toUpperCase()) || c;
+    const resolveBrokerName = (raw?: string, supplier?: string) => {
+      return resolveGroupedBroker(raw, supplier, 'Direct');
     };
     const resolveAgencyName = (raw?: string) => {
       const c = String(raw || '').trim();
@@ -2427,7 +2455,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           month: getYearMonth(s.date || s.b_date || s.created_at),
           financialYear: getFinancialYear(s.date || s.b_date || s.created_at),
           supplier: resolveSupplierName(s.supplier || s.challan_supplier),
-          broker: resolveBrokerName(s.broker),
+          broker: resolveBrokerName(s.broker, resolveSupplierName(s.supplier || s.challan_supplier)),
           agency: resolveAgencyName(s.agency),
           area: resolveAreaName(s.area),
           grade: resolveGradeName(s.quality || s.grade, '', sNo, s.po_no),
@@ -2463,7 +2491,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           month: getYearMonth(scp.po_date || scp.contract_date || scp.created_at),
           financialYear: getFinancialYear(scp.po_date || scp.contract_date || scp.created_at),
           supplier: resolveSupplierName(scp.supplier || scp.challan_supplier),
-          broker: resolveBrokerName(scp.broker),
+          broker: resolveBrokerName(scp.broker, resolveSupplierName(scp.supplier || scp.challan_supplier)),
           agency: resolveAgencyName(scp.agency),
           area: resolveAreaName(scp.area),
           grade: resolveGradeName(scp.grade, '', sNo, pNo),

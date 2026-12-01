@@ -9,6 +9,7 @@ import {
   SystemReportDataset
 } from '../../types/systemReport.types';
 import { isInvalidAgency } from './systemReportSanitizers';
+import { resolveBusinessDimensionBroker } from './brokerGroupResolver';
 
 export interface MillInspectionRankingRow {
   key: string;
@@ -73,8 +74,8 @@ export function filterByReportCriteria<
 
     if (filters.financialYear && item.financialYear && item.financialYear !== filters.financialYear) return false;
     if (filters.month && item.month && item.month !== filters.month) return false;
-    if (filters.broker && (item.broker || '') !== filters.broker) return false;
-    if (filters.supplier && (item.supplier || '') !== filters.supplier) return false;
+    if (filters.broker && (item.broker || '').trim().toUpperCase() !== filters.broker.trim().toUpperCase()) return false;
+    if (filters.supplier && (item.supplier || '').trim().toUpperCase() !== filters.supplier.trim().toUpperCase()) return false;
     if (filters.agency) {
       const aStr = item.agency || '';
       const parts = aStr.split(',').map(p => p.trim());
@@ -269,7 +270,8 @@ export function calculateExecutiveOverviewMetrics(params: {
 
 export function calculateMillInspectionRankings(
   millInspections: MillInspectionQualityRecord[],
-  entity: 'broker' | 'supplier'
+  entity: 'broker' | 'supplier',
+  options?: { useSupplierForDirectBroker?: boolean }
 ): MillInspectionRankingRow[] {
   const map = new Map<string, {
     key: string;
@@ -297,7 +299,12 @@ export function calculateMillInspectionRankings(
   }>();
 
   millInspections.forEach((rec, idx) => {
-    const rawName = entity === 'broker' ? rec.broker : rec.supplier;
+    const rawName =
+      entity === 'broker'
+        ? (options?.useSupplierForDirectBroker
+            ? resolveBusinessDimensionBroker(rec.broker, rec.supplier)
+            : rec.broker)
+        : rec.supplier;
     const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ');
     const key = cleaned && cleaned !== '-'
       ? cleaned.toUpperCase()
@@ -507,8 +514,8 @@ export function calculateReportMetrics(txns: ReportTransactionLine[]): SystemRep
 
     if (t.poNo && t.poNo !== 'Pending P.O.' && t.poNo !== '-') poSet.add(t.poNo);
     if (t.saudaNo && t.saudaNo !== '-') saudaSet.add(t.saudaNo);
-    if (t.supplier && t.supplier !== 'Unassigned Supplier' && t.supplier !== '-') supplierSet.add(t.supplier);
-    if (t.broker && t.broker !== 'Direct' && t.broker !== '-') brokerSet.add(t.broker);
+    if (t.supplier && t.supplier !== 'Unassigned Supplier' && t.supplier !== '-') supplierSet.add(t.supplier.trim().toUpperCase());
+    if (t.broker && t.broker.trim().toUpperCase() !== 'DIRECT' && t.broker !== '-') brokerSet.add(t.broker.trim().toUpperCase());
     if (t.agency && t.agency !== '-') agencySet.add(t.agency);
     if (t.area && t.area !== '-') areaSet.add(t.area);
     if (t.grade && t.grade !== '-' && t.grade.toUpperCase() !== 'NORMAL' && t.grade.toUpperCase() !== 'STANDARD GRADE' && t.grade.toUpperCase() !== 'NORMAL GRADE') gradeSet.add(t.grade);
@@ -597,7 +604,8 @@ export function calculateReportMetrics(txns: ReportTransactionLine[]): SystemRep
 // Group transactions by any dimension for Business Analysis & Rankings
 export function groupTransactionsByDimension(
   txns: ReportTransactionLine[],
-  dimension: 'broker' | 'agency' | 'area' | 'grade' | 'supplier' | 'month' | 'saudaNo' | 'poNo'
+  dimension: 'broker' | 'agency' | 'area' | 'grade' | 'supplier' | 'month' | 'saudaNo' | 'poNo',
+  options?: { useSupplierForDirectBroker?: boolean }
 ) {
   if (dimension === 'agency') {
     txns = txns.map(t => {
@@ -642,11 +650,20 @@ export function groupTransactionsByDimension(
   }>();
 
   txns.forEach(t => {
-    const rawVal = t[dimension] || 'UNASSIGNED';
-    const key = String(rawVal);
-    if (!map.has(key)) {
-      map.set(key, {
-        key,
+    const rawVal =
+      dimension === 'broker'
+        ? (options?.useSupplierForDirectBroker
+            ? resolveBusinessDimensionBroker(t.broker, t.supplier)
+            : (String(t.broker || '').trim() || 'Direct'))
+        : (t[dimension] || 'UNASSIGNED');
+    const displayKey = String(rawVal).trim() || (dimension === 'broker' ? 'Direct' : 'UNASSIGNED');
+    const mapKey =
+      dimension === 'broker' || dimension === 'supplier'
+        ? displayKey.toUpperCase()
+        : displayKey;
+    if (!map.has(mapKey)) {
+      map.set(mapKey, {
+        key: displayKey,
         quantityMT: 0,
         arrivedMT: 0,
         pendingMT: 0,
@@ -670,7 +687,7 @@ export function groupTransactionsByDimension(
       });
     }
 
-    const cur = map.get(key)!;
+    const cur = map.get(mapKey)!;
     cur.quantityMT += t.quantityMT;
     cur.arrivedMT += t.arrivedWeightMT;
     cur.pendingMT += t.pendingWeightMT;
