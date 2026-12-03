@@ -59,6 +59,7 @@ import SettlementPrintModal from "../components/settlement/SettlementPrintModal"
 import SettlementAuditOverwriteModal from "../components/settlement/SettlementAuditOverwriteModal";
 import SettlementDeleteModal from "../components/settlement/SettlementDeleteModal";
 import SettlementSuccessModal from "../components/settlement/SettlementSuccessModal";
+import TdsEligibilityModal from "../components/tds/TdsEligibilityModal";
 
 export default function MrSettlement({ 
   onClose, 
@@ -91,6 +92,8 @@ export default function MrSettlement({
     showAuditOverwriteModal,
     setShowAuditOverwriteModal,
     auditOverwriteInfo,
+    tdsPopupInfo,
+    setTdsPopupInfo,
     masterData,
     saudaDeductionRecord,
     detailCols,
@@ -447,6 +450,12 @@ export default function MrSettlement({
         mrNo={deleteConfirmMr}
         onClose={() => setDeleteConfirmMr(null)}
         onConfirm={(mrNo) => executeDeleteSettlement(mrNo)}
+      />
+
+      {/* Post-Settlement TDS Eligibility Popup (> ₹50 Lakh FY Supplier Limit) */}
+      <TdsEligibilityModal
+        info={tdsPopupInfo}
+        onClose={() => setTdsPopupInfo(null)}
       />
     </div>
   );

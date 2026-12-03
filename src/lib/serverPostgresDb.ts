@@ -247,7 +247,8 @@ const TABLE_UNIQUE_KEYS: Record<string, string[]> = {
   tolerance_policy: ['id', 'policy_name'],
   tolerance_policy_master: ['id', 'policy_name'],
   production_records: ['id'],
-  moisture_logic: ['id']
+  moisture_logic: ['id'],
+  tds_deduct: ['id', 'mr_no']
 };
 
 // Composite conflict keys for rate/matrix tables
@@ -300,6 +301,44 @@ async function ensureDatabaseIntegrity() {
         `ALTER TABLE IF EXISTS "temporary_material_received" ADD COLUMN IF NOT EXISTS "phota" TEXT`
       ).catch(() => {});
       tableColumnsCache.delete('temporary_material_received');
+
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS "tds_deduct" (
+          "id" UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+          "tds_voucher_no" TEXT,
+          "financial_year" TEXT NOT NULL,
+          "mr_no" TEXT NOT NULL UNIQUE,
+          "po_no" TEXT,
+          "settlement_id" TEXT,
+          "settlement_date" DATE,
+          "bill_no" TEXT,
+          "bill_date" DATE,
+          "supplier_name" TEXT NOT NULL,
+          "supplier_code" TEXT,
+          "supplier_pan" TEXT,
+          "mr_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+          "cumulative_fy_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+          "tds_rate" NUMERIC(6, 4) DEFAULT 0.1000 NOT NULL,
+          "tds_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+          "is_eligible" BOOLEAN DEFAULT true NOT NULL,
+          "payment_status" TEXT DEFAULT 'PENDING' NOT NULL,
+          "payment_voucher_no" TEXT,
+          "payment_date" DATE,
+          "payment_mode" TEXT,
+          "payment_reference" TEXT,
+          "payment_remarks" TEXT,
+          "paid_by" TEXT,
+          "paid_at" TIMESTAMPTZ,
+          "created_at" TIMESTAMPTZ DEFAULT NOW(),
+          "updated_at" TIMESTAMPTZ DEFAULT NOW()
+        )
+      `).catch(() => {});
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_fy" ON "tds_deduct" ("financial_year")`).catch(() => {});
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_supplier" ON "tds_deduct" ("supplier_name")`).catch(() => {});
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_po" ON "tds_deduct" ("po_no")`).catch(() => {});
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_mr" ON "tds_deduct" ("mr_no")`).catch(() => {});
+      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_status" ON "tds_deduct" ("payment_status")`).catch(() => {});
+      tableColumnsCache.delete('tds_deduct');
 
       await client.query('COMMIT');
     } catch (_) {
@@ -2611,6 +2650,7 @@ export async function recoverMissingDataFromAllSources(): Promise<{
     { table: 'satta_differentials', pk: 'id' },
     { table: 'clubbed_pomr', pk: 'id' },
     { table: 'return_lorry', pk: 'id' },
+    { table: 'tds_deduct', pk: 'id' },
   ];
 
   // 1. Check sibling local PostgreSQL databases ('postgres', 'SQC', 'bjcl_db')

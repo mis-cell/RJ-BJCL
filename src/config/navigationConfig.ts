@@ -27,6 +27,7 @@ import {
   Wallet,
   Sparkles,
   MessageSquare,
+  Receipt,
 } from "lucide-react";
 
 export type Page =
@@ -68,7 +69,8 @@ export type Page =
   | "trades"
   | "treds"
   | "trade"
-  | "system_change_logs";
+  | "system_change_logs"
+  | "tds_module";
 
 export const allSidebarItems = [
   { id: "dashboard", label: "Operational Hub", icon: LayoutDashboard },
@@ -86,6 +88,7 @@ export const allSidebarItems = [
   { id: "return_lorry", label: "Return Lorry", icon: Truck },
   { id: "payment", label: "Payment", icon: Wallet },
   { id: "mr_settlement", label: "Settlement", icon: FileCheck },
+  { id: "tds_module", label: "TDS", icon: Receipt },
   { id: "issue", label: "Material Issue", icon: PackageCheck },
   { id: "bardana", label: "Godown Master", icon: Store },
   { id: "closing_stock", label: "Stock Inventory", icon: Layers },

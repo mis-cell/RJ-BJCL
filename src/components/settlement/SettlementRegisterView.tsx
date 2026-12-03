@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   FileCheck,
   Plus,
@@ -21,6 +21,15 @@ import {
 import LegacyLayout from "../LegacyLayout";
 import { PaginationControls } from "../PaginationControls";
 import { parseRecordDate } from "../../services/dashboardCalculationService";
+import { dbModule } from "../../services/dbModule";
+import {
+  DEFAULT_TDS_FY,
+  TdsDeductRecord,
+  computeSupplierTdsSummary,
+  extractSettlementIsoDate,
+  getFinancialYearForDate,
+  normalizeMrLookupKey,
+} from "../../services/tdsService";
 import { cn, formatIndianCurrency } from "../../lib/utils";
 
 export interface SettlementRegisterViewProps {
@@ -116,6 +125,58 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
   // Extract all available years from settled records and inspections
   const [startDateFilter, setStartDateFilter] = useState("");
   const [endDateFilter, setEndDateFilter] = useState("");
+  const [tdsRows, setTdsRows] = useState<any[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadTds = async () => {
+      try {
+        const rows = await dbModule.fetchAll("tds_deduct", true).catch(() => []);
+        if (active && Array.isArray(rows)) {
+          setTdsRows(rows);
+        }
+      } catch {}
+    };
+    loadTds();
+    const handleUpdate = (e: any) => {
+      const tbl = e?.detail?.table;
+      if (!tbl || tbl === "tds_deduct" || tbl === "mr_settlement_master") {
+        loadTds();
+      }
+    };
+    window.addEventListener("app-data-updated", handleUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener("app-data-updated", handleUpdate);
+    };
+  }, [settledList.length]);
+
+  const tdsByMrKey = useMemo(() => {
+    const map = new Map<string, TdsDeductRecord>();
+    const fySet = new Set<string>([DEFAULT_TDS_FY]);
+    for (const s of settledList || []) {
+      const iso = extractSettlementIsoDate(s);
+      if (iso) fySet.add(getFinancialYearForDate(iso));
+    }
+    for (const fy of fySet) {
+      const summary = computeSupplierTdsSummary({
+        settlementRows: settledList || [],
+        existingTdsRows: tdsRows || [],
+        financialYear: fy,
+      });
+      for (const [k, rec] of summary.eligibleByMrKey.entries()) {
+        map.set(k, rec);
+      }
+    }
+    for (const row of tdsRows || []) {
+      const k = normalizeMrLookupKey(row?.mr_no);
+      if (k && !map.has(k) && row?.is_eligible && Number(row?.tds_amount || 0) > 0) {
+        map.set(k, row as TdsDeductRecord);
+      }
+    }
+    return map;
+  }, [settledList, tdsRows]);
+
   const availableYears = useMemo(() => {
     const years = new Set<number>();
     const currentYr = new Date().getFullYear();
@@ -585,7 +646,16 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
                         title="Double-click to open in Edit mode"
                       >
                         <td className="px-2.5 py-2 border-r border-slate-100 font-bold text-rose-700 whitespace-nowrap">
-                          {row.mr_no}
+                          <div>{row.mr_no}</div>
+                          {(() => {
+                            const tdsEntry = tdsByMrKey.get(normalizeMrLookupKey(row.mr_no));
+                            if (!tdsEntry || !tdsEntry.is_eligible || !(tdsEntry.tds_amount > 0)) return null;
+                            return (
+                              <div className="text-[10px] font-extrabold text-red-600 leading-tight mt-0.5 tabular-nums">
+                                TDS: {formatIndianCurrency(tdsEntry.tds_amount, true, 2)}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-2.5 py-2 border-r border-slate-100 text-slate-600 whitespace-nowrap">
                           {new Date(row.sett_date).toLocaleDateString('en-GB')}

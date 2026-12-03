@@ -38,6 +38,7 @@ import {
   Users,
   Settings,
   History,
+  Receipt,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useHeartbeat } from '../hooks/useHeartbeat';
@@ -406,6 +407,7 @@ export default function LegacyLayout({
         { id: 'return_lorry', label: 'Return Lorry', icon: Truck, pageId: 'return_lorry' },
         { id: 'payment', label: 'Payment', icon: Wallet, pageId: 'payment' },
         { id: 'mr_settlement', label: 'Settlement', icon: FileCheck, pageId: 'mr_settlement' },
+        { id: 'tds_module', label: 'TDS', icon: Receipt, pageId: 'tds_module' },
       ]
     },
     {

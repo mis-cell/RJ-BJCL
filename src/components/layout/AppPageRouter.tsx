@@ -57,6 +57,7 @@ const PaymentModule = lazyWithRetry(() => import("../../pages/PaymentModule"), "
 const TredeReport = lazyWithRetry(() => import("../../pages/TredeReport"), "../../pages/TredeReport");
 const LorryDispatchSystem = lazyWithRetry(() => import("../../pages/LorryDispatchSystem"), "../../pages/LorryDispatchSystem");
 const SystemChangeLogPage = lazyWithRetry(() => import("../../pages/SystemChangeLogPage"), "../../pages/SystemChangeLogPage");
+const TdsModule = lazyWithRetry(() => import("../../pages/TdsModule"), "../../pages/TdsModule");
 
 const PageLoadingFallback = ({ moduleName }: { moduleName?: string }) => (
   <div className="flex-1 flex flex-col items-center justify-center h-full w-full min-h-[350px] p-8 text-slate-500">
@@ -335,6 +336,13 @@ export const AppPageRouter: React.FC<AppPageRouterProps> = ({
         <MrSettlement
           onClose={() => closePage("mr_settlement", "dashboard")}
           onLogEvent={logEvent}
+        />
+      );
+      break;
+    case "tds_module":
+      content = (
+        <TdsModule
+          onClose={() => closePage("tds_module", "dashboard")}
         />
       );
       break;

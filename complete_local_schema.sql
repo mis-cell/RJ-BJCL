@@ -2293,6 +2293,43 @@ CREATE TABLE IF NOT EXISTS "supply_master" (
   PRIMARY KEY ("id")
 );
 
+-- Table: "tds_deduct"
+CREATE TABLE IF NOT EXISTS "tds_deduct" (
+  "id" UUID DEFAULT gen_random_uuid() NOT NULL,
+  "tds_voucher_no" TEXT,
+  "financial_year" TEXT NOT NULL,
+  "mr_no" TEXT NOT NULL UNIQUE,
+  "po_no" TEXT,
+  "settlement_id" TEXT,
+  "settlement_date" DATE,
+  "bill_no" TEXT,
+  "bill_date" DATE,
+  "supplier_name" TEXT NOT NULL,
+  "supplier_code" TEXT,
+  "supplier_pan" TEXT,
+  "mr_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+  "cumulative_fy_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+  "tds_rate" NUMERIC(6, 4) DEFAULT 0.1000 NOT NULL,
+  "tds_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+  "is_eligible" BOOLEAN DEFAULT true NOT NULL,
+  "payment_status" TEXT DEFAULT 'PENDING'::text NOT NULL,
+  "payment_voucher_no" TEXT,
+  "payment_date" DATE,
+  "payment_mode" TEXT,
+  "payment_reference" TEXT,
+  "payment_remarks" TEXT,
+  "paid_by" TEXT,
+  "paid_at" TIMESTAMPTZ,
+  "created_at" TIMESTAMPTZ DEFAULT now(),
+  "updated_at" TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "idx_tds_deduct_fy" ON "tds_deduct" ("financial_year");
+CREATE INDEX IF NOT EXISTS "idx_tds_deduct_supplier" ON "tds_deduct" ("supplier_name");
+CREATE INDEX IF NOT EXISTS "idx_tds_deduct_po" ON "tds_deduct" ("po_no");
+CREATE INDEX IF NOT EXISTS "idx_tds_deduct_mr" ON "tds_deduct" ("mr_no");
+CREATE INDEX IF NOT EXISTS "idx_tds_deduct_status" ON "tds_deduct" ("payment_status");
+
 -- Table: "temporary_material_received"
 CREATE TABLE IF NOT EXISTS "temporary_material_received" (
   "amad_id" UUID DEFAULT gen_random_uuid() NOT NULL,

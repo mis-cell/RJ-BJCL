@@ -44,6 +44,7 @@ const MODULE_LABELS: Record<string, string> = {
   clubbed_pomr: "Clubbed PO/MR",
   return_lorry: "Return Lorry (4000 Series P.O.)",
   return_lorry_details: "Return Lorry Item Details",
+  tds_deduct: "TDS Deduct Register",
 };
 
 // In-flight request deduplication map to prevent multiple identical concurrent queries

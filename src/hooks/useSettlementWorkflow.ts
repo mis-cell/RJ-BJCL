@@ -10,6 +10,11 @@ import {
 import LegacyLayout from "../components/LegacyLayout";
 import { supabase } from "../lib/supabase";
 import { dbModule } from "../services/dbModule";
+import {
+  evaluateAndSyncTdsAfterSettlement,
+  handleTdsAfterSettlementRemoved,
+  TdsPostSettlementResult,
+} from "../services/tdsService";
 import { cn, sanitizeCsvData } from "../lib/utils";
 import {
   extractFinalArrivalMrNo,
@@ -185,6 +190,9 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
     selectedPoNo: string;
     targetMrNo: string;
   } | null>(null);
+
+  // Post-settlement TDS deduction notification popup state
+  const [tdsPopupInfo, setTdsPopupInfo] = useState<TdsPostSettlementResult | null>(null);
 
   const syncPaymentModuleData = async (mrNo: string, poNo: string): Promise<{ totalPaid: number; payDetails: any[]; hasMatchedPayment: boolean }> => {
     try {
@@ -3677,6 +3685,20 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
         onLogEvent('MR_SETTLEMENT', `Archived settlement for MR [MR: ${masterData.mr_no}] against PO [PO: ${masterData.po_no}] with Payment Status: ${masterData.payment_status || 'Pending'}. Settle Quantity: ${totalSettleQty} MT`);
       }
 
+      // Additive standalone TDS evaluation after Settlement completes
+      try {
+        const tdsEval = await evaluateAndSyncTdsAfterSettlement({
+          mrNo: targetMrNo,
+          poNo: targetPoNo,
+          settlementRow: finalSavedRecord,
+        });
+        if (tdsEval?.eligible) {
+          setTdsPopupInfo(tdsEval);
+        }
+      } catch (tdsErr) {
+        console.warn("TDS post-settlement evaluation notice:", tdsErr);
+      }
+
       suppressAutoRefreshUntilRef.current = Date.now() + 5000;
       setSuccessMessage(`M.R. Settlement [MR No ${masterData.mr_no}] finalized and archived successfully !`);
       setLastSyncTime(new Date().toLocaleTimeString());
@@ -3732,6 +3754,7 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       await dbModule.delete('m_r_settlement', cleanMr, 'mr_no').catch(() => {});
       await dbModule.delete('mr_settlement_master', cleanMr, 'mr_no').catch(() => {});
       dbModule.invalidateCache();
+      await handleTdsAfterSettlementRemoved(cleanMr);
 
       // 2. Restore P.O status in purchase_master and sauda_master back to Final P.O (pending/final)
       if (targetPoNo) {
@@ -3835,6 +3858,7 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       await dbModule.delete('mr_settlement_master', cleanMr, 'mr_no').catch(() => {});
 
       dbModule.invalidateCache();
+      await handleTdsAfterSettlementRemoved(cleanMr);
 
       // 5. Update local React states immediately
       setSettledList((prev) =>
@@ -4109,6 +4133,8 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       showAuditOverwriteModal,
       setShowAuditOverwriteModal,
       auditOverwriteInfo,
+      tdsPopupInfo,
+      setTdsPopupInfo,
       isEdit,
       setIsEdit,
       masterData,

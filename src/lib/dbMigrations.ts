@@ -4,10 +4,10 @@ export async function runDatabaseMigrations() {
   if (!supabase) return;
   try {
     if (typeof window !== 'undefined') {
-      const isPatched = localStorage.getItem('bjl_app_db_patched_v11') || sessionStorage.getItem('bjl_app_db_patched_v11');
+      const isPatched = localStorage.getItem('bjl_app_db_patched_v12') || sessionStorage.getItem('bjl_app_db_patched_v12');
       if (isPatched) return;
-      localStorage.setItem('bjl_app_db_patched_v11', '1');
-      sessionStorage.setItem('bjl_app_db_patched_v11', '1');
+      localStorage.setItem('bjl_app_db_patched_v12', '1');
+      sessionStorage.setItem('bjl_app_db_patched_v12', '1');
     }
 
 
@@ -1008,6 +1008,43 @@ export async function runDatabaseMigrations() {
           CREATE INDEX IF NOT EXISTS idx_broker_gropu_main ON broker_gropu(main_broker_name);
           CREATE INDEX IF NOT EXISTS idx_broker_gropu_sub ON broker_gropu(sub_broker_name);
           CREATE INDEX IF NOT EXISTS idx_broker_gropu_supp ON broker_gropu(supp_name);
+
+          -- Standalone TDS Accounting table
+          CREATE TABLE IF NOT EXISTS tds_deduct (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            tds_voucher_no TEXT,
+            financial_year TEXT NOT NULL,
+            mr_no TEXT NOT NULL UNIQUE,
+            po_no TEXT,
+            settlement_id TEXT,
+            settlement_date DATE,
+            bill_no TEXT,
+            bill_date DATE,
+            supplier_name TEXT NOT NULL,
+            supplier_code TEXT,
+            supplier_pan TEXT,
+            mr_amount NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+            cumulative_fy_amount NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+            tds_rate NUMERIC(6, 4) DEFAULT 0.1000 NOT NULL,
+            tds_amount NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
+            is_eligible BOOLEAN DEFAULT true NOT NULL,
+            payment_status TEXT DEFAULT 'PENDING' NOT NULL,
+            payment_voucher_no TEXT,
+            payment_date DATE,
+            payment_mode TEXT,
+            payment_reference TEXT,
+            payment_remarks TEXT,
+            paid_by TEXT,
+            paid_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          ALTER TABLE IF EXISTS tds_deduct DISABLE ROW LEVEL SECURITY;
+          CREATE INDEX IF NOT EXISTS idx_tds_deduct_fy ON tds_deduct(financial_year);
+          CREATE INDEX IF NOT EXISTS idx_tds_deduct_supplier ON tds_deduct(supplier_name);
+          CREATE INDEX IF NOT EXISTS idx_tds_deduct_po ON tds_deduct(po_no);
+          CREATE INDEX IF NOT EXISTS idx_tds_deduct_mr ON tds_deduct(mr_no);
+          CREATE INDEX IF NOT EXISTS idx_tds_deduct_status ON tds_deduct(payment_status);
 
           -- Performance Indexes to prevent Disk I/O depletion
           CREATE INDEX IF NOT EXISTS idx_sauda_master_no ON sauda_master(sauda_no);

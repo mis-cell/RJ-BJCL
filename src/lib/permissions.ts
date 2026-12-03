@@ -153,6 +153,13 @@ export const ALL_SYSTEM_MODULES: SystemModuleDef[] = [
     pageId: 'mr_settlement',
     aliases: ['mr_settlement', 'mr settlement', 'settlement', 'mr_claim', 'claim_settlement']
   },
+  {
+    id: 'tds_module',
+    label: 'TDS',
+    category: 'Club & Financial',
+    pageId: 'tds_module',
+    aliases: ['tds', 'tds_module', 'tds module', 'tds_deduct', 'tds deduct']
+  },
 
   // 6. Inventory & Issue
   {
@@ -417,6 +424,11 @@ const EXACT_CANONICAL_MAP: Record<string, string> = {
   'settlement': 'mr_settlement',
   'mr_claim': 'mr_settlement',
   'claim_settlement': 'mr_settlement',
+  'tds': 'tds_module',
+  'tds_module': 'tds_module',
+  'tds module': 'tds_module',
+  'tds_deduct': 'tds_module',
+  'tds deduct': 'tds_module',
   'issue': 'issue',
   'closing_stock': 'closing_stock',
   'closing stock': 'closing_stock',
@@ -523,6 +535,7 @@ export function getCanonicalModuleId(idOrAlias: string): string {
   if (alphaClean.includes('clubpo')) return 'club_po_mr';
   if (alphaClean.includes('payment')) return 'payment';
   if (alphaClean.includes('settlement')) return 'mr_settlement';
+  if (alphaClean === 'tds' || alphaClean.includes('tdsmodule') || alphaClean.includes('tdsdeduct')) return 'tds_module';
   if (alphaClean.includes('issue')) return 'issue';
   if (alphaClean.includes('closingstock') || alphaClean.includes('stockinventory') || alphaClean === 'stock' || alphaClean === 'inventory') return 'closing_stock';
   if (alphaClean.includes('requisition')) return 'requisition_desk';
