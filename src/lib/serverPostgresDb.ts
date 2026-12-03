@@ -100,6 +100,7 @@ export interface QueryPayload {
 // Pure Local PostgreSQL Only — all queries and mutations execute directly against live PostgreSQL tables without any dump or snapshot fallback.
 
 export async function executeSelect(payload: QueryPayload) {
+  await ensureDatabaseIntegrity().catch(() => {});
   const table = sanitizeIdent(payload.table);
   const validCols = await getValidTableColumns(table);
   const colTypes = tableColumnTypesCache.get(table);
