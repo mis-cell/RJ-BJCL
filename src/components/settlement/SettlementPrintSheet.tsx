@@ -296,6 +296,8 @@ export const SettlementPrintSheet: React.FC<SettlementPrintSheetProps> = ({
                 </thead>
                 <tbody className="text-[12px] leading-[1.35] bg-white">
                   {activeDetails.map((col, idx) => {
+                    const hasMultiGradesOrColPremium =
+                      activeDetails.length > 1 || activeDetails.some((c) => Number(c.premium) > 0);
                     const rawGrade = resolveGradeName(col.grade || "").trim();
                     const gradeDisplay =
                       rawGrade && !rawGrade.endsWith(".")
@@ -314,6 +316,8 @@ export const SettlementPrintSheet: React.FC<SettlementPrintSheetProps> = ({
                     const premVal =
                       Number(col.premium) > 0
                         ? Number(col.premium)
+                        : hasMultiGradesOrColPremium
+                        ? 0
                         : Number(master.summary_premium_amount) > 0
                         ? Number(master.summary_premium_amount)
                         : Number(master.val_premium_amt) > 0 && wtMt > 0

@@ -425,21 +425,32 @@ export const fetchPoAndItemDetails = async (
     }
 
     const resolvedG = (gradeName || item.grade_code || '').trim().toUpperCase();
-    const matchedScpItem = scpItemsForMerge.find((s: any) => {
-      const sG = (resolveGradeName(s.grade_name || s.grade || s.quality || s.grade_code, gList) || String(s.grade_name || s.grade || s.grade_code || '')).trim().toUpperCase();
-      return Boolean(sG && resolvedG && sG === resolvedG);
-    }) || scpItemsForMerge[idx];
+    const matchedScpItem =
+      scpItemsForMerge.find((s: any) => {
+        const sG = (resolveGradeName(s.grade_name || s.grade || s.quality || s.grade_code, gList) || String(s.grade_name || s.grade || s.grade_code || '')).trim().toUpperCase();
+        return Boolean(sG && resolvedG && sG === resolvedG);
+      }) || (poDetails.length === 1 && scpItemsForMerge.length === 1 ? scpItemsForMerge[0] : undefined);
 
     const rateVal = Number(
       item.rate_qntl || item.rate_per_mt || item.rate_mt || item.rate ||
       matchedScpItem?.rate_qntl || matchedScpItem?.rate_per_mt || matchedScpItem?.rate ||
       poData?.b_rate || poData?.rate_qntl || 0
     );
-    const premVal = Number(
-      item.premium || item.premium_amount || item.prem ||
-      matchedScpItem?.premium || matchedScpItem?.premium_amount || matchedScpItem?.prem ||
-      poData?.premium || 0
-    );
+    const hasExplicitItemPrem =
+      (item.premium !== undefined && item.premium !== null && String(item.premium).trim() !== '') ||
+      (item.premium_amount !== undefined && item.premium_amount !== null && String(item.premium_amount).trim() !== '') ||
+      (item.prem !== undefined && item.prem !== null && String(item.prem).trim() !== '');
+    const hasExplicitScpPrem =
+      matchedScpItem && (
+        (matchedScpItem.premium !== undefined && matchedScpItem.premium !== null && String(matchedScpItem.premium).trim() !== '') ||
+        (matchedScpItem.premium_amount !== undefined && matchedScpItem.premium_amount !== null && String(matchedScpItem.premium_amount).trim() !== '') ||
+        (matchedScpItem.prem !== undefined && matchedScpItem.prem !== null && String(matchedScpItem.prem).trim() !== '')
+      );
+    const premVal = hasExplicitItemPrem
+      ? Number(item.premium ?? item.premium_amount ?? item.prem ?? 0)
+      : hasExplicitScpPrem
+      ? Number(matchedScpItem.premium ?? matchedScpItem.premium_amount ?? matchedScpItem.prem ?? 0)
+      : (poDetails.length <= 1 ? Number(poData?.premium || 0) : 0);
 
     return {
       ...item,

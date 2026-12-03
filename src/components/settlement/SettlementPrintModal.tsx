@@ -421,6 +421,9 @@ export const SettlementPrintModal: React.FC<SettlementPrintModalProps> = ({
       }
     }
 
+    const hasMultiGradesOrColPremium =
+      activeDetails.length > 1 || activeDetails.some((c) => Number(c.premium) > 0);
+
     // Populate Grade items
     activeDetails.forEach((col, idx) => {
       const baseRow = 14 + idx * 4;
@@ -437,6 +440,8 @@ export const SettlementPrintModal: React.FC<SettlementPrintModalProps> = ({
       const premVal =
         Number(col.premium) > 0
           ? Number(col.premium)
+          : hasMultiGradesOrColPremium
+          ? 0
           : Number(master.summary_premium_amount) > 0
           ? Number(master.summary_premium_amount)
           : Number(master.val_premium_amt) > 0 && wtMt > 0

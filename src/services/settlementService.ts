@@ -24,7 +24,8 @@ export const buildSettlementCol = (
   mList?: any[],
   arList?: any[],
   inspItem?: any,
-  payDetailItem?: any
+  payDetailItem?: any,
+  options?: { allowHeaderPremiumFallback?: boolean }
 ): SettlementDetailColumn => {
   const col = emptyDetailColumn(idx);
   if (!item && !pDet && !inspItem) return col;
@@ -127,6 +128,16 @@ export const buildSettlementCol = (
   }
 
   // Helper to extract clean numeric premium rate from various column or master aliases
+  const hasExplicitPremKey = (obj: any, keys: string[]): boolean => {
+    if (!obj) return false;
+    return keys.some((k) => {
+      const raw = obj[k];
+      if (raw === undefined || raw === null) return false;
+      const str = String(raw).trim();
+      return str !== '' && str !== '-';
+    });
+  };
+
   const parsePremValue = (raw: any): number => {
     if (raw === undefined || raw === null) return 0;
     if (typeof raw === 'number') return isNaN(raw) ? 0 : raw;
@@ -136,20 +147,26 @@ export const buildSettlementCol = (
     return isNaN(num) ? 0 : num;
   };
 
-  const linePremium =
-    parsePremValue(payDetailItem?.premium) ||
-    parsePremValue(inspItem?.premium) ||
-    parsePremValue(inspItem?.premium_rate) ||
-    parsePremValue(item?.premium) ||
-    parsePremValue(pDet?.premium) ||
-    parsePremValue(pDet?.premium_amount) ||
-    parsePremValue(pDet?.prem) ||
-    parsePremValue(inspMaster?.summary_premium_amount) ||
-    parsePremValue(inspMaster?.premium) ||
-    parsePremValue(faMaster?.premium) ||
-    parsePremValue(poData?.premium) ||
-    parsePremValue(poData?.summary_premium_amount) ||
-    0;
+  const allowHeaderPremiumFallback = options?.allowHeaderPremiumFallback !== false;
+
+  let linePremium = 0;
+  if (hasExplicitPremKey(payDetailItem, ['premium', 'premium_rate', 'premium_amount', 'prem'])) {
+    linePremium = parsePremValue(payDetailItem.premium ?? payDetailItem.premium_rate ?? payDetailItem.premium_amount ?? payDetailItem.prem);
+  } else if (parsePremValue(inspItem?.premium) > 0 || parsePremValue(inspItem?.premium_rate) > 0) {
+    linePremium = parsePremValue(inspItem?.premium) || parsePremValue(inspItem?.premium_rate);
+  } else if (parsePremValue(item?.premium) > 0) {
+    linePremium = parsePremValue(item?.premium);
+  } else if (hasExplicitPremKey(pDet, ['premium', 'premium_amount', 'prem'])) {
+    linePremium = parsePremValue(pDet?.premium ?? pDet?.premium_amount ?? pDet?.prem);
+  } else if (allowHeaderPremiumFallback) {
+    linePremium =
+      parsePremValue(inspMaster?.summary_premium_amount) ||
+      parsePremValue(inspMaster?.premium) ||
+      parsePremValue(faMaster?.premium) ||
+      parsePremValue(poData?.premium) ||
+      parsePremValue(poData?.summary_premium_amount) ||
+      0;
+  }
 
   col.premium = linePremium;
 
@@ -506,33 +523,73 @@ export const buildAlignedSettlementColumns = (
   const matchedPayIndices = new Set<number>();
 
   const findUnusedPayDetail = (colIdx: number, targetGradeStr: string): any => {
-    // 1. Exact col_index match first
+    const normTarget = (resolveGradeName(targetGradeStr, gList) || String(targetGradeStr || '')).trim().toUpperCase();
+
+    // 1. Prioritize matching by Grade first (with col_index tie-breaker when duplicate grades exist)
+    //    so swapped columns (e.g. TD6 in Col 1 of Inspection vs TD5 in Col 1 of Payment) NEVER cross-contaminate.
+    if (normTarget) {
+      let bestGradeIdx = -1;
+      for (let pIdx = 0; pIdx < cleanPayDetails.length; pIdx++) {
+        if (matchedPayIndices.has(pIdx)) continue;
+        const pd = cleanPayDetails[pIdx];
+        const pdGrade = (resolveGradeName(pd?.grade, gList) || String(pd?.grade || '')).trim().toUpperCase();
+        if (pdGrade && pdGrade === normTarget) {
+          if (Number(pd?.col_index) === colIdx) {
+            matchedPayIndices.add(pIdx);
+            return pd;
+          }
+          if (bestGradeIdx === -1) bestGradeIdx = pIdx;
+        }
+      }
+      if (bestGradeIdx !== -1) {
+        matchedPayIndices.add(bestGradeIdx);
+        return cleanPayDetails[bestGradeIdx];
+      }
+    }
+
+    // 2. Positional col_index fallback ONLY when neither side conflicts on resolved grade name
     for (let pIdx = 0; pIdx < cleanPayDetails.length; pIdx++) {
       if (matchedPayIndices.has(pIdx)) continue;
       const pd = cleanPayDetails[pIdx];
       if (Number(pd?.col_index) === colIdx) {
-        matchedPayIndices.add(pIdx);
-        return pd;
-      }
-    }
-    // 2. Fallback grade match ONLY for unindexed payment_details or if col_index is not bound to another active row
-    const normTarget = (resolveGradeName(targetGradeStr, gList) || String(targetGradeStr || '')).trim().toUpperCase();
-    if (!normTarget) return null;
-    for (let pIdx = 0; pIdx < cleanPayDetails.length; pIdx++) {
-      if (matchedPayIndices.has(pIdx)) continue;
-      const pd = cleanPayDetails[pIdx];
-      const pdColIdx = Number(pd?.col_index || 0);
-      if (pdColIdx > 0 && pdColIdx !== colIdx && pdColIdx <= arrivalRows.length) {
-        continue;
-      }
-      const pdGrade = (resolveGradeName(pd?.grade, gList) || String(pd?.grade || '')).trim().toUpperCase();
-      if (pdGrade && pdGrade === normTarget) {
-        matchedPayIndices.add(pIdx);
-        return pd;
+        const pdGrade = (resolveGradeName(pd?.grade, gList) || String(pd?.grade || '')).trim().toUpperCase();
+        if (!normTarget || !pdGrade || pdGrade === normTarget) {
+          matchedPayIndices.add(pIdx);
+          return pd;
+        }
       }
     }
     return null;
   };
+
+  const hasExplicitPremValue = (obj: any, keys: string[]): boolean => {
+    if (!obj) return false;
+    return keys.some((k) => {
+      const raw = obj[k];
+      if (raw === undefined || raw === null) return false;
+      const str = String(raw).trim();
+      return str !== '' && str !== '-';
+    });
+  };
+
+  const parsePremDirect = (raw: any): number => {
+    if (raw === undefined || raw === null) return 0;
+    if (typeof raw === 'number') return isNaN(raw) ? 0 : raw;
+    const str = String(raw).trim();
+    if (!str || str === '-' || /^(no|false)$/i.test(str)) return 0;
+    const num = parseFloat(str.replace(/[^0-9.]/g, ''));
+    return isNaN(num) ? 0 : num;
+  };
+
+  const anyPayDetailHasExplicitPrem = cleanPayDetails.some((pd: any) =>
+    hasExplicitPremValue(pd, ['premium', 'premium_rate', 'premium_amount', 'prem']) &&
+    parsePremDirect(pd?.premium ?? pd?.premium_rate ?? pd?.premium_amount ?? pd?.prem) > 0
+  );
+  const anyPoOrInspHasPrem =
+    (poDetails || []).some((d: any) => parsePremDirect(d?.premium ?? d?.premium_amount ?? d?.prem) > 0) ||
+    cleanInspDetails.some((d: any) => parsePremDirect(d?.premium ?? d?.premium_rate) > 0);
+  const isMultiArrivalCols = arrivalRows.length > 1 || (arrivalRows.length === 0 && (poDetails?.length || 0) > 1);
+  const allowHeaderPremiumFallback = !isMultiArrivalCols && !anyPayDetailHasExplicitPrem && !anyPoOrInspHasPrem;
 
   const applyPaymentSettRates = (
     cols: SettlementDetailColumn[],
@@ -618,21 +675,25 @@ export const buildAlignedSettlementColumns = (
         return isNaN(num) ? 0 : num;
       };
 
-      const premium =
-        parsePrem(pd?.premium) ||
-        parsePrem(inspItem?.premium) ||
-        parsePrem(inspItem?.premium_rate) ||
-        parsePrem(item?.premium) ||
-        parsePrem(pDet?.premium) ||
-        parsePrem(pDet?.premium_amount) ||
-        parsePrem(pDet?.prem) ||
-        parsePrem(inspMaster?.summary_premium_amount) ||
-        parsePrem(inspMaster?.premium) ||
-        parsePrem(faMaster?.premium) ||
-        parsePrem(poData?.premium) ||
-        parsePrem(poData?.summary_premium_amount) ||
-        parsePrem(col.premium) ||
-        0;
+      let premium = 0;
+      if (hasExplicitPremValue(pd, ['premium', 'premium_rate', 'premium_amount', 'prem'])) {
+        premium = parsePrem(pd.premium ?? pd.premium_rate ?? pd.premium_amount ?? pd.prem);
+      } else if (parsePrem(inspItem?.premium) > 0 || parsePrem(inspItem?.premium_rate) > 0) {
+        premium = parsePrem(inspItem?.premium) || parsePrem(inspItem?.premium_rate);
+      } else if (parsePrem(item?.premium) > 0) {
+        premium = parsePrem(item?.premium);
+      } else if (hasExplicitPremValue(pDet, ['premium', 'premium_amount', 'prem'])) {
+        premium = parsePrem(pDet?.premium ?? pDet?.premium_amount ?? pDet?.prem);
+      } else if (allowHeaderPremiumFallback) {
+        premium =
+          parsePrem(inspMaster?.summary_premium_amount) ||
+          parsePrem(inspMaster?.premium) ||
+          parsePrem(faMaster?.premium) ||
+          parsePrem(poData?.premium) ||
+          parsePrem(poData?.summary_premium_amount) ||
+          parsePrem(col.premium) ||
+          0;
+      }
 
       // Extract Grade Down Claim / Sett % using the exact same fields as Payment Operations (mapItemsToDetailCols)
       const payGdClaim = Number(
@@ -774,7 +835,8 @@ export const buildAlignedSettlementColumns = (
           mList,
           arList,
           arr.inspItem,
-          matchedPayDetail
+          matchedPayDetail,
+          { allowHeaderPremiumFallback }
         );
       } else {
         rawItemsByCol.push({});
@@ -810,7 +872,8 @@ export const buildAlignedSettlementColumns = (
           mList,
           arList,
           null,
-          matchedPayDetail
+          matchedPayDetail,
+          { allowHeaderPremiumFallback }
         );
       }
       rawItemsByCol.push({});

@@ -408,6 +408,10 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       if (matchedDetailsList.length > 0) {
         setDetailCols(prevCols => {
           const hasAnyActivePrevCol = prevCols.some(c => Number(c.arr_qty_wt) > 0 || Number(c.quantity) > 0);
+          const activePrevColsCount = prevCols.filter(c => Number(c.arr_qty_wt) > 0 || Number(c.quantity) > 0).length;
+          const hasAnyPayDetailPrem = matchedDetailsList.some(
+            (pd: any) => pd && pd.premium !== undefined && pd.premium !== null && String(pd.premium).trim() !== '' && Number(pd.premium) > 0
+          );
           const usedPayDetails = new Set<any>();
 
           return prevCols.map(col => {
@@ -417,24 +421,41 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
               return col;
             }
 
-            let match = matchedDetailsList.find(pd => !usedPayDetails.has(pd) && Number(pd.col_index) === col.col_index);
-            if (!match && isColActive) {
+            const colGrade = (resolveGradeName(col.grade, gradeMasterList) || String(col.grade || '')).trim().toUpperCase();
+
+            // 1. Match by resolved Grade first (preferring same col_index when multiple cols share a grade)
+            let match = colGrade
+              ? matchedDetailsList.find(pd => {
+                  if (usedPayDetails.has(pd)) return false;
+                  const pdGrade = (resolveGradeName(pd.grade, gradeMasterList) || String(pd.grade || '')).trim().toUpperCase();
+                  return Boolean(pdGrade && pdGrade === colGrade && Number(pd.col_index) === col.col_index);
+                }) ||
+                matchedDetailsList.find(pd => {
+                  if (usedPayDetails.has(pd)) return false;
+                  const pdGrade = (resolveGradeName(pd.grade, gradeMasterList) || String(pd.grade || '')).trim().toUpperCase();
+                  return Boolean(pdGrade && pdGrade === colGrade);
+                })
+              : undefined;
+
+            // 2. Fallback to col_index ONLY when grades do not conflict
+            if (!match) {
               match = matchedDetailsList.find(pd => {
                 if (usedPayDetails.has(pd)) return false;
-                const pdColIdx = Number(pd.col_index || 0);
-                // Never steal a payment_details row that explicitly belongs to a different col_index
-                if (pdColIdx > 0 && pdColIdx !== col.col_index) return false;
+                if (Number(pd.col_index) !== col.col_index) return false;
                 const pdGrade = (resolveGradeName(pd.grade, gradeMasterList) || String(pd.grade || '')).trim().toUpperCase();
-                const colGrade = (resolveGradeName(col.grade, gradeMasterList) || String(col.grade || '')).trim().toUpperCase();
-                return Boolean(pdGrade && colGrade && pdGrade === colGrade);
+                return !colGrade || !pdGrade || pdGrade === colGrade;
               });
             }
 
             if (match) {
               usedPayDetails.add(match);
               const origRate = Number(match.rate_value) > 0 ? Number(match.rate_value) : Number(col.rate_value || 0);
-              let prem = Number(match.premium) || 0;
-              if (!prem && matchingPayments.length > 0) {
+              const hasExplicitMatchPrem =
+                match.premium !== undefined &&
+                match.premium !== null &&
+                String(match.premium).trim() !== '';
+              let prem = hasExplicitMatchPrem ? (Number(match.premium) || 0) : 0;
+              if (!hasExplicitMatchPrem && activePrevColsCount <= 1 && matchedDetailsList.length <= 1 && !hasAnyPayDetailPrem && matchingPayments.length > 0) {
                 const pMasterPremRate = Number(matchingPayments[0].summary_premium_amount || 0);
                 if (pMasterPremRate > 0) prem = pMasterPremRate;
                 else if (Number(matchingPayments[0].val_premium_amt || 0) > 0) {
@@ -445,7 +466,9 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
                   }
                 }
               }
-              if (!prem) prem = Number(col.premium || 0);
+              if (!hasExplicitMatchPrem && prem === 0 && activePrevColsCount <= 1 && !hasAnyPayDetailPrem) {
+                prem = Number(col.premium || 0);
+              }
 
               const settPct = match.sett_pct !== undefined && match.sett_pct !== null && !isNaN(Number(match.sett_pct)) && Number(match.sett_pct) >= 0
                 ? Number(match.sett_pct)
@@ -857,6 +880,13 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       ).length;
       const hasAuthoritativeInspectionCols = (cleanInspDetailsList.length > 0 || faGridArr.length > 0) && fallbackActiveCount > 0;
 
+      const foundHasAnyPrem = Array.isArray(foundDetails) && foundDetails.some((d: any) => Number(d?.premium) > 0);
+      const activePrintColCount = [1, 2, 3, 4].filter(idx => {
+        const existing = Array.isArray(foundDetails) ? foundDetails.find((d: any) => Number(d.col_index) === idx) : null;
+        const fb = alignedFallbackCols[idx - 1];
+        return (Number(existing?.arr_qty_wt ?? fb?.arr_qty_wt ?? 0) > 0) || (Number(existing?.quantity ?? fb?.quantity ?? 0) > 0);
+      }).length;
+
       const activeDetails: SettlementDetailColumn[] = [1, 2, 3, 4].map(idx => {
         const existing = Array.isArray(foundDetails) ? foundDetails.find((d: any) => Number(d.col_index) === idx) : null;
         const currentScreenCol = (cleanTargetMr === masterData.mr_no && detailCols[idx - 1]?.grade) ? detailCols[idx - 1] : null;
@@ -865,6 +895,17 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
 
         // If Mill Inspection has fewer grades than stale saved details, do not resurrect duplicate inactive columns
         if (existing && (!hasAuthoritativeInspectionCols || isFbActive || idx <= fallbackActiveCount)) {
+          const hasExplicitExistingPrem =
+            existing.premium !== undefined &&
+            existing.premium !== null &&
+            String(existing.premium).trim() !== '';
+          const resolvedPrintPrem =
+            Number(existing.premium) > 0
+              ? Number(existing.premium)
+              : (hasExplicitExistingPrem && (foundHasAnyPrem || activePrintColCount > 1))
+              ? 0
+              : Number(fb.premium || 0);
+
           const merged: SettlementDetailColumn = {
             ...emptyDetailColumn(idx),
             ...fb,
@@ -874,7 +915,7 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
             agency: existing.agency || fb.agency,
             marka_crop: existing.marka_crop || fb.marka_crop,
             rate_value: Number(fb.rate_value) > 0 ? Number(fb.rate_value) : Number(existing.rate_value || 0),
-            premium: Number(existing.premium) > 0 ? Number(existing.premium) : Number(fb.premium || 0),
+            premium: resolvedPrintPrem,
             sett_pct: existing.sett_pct !== undefined && Number(existing.sett_pct) > 0 ? Number(existing.sett_pct) : (Number(existing.gd_sett) > 0 ? Number(existing.gd_sett) : Number(fb.sett_pct || fb.gd_claim || 0)),
             deduction_rate: existing.deduction_rate !== undefined && Number(existing.deduction_rate) > 0 ? Number(existing.deduction_rate) : Number(fb.deduction_rate || 0),
             sett_rate: existing.sett_rate !== undefined && Number(existing.sett_rate) > 0 ? Number(existing.sett_rate) : Number(fb.sett_rate || 0),
@@ -2524,7 +2565,18 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
             const fallbackActiveCount = fallbackCols.filter(
               c => (Number(c.arr_qty_wt) || 0) > 0 || (Number(c.quantity) || 0) > 0
             ).length;
+            const activeExistingCount = existingDetails.filter(
+              (d: any) => (Number(d.arr_qty_wt) || 0) > 0 || (Number(d.quantity) || 0) > 0
+            ).length;
             const hasAuthoritativeInspection = (inspDetails.length > 0 || faGridArr.length > 0) && fallbackActiveCount > 0;
+            const isMultiActiveSettlement = fallbackActiveCount > 1 || activeExistingCount > 1;
+            const payHasGradeWisePrem = (matchedPayDetails || []).some(
+              (pd: any) => pd && pd.premium !== undefined && pd.premium !== null && String(pd.premium).trim() !== '' && Number(pd.premium) > 0
+            );
+            const hasAnyDetailLevelPremium =
+              existingDetails.some((d: any) => Number(d?.premium) > 0) ||
+              fallbackCols.some((c: any) => Number(c?.premium) > 0) ||
+              payHasGradeWisePrem;
 
             // Fill columns up to 4, backfilling missing fields if necessary
             const newCols = [1, 2, 3, 4].map(idx => {
@@ -2557,23 +2609,49 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
                 if ((!merged.rate_value || Number(merged.rate_value) === 0) && fallbackCol.rate_value && Number(fallbackCol.rate_value) > 0) {
                   merged.rate_value = fallbackCol.rate_value;
                 }
-                // Robust Premium resolution: dbMatch -> fallbackCol -> matchedPayDetails -> existingMaster.summary_premium_amount -> calculatedPremRatePerQtl
-                let resolvedPrem = Number(dbMatch.premium) || 0;
-                if (!resolvedPrem) resolvedPrem = Number(fallbackCol.premium) || 0;
-                if (!resolvedPrem && matchedPayDetails && matchedPayDetails.length > 0) {
-                  const pdMatch = matchedPayDetails.find((pd: any) => Number(pd.col_index) === idx) ||
-                    matchedPayDetails.find((pd: any) => {
-                      const pdColIdx = Number(pd.col_index || 0);
-                      if (pdColIdx > 0 && pdColIdx !== idx) return false;
-                      const pdG = String(pd.grade || '').trim().toUpperCase();
-                      const colG = String(merged.grade || fallbackCol.grade || '').trim().toUpperCase();
-                      return Boolean(pdG && colG && pdG === colG);
+                // Grade-aware Premium resolution:
+                // 1) Match payment_details by resolved grade first (col_index as tiebreaker, never cross-matching grades).
+                // 2) If Payment explicitly recorded grade-wise premiums (payHasGradeWisePrem), treat pdMatch.premium (even 0) as authoritative.
+                // 3) Never broadcast existingMaster.summary_premium_amount / calculatedPremRatePerQtl / val_premium_amt across multi-grade rows!
+                const colGradeNorm = (resolveGradeName(merged.grade || fallbackCol.grade, gList) || String(merged.grade || fallbackCol.grade || '')).trim().toUpperCase();
+                let pdMatch: any = null;
+                if (matchedPayDetails && matchedPayDetails.length > 0) {
+                  if (colGradeNorm) {
+                    pdMatch =
+                      matchedPayDetails.find((pd: any) => {
+                        const pdG = (resolveGradeName(pd.grade, gList) || String(pd.grade || '')).trim().toUpperCase();
+                        return Boolean(pdG && pdG === colGradeNorm && Number(pd.col_index) === idx);
+                      }) ||
+                      matchedPayDetails.find((pd: any) => {
+                        const pdG = (resolveGradeName(pd.grade, gList) || String(pd.grade || '')).trim().toUpperCase();
+                        return Boolean(pdG && pdG === colGradeNorm);
+                      });
+                  }
+                  if (!pdMatch) {
+                    pdMatch = matchedPayDetails.find((pd: any) => {
+                      if (Number(pd.col_index) !== idx) return false;
+                      const pdG = (resolveGradeName(pd.grade, gList) || String(pd.grade || '')).trim().toUpperCase();
+                      return !colGradeNorm || !pdG || pdG === colGradeNorm;
                     });
-                  if (pdMatch && Number(pdMatch.premium) > 0) {
-                    resolvedPrem = Number(pdMatch.premium);
                   }
                 }
-                if (!resolvedPrem) {
+
+                const hasExplicitPdPrem = Boolean(
+                  pdMatch && pdMatch.premium !== undefined && pdMatch.premium !== null && String(pdMatch.premium).trim() !== ''
+                );
+                const hasExplicitDbPrem =
+                  dbMatch.premium !== undefined && dbMatch.premium !== null && String(dbMatch.premium).trim() !== '';
+
+                let resolvedPrem = 0;
+                if (payHasGradeWisePrem && hasExplicitPdPrem) {
+                  resolvedPrem = Number(pdMatch.premium) || 0;
+                } else if (Number(dbMatch.premium) > 0) {
+                  resolvedPrem = Number(dbMatch.premium);
+                } else if (Number(fallbackCol.premium) > 0 && (!hasExplicitDbPrem || !isMultiActiveSettlement)) {
+                  resolvedPrem = Number(fallbackCol.premium);
+                } else if (hasExplicitPdPrem && Number(pdMatch.premium) > 0 && (!hasExplicitDbPrem || !isMultiActiveSettlement)) {
+                  resolvedPrem = Number(pdMatch.premium);
+                } else if (!hasExplicitDbPrem && !hasAnyDetailLevelPremium && !isMultiActiveSettlement) {
                   const masterPremRate = Number(existingMaster.summary_premium_amount || 0);
                   if (masterPremRate > 0) {
                     resolvedPrem = masterPremRate;
@@ -2585,6 +2663,7 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
                     if (qtl > 0) resolvedPrem = Number((Number(existingMaster.val_premium_amt) / qtl).toFixed(2));
                   }
                 }
+                const premChangedFromDb = resolvedPrem !== (Number(dbMatch.premium) || 0);
                 merged.premium = resolvedPrem;
 
                 if (merged.gd_sett == null || merged.gd_sett === 0) merged.gd_sett = fallbackCol.gd_sett;
@@ -2602,13 +2681,13 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
                 merged.deduction_rate = (dbMatch.deduction_rate !== undefined && Number(dbMatch.deduction_rate) > 0)
                   ? Number(dbMatch.deduction_rate)
                   : Number(fallbackCol.deduction_rate || 0);
-                merged.sett_rate = (dbMatch.sett_rate !== undefined && Number(dbMatch.sett_rate) > 0)
-                  ? Number(dbMatch.sett_rate)
-                  : getEffectiveColSettRate(merged);
                 merged.quantity_qtl = (dbMatch.quantity_qtl !== undefined && Number(dbMatch.quantity_qtl) > 0)
                   ? Number(dbMatch.quantity_qtl)
                   : Number((getColWtMt(merged) * 10).toFixed(2));
-                merged.amount = (dbMatch.amount !== undefined && Number(dbMatch.amount) > 0)
+                merged.sett_rate = (!premChangedFromDb && dbMatch.sett_rate !== undefined && Number(dbMatch.sett_rate) > 0)
+                  ? Number(dbMatch.sett_rate)
+                  : getEffectiveColSettRate(merged);
+                merged.amount = (!premChangedFromDb && dbMatch.amount !== undefined && Number(dbMatch.amount) > 0)
                   ? Number(dbMatch.amount)
                   : getColAmount(merged);
                 return merged;

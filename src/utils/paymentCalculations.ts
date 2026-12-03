@@ -1072,7 +1072,7 @@ export const mapItemsToDetailCols = (
                       : (item.arr_qty_wt || item.weight_mt || item.weight || item.receipt_gross_wt || item.challan_gross_wt || item.total_wt_in_ton || (item.weight_qtl ? Number(item.weight_qtl) / 10 : 0)))))
       );
       const rate = Number(item.rate_per_mt || item.rate_mt || item.rate_qntl || item.rate || item.rate_value || poHeader?.b_rate || defaultRate || 0);
-      const premium = Number(item.premium ?? item.prem ?? item.premium_amount ?? poHeader?.premium ?? 0);
+      const premium = Number(item.premium ?? item.prem ?? item.premium_amount ?? (rawItems.length <= 1 ? poHeader?.premium : 0) ?? 0);
 
       const gdClaim = Number(item.gd_claim ?? item.grade_down_claim ?? item.claim_grade_down ?? item.claim_gr_down ?? item.grade_down_act ?? item.actual_grade_down ?? 0);
       const gdSett = Number(item.gd_sett ?? item.settlement_grade_down ?? item.grade_down_sett ?? item.mill_sett_gr_down ?? 0);

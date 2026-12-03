@@ -1103,12 +1103,21 @@ export function usePaymentData(onSaveSuccess?: () => void) {
       });
 
       if (poItems.length > 0) {
+        const activeColsInPayment = cols.filter(c => c.grade || c.arr_qty_wt > 0 || c.quantity > 0).length;
+        const anyPoItemHasPrem = poItems.some(pi => Number(pi.premium || pi.premium_amount || pi.prem || 0) > 0);
         const colsWithBaseRates = cols.map((col) => {
           if (!col.grade && !col.arr_qty_wt && !col.quantity) return col;
           
           let lineRate = col.rate_value;
           let linePremium = col.premium || 0;
           const matchedPoItem = findMatchedPoItem(col, poItems, { gradeMasters: gList, agencyMasters: agList });
+          const hasExplicitMatchedPrem = Boolean(
+            matchedPoItem && (
+              (matchedPoItem.premium !== undefined && matchedPoItem.premium !== null && String(matchedPoItem.premium).trim() !== '') ||
+              (matchedPoItem.premium_amount !== undefined && matchedPoItem.premium_amount !== null && String(matchedPoItem.premium_amount).trim() !== '') ||
+              (matchedPoItem.prem !== undefined && matchedPoItem.prem !== null && String(matchedPoItem.prem).trim() !== '')
+            )
+          );
 
           if (matchedPoItem) {
             const r = Number(
@@ -1117,9 +1126,8 @@ export function usePaymentData(onSaveSuccess?: () => void) {
             if (r > 0) {
               lineRate = r;
             }
-            const p = Number(matchedPoItem.premium || matchedPoItem.premium_amount || matchedPoItem.prem || 0);
-            if (p > 0) {
-              linePremium = p;
+            if (hasExplicitMatchedPrem) {
+              linePremium = Number(matchedPoItem.premium ?? matchedPoItem.premium_amount ?? matchedPoItem.prem ?? 0);
             }
           }
           if (!lineRate || lineRate === 0) {
@@ -1128,7 +1136,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
               lineRate = fallbackRate;
             }
           }
-          if (!linePremium || linePremium === 0) {
+          if ((!linePremium || linePremium === 0) && !hasExplicitMatchedPrem && !anyPoItemHasPrem && activeColsInPayment <= 1 && poItems.length <= 1) {
             const fallbackPrem = Number(po?.premium || 0);
             if (fallbackPrem > 0) {
               linePremium = fallbackPrem;
