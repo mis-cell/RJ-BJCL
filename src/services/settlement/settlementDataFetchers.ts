@@ -134,11 +134,17 @@ export const fetchPoAndItemDetails = async (
         scpOrParts.push(`contract_po_no.eq."${paddedNum}"`, `contract_po_no.eq."${shortNum}"`);
       }
 
+      const rlOrParts: string[] = [];
+      for (const v of exactVariants) {
+        const esc = v.replace(/"/g, '\\"');
+        rlOrParts.push(`po_no.eq."${esc}"`, `new_po_no.eq."${esc}"`);
+      }
+
       const [pmRes, scpRes, smRes, rlRes] = await Promise.all([
         supabase.from('purchase_master').select('*').or(pmOrParts.join(',')).limit(1).maybeSingle(),
         supabase.from('sauda_check_point').select('*').or(scpOrParts.join(',')).limit(1).maybeSingle(),
         supabase.from('sauda_master').select('*').or(`sauda_no.eq."${cleanPo}",sauda_no.eq."${noPtfPo}",session.eq."${cleanPo}",session.eq."${noPtfPo}"`).limit(1).maybeSingle().then(r => r, () => ({ data: null })),
-        supabase.from('return_lorry').select('*').or(`po_no.eq."${cleanPo}",new_po_no.eq."${cleanPo}",po_no.eq."${withHash}",new_po_no.eq."${withHash}"`).limit(1).maybeSingle().then(r => r, () => ({ data: null }))
+        supabase.from('return_lorry').select('*').or(rlOrParts.join(',')).limit(1).maybeSingle().then(r => r, () => ({ data: null }))
       ]);
 
       const pm = pmRes?.data || null;
@@ -146,41 +152,67 @@ export const fetchPoAndItemDetails = async (
       const sm = (smRes as any)?.data || null;
       const rl = (rlRes as any)?.data || null;
 
+      // Helper to check if a detail item array carries any explicit positive rates
+      const hasPosItemRates = (rows: any[]) =>
+        Array.isArray(rows) && rows.some((it: any) => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || it?.rs || 0) > 0);
+
+      let rlDetailRows: any[] = [];
       if (rl) {
-        const totalLorries = resolveContractLorries(rl);
+        const totalLorries = resolveContractLorries(rl, scp, pm);
+        const maxContractMt = Math.max(
+          Number(rl.total_contract_mt || 0),
+          Number(rl.received_weight_mt || 0),
+          Number(scp?.total_contract_mt || 0),
+          Number(pm?.total_contract_mt || 0)
+        );
         poData = {
           ...(rl.sauda_snapshot || {}),
+          ...(pm || {}),
+          ...(scp || {}),
           ...rl,
-          po_no: rl.new_po_no || rl.po_no,
+          po_no: rl.new_po_no || rl.po_no || scp?.po_no || pm?.po_no,
           reference_po_no: rl.reference_po_no,
-          po_date: rl.po_date || rl.s_date,
-          supplier: rl.supplier || rl.supplier_name,
-          broker: rl.broker || rl.broker_name,
-          total_contract_mt: rl.total_contract_mt || rl.received_weight_mt || 0,
+          po_date: rl.po_date || rl.s_date || scp?.po_date || pm?.po_date,
+          supplier: rl.supplier || rl.supplier_name || scp?.supplier || pm?.supplier,
+          broker: rl.broker || rl.broker_name || scp?.broker || pm?.broker,
+          b_rate: Number(rl.b_rate || scp?.b_rate || pm?.b_rate || 0),
+          total_contract_mt: maxContractMt || 0,
           total_lorries: totalLorries,
           total_no_of_lorries: totalLorries,
           no_of_lorries: totalLorries,
           contract_lorries: totalLorries,
-          premium: Number(rl.premium || 0),
+          premium: Number(rl.premium || scp?.premium || pm?.premium || 0),
           items: rl.items || rl.grid_details,
           grid_details: rl.grid_details || rl.items,
           is_return_lorry: true
         };
-        const parsedFromRl = parseGridOrItems(rl.items || rl.grid_details);
-        if (parsedFromRl.length > 0) {
-          scpItemsForMerge = parsedFromRl;
-          poDetails = parsedFromRl;
-        } else {
+        const rlKeyVariants = Array.from(new Set([
+          ...exactVariants,
+          ...buildExactPoQueryVariants(rl.new_po_no),
+          ...buildExactPoQueryVariants(rl.po_no),
+        ].filter(Boolean)));
+        if (rlKeyVariants.length > 0) {
           const { data: rldData } = await supabase
             .from('return_lorry_details')
             .select('*')
-            .or(`po_no.eq."${cleanPo}",new_po_no.eq."${cleanPo}"`)
+            .in('return_po_no', rlKeyVariants)
             .order('srl_no', { ascending: true })
             .then(r => r, () => ({ data: [] }));
           if (rldData && rldData.length > 0) {
-            scpItemsForMerge = rldData;
-            poDetails = rldData;
+            rlDetailRows = rldData;
+            scpItemsForMerge = [...scpItemsForMerge, ...rldData];
           }
+        }
+        const parsedFromRl = parseGridOrItems(rl.items || rl.grid_details);
+        if (rlDetailRows.length > 0 && hasPosItemRates(rlDetailRows)) {
+          poDetails = rlDetailRows;
+        } else if (parsedFromRl.length > 0 && hasPosItemRates(parsedFromRl)) {
+          scpItemsForMerge = [...scpItemsForMerge, ...parsedFromRl];
+          poDetails = parsedFromRl;
+        } else if (rlDetailRows.length > 0) {
+          poDetails = rlDetailRows;
+        } else if (parsedFromRl.length > 0) {
+          poDetails = parsedFromRl;
         }
       } else if (pm && scp) {
         const totalLorries = resolveContractLorries(scp, pm, sm);
@@ -260,13 +292,44 @@ export const fetchPoAndItemDetails = async (
       }
 
       if (!poData) {
-        const [pmIlike, scpIlike] = await Promise.all([
+        const [pmIlike, scpIlike, rlNewIlike, rlPoIlike] = await Promise.all([
           supabase.from('purchase_master').select('*').ilike('po_no', cleanPo).limit(1),
-          supabase.from('sauda_check_point').select('*').ilike('po_no', cleanPo).limit(1)
+          supabase.from('sauda_check_point').select('*').ilike('po_no', cleanPo).limit(1),
+          supabase.from('return_lorry').select('*').ilike('new_po_no', cleanPo).limit(1).then(r => r, () => ({ data: [] })),
+          supabase.from('return_lorry').select('*').ilike('po_no', cleanPo).limit(1).then(r => r, () => ({ data: [] }))
         ]);
         const pmRow = pmIlike?.data?.[0] || null;
         const scpRow = scpIlike?.data?.[0] || null;
-        if (pmRow && scpRow) {
+        const rlRow = (rlNewIlike as any)?.data?.[0] || (rlPoIlike as any)?.data?.[0] || null;
+        if (rlRow) {
+          const totalLorries = resolveContractLorries(rlRow, scpRow, pmRow, sm);
+          poData = {
+            ...(pmRow || {}),
+            ...(scpRow || {}),
+            ...rlRow,
+            po_no: rlRow.new_po_no || rlRow.po_no || cleanPo,
+            po_date: rlRow.po_date || rlRow.s_date || scpRow?.po_date || pmRow?.po_date,
+            supplier: rlRow.supplier || rlRow.supplier_name || scpRow?.supplier || pmRow?.supplier,
+            broker: rlRow.broker || rlRow.broker_name || scpRow?.broker || pmRow?.broker,
+            total_contract_mt: Number(rlRow.total_contract_mt || rlRow.received_weight_mt || scpRow?.total_contract_mt || pmRow?.total_contract_mt || 0),
+            total_lorries: totalLorries,
+            total_no_of_lorries: totalLorries,
+            no_of_lorries: totalLorries,
+            contract_lorries: totalLorries,
+            is_return_lorry: true
+          };
+          const { data: rldIlike } = await supabase
+            .from('return_lorry_details')
+            .select('*')
+            .ilike('return_po_no', poData.po_no)
+            .order('srl_no', { ascending: true })
+            .then(r => r, () => ({ data: [] }));
+          if (rldIlike && rldIlike.length > 0) {
+            rlDetailRows = rldIlike;
+            scpItemsForMerge = [...scpItemsForMerge, ...rldIlike];
+            if (hasPosItemRates(rldIlike)) poDetails = rldIlike;
+          }
+        } else if (pmRow && scpRow) {
           const totalLorries = resolveContractLorries(scpRow, pmRow, sm);
           poData = {
             ...pmRow,
@@ -306,26 +369,22 @@ export const fetchPoAndItemDetails = async (
         }
       }
 
-      // Helper to check if a detail item array carries any explicit positive rates
-      const hasPosItemRates = (rows: any[]) =>
-        Array.isArray(rows) && rows.some((it: any) => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || it?.rs || 0) > 0);
-
       // Parse embedded JSON items from both scp and pm (only as secondary hint after DB detail tables)
       const parsedFromScp = parseGridOrItems(scp?.items || scp?.grid_details);
       const parsedFromPm = parseGridOrItems(pm?.items || pm?.grid_details || poData?.items || poData?.grid_details);
-      if (parsedFromScp.length > 0) scpItemsForMerge = parsedFromScp;
+      if (parsedFromScp.length > 0) scpItemsForMerge = [...scpItemsForMerge, ...parsedFromScp];
 
       // Also fetch purchase_detail_master and sauda_check_point_details using all exact canonical / (PTF) variants
       const canonicalPo = String(poData?.po_no || cleanPo).trim();
       const detailVariantSet = new Set<string>(exactVariants);
-      [canonicalPo, poData?.ptf_no, poData?.contract_po_no].filter(Boolean).forEach(v => {
+      [canonicalPo, poData?.new_po_no, poData?.ptf_no, poData?.contract_po_no].filter(Boolean).forEach(v => {
         buildExactPoQueryVariants(v).forEach(dv => detailVariantSet.add(dv));
       });
-      const detailOrParts = Array.from(detailVariantSet).map(v => `po_no.eq."${v.replace(/"/g, '\\"')}"`);
+      const detailVariants = Array.from(detailVariantSet);
 
       const [pdmRes, scpdRes] = await Promise.all([
-        supabase.from('purchase_detail_master').select('*').or(detailOrParts.join(',')).order('srl_no', { ascending: true }),
-        supabase.from('sauda_check_point_details').select('*').or(detailOrParts.join(',')).order('srl_no', { ascending: true })
+        supabase.from('purchase_detail_master').select('*').in('po_no', detailVariants).order('srl_no', { ascending: true }),
+        supabase.from('sauda_check_point_details').select('*').in('po_no', detailVariants).order('srl_no', { ascending: true })
       ]);
 
       let pdmRows = pdmRes?.data || [];
@@ -344,7 +403,11 @@ export const fetchPoAndItemDetails = async (
         scpItemsForMerge = [...scpItemsForMerge, ...scpdRows];
       }
 
-      if (!poData?.is_return_lorry) {
+      const shouldPickFromStandardTables =
+        !poData?.is_return_lorry ||
+        !hasPosItemRates(poDetails) ||
+        (scpdRows.length > 0 && hasPosItemRates(scpdRows));
+      if (shouldPickFromStandardTables) {
         const preferScp = Boolean(
           scp ||
           String(poData?.status || '').toLowerCase() === 'temp' ||
@@ -358,6 +421,8 @@ export const fetchPoAndItemDetails = async (
           poDetails = pdmRows;
         } else if (scpdRows.length > 0) {
           poDetails = scpdRows;
+        } else if (rlDetailRows.length > 0) {
+          poDetails = rlDetailRows;
         } else if (parsedFromScp.length > 0 && parsedFromScp.some((it: any) => it.grade || it.grade_name || it.grade_code || it.rate_qntl || it.rate)) {
           poDetails = parsedFromScp;
         } else if (parsedFromPm.length > 0 && parsedFromPm.some((it: any) => it.grade || it.grade_name || it.grade_code || it.rate_qntl || it.rate)) {
@@ -374,24 +439,41 @@ export const fetchPoAndItemDetails = async (
     };
 
     if (!poData) {
-      const [localPm, localScp, localSm] = await Promise.all([
+      const [localPm, localScp, localSm, localRl, localArch] = await Promise.all([
         dbModule.fetchAll('purchase_master').catch(() => []),
         dbModule.fetchAll('sauda_check_point').catch(() => []),
-        dbModule.fetchAll('sauda_master').catch(() => [])
+        dbModule.fetchAll('sauda_master').catch(() => []),
+        dbModule.fetchAll('return_lorry').catch(() => []),
+        dbModule.fetchAll('po_archive').catch(() => [])
       ]);
       const matchPm = (localPm || []).find((p: any) => matchesPoCandidate(p.po_no, p.contract_po_no));
       const matchScp = (localScp || []).find((p: any) => matchesPoCandidate(p.po_no, p.contract_po_no || p.ptf_no));
       const matchSm = (localSm || []).find((s: any) => matchesPoCandidate(s.sauda_no || s.po_no || s.contract_no));
-      const totalLorries = resolveContractLorries(matchScp, matchPm, matchSm);
-      if (matchPm && matchScp) poData = { ...matchPm, ...matchScp, total_lorries: totalLorries, contract_lorries: totalLorries };
+      const matchRl = (localRl || []).find((r: any) => matchesPoCandidate(r.new_po_no, r.po_no));
+      const matchArch = (localArch || []).find((a: any) => matchesPoCandidate(a.po_no, a.contract_po_no));
+      const totalLorries = resolveContractLorries(matchRl, matchScp, matchPm, matchSm, matchArch);
+      if (matchRl) {
+        poData = {
+          ...(matchPm || {}),
+          ...(matchScp || {}),
+          ...matchRl,
+          po_no: matchRl.new_po_no || matchRl.po_no,
+          total_contract_mt: Number(matchRl.total_contract_mt || matchRl.received_weight_mt || matchScp?.total_contract_mt || matchPm?.total_contract_mt || 0),
+          total_lorries: totalLorries,
+          contract_lorries: totalLorries,
+          is_return_lorry: true
+        };
+      } else if (matchPm && matchScp) poData = { ...matchPm, ...matchScp, total_lorries: totalLorries, contract_lorries: totalLorries };
       else if (matchPm) poData = { ...matchPm, total_lorries: totalLorries, contract_lorries: totalLorries };
       else if (matchScp) poData = { ...matchScp, total_lorries: totalLorries, contract_lorries: totalLorries };
+      else if (matchArch) poData = { ...matchArch, total_lorries: totalLorries, contract_lorries: totalLorries };
     }
 
     if (poDetails.length === 0) {
-      const [localPdm, localScpD] = await Promise.all([
+      const [localPdm, localScpD, localRld] = await Promise.all([
         dbModule.fetchAll('purchase_detail_master').catch(() => []),
-        dbModule.fetchAll('sauda_check_point_details').catch(() => [])
+        dbModule.fetchAll('sauda_check_point_details').catch(() => []),
+        dbModule.fetchAll('return_lorry_details').catch(() => [])
       ]);
       const canonicalPo = String(poData?.po_no || cleanPo).trim();
       const matchPdm = (localPdm || []).filter((d: any) =>
@@ -400,12 +482,18 @@ export const fetchPoAndItemDetails = async (
       const matchScpd = (localScpD || []).filter((d: any) =>
         matchesPoCandidate(d.po_no) || arePoNumbersExactMatch(d.po_no, canonicalPo)
       );
+      const matchRld = (localRld || []).filter((d: any) =>
+        matchesPoCandidate(d.return_po_no) || arePoNumbersExactMatch(d.return_po_no, canonicalPo)
+      );
       if (matchScpd.length > 0) scpItemsForMerge = [...scpItemsForMerge, ...matchScpd];
+      if (matchRld.length > 0) scpItemsForMerge = [...scpItemsForMerge, ...matchRld];
       const hasPos = (rows: any[]) => rows.some((it: any) => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || 0) > 0);
-      if (matchScpd.length > 0 && (String(poData?.status || '').toLowerCase() === 'temp' || hasPos(matchScpd) && !hasPos(matchPdm))) {
+      if (matchScpd.length > 0 && (String(poData?.status || '').toLowerCase() === 'temp' || (hasPos(matchScpd) && !hasPos(matchPdm)))) {
         poDetails = matchScpd;
-      } else if (matchPdm.length > 0) {
+      } else if (matchPdm.length > 0 && (hasPos(matchPdm) || !hasPos(matchRld))) {
         poDetails = matchPdm;
+      } else if (matchRld.length > 0) {
+        poDetails = matchRld;
       } else if (matchScpd.length > 0) {
         poDetails = matchScpd;
       }

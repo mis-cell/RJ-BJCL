@@ -25,10 +25,10 @@ export const buildSettlementCol = (
   arList?: any[],
   inspItem?: any,
   payDetailItem?: any,
-  options?: { allowHeaderPremiumFallback?: boolean }
+  options?: { allowHeaderPremiumFallback?: boolean; allowHeaderClaimFallback?: boolean }
 ): SettlementDetailColumn => {
   const col = emptyDetailColumn(idx);
-  if (!item && !pDet && !inspItem) return col;
+  if (!item && !pDet && !inspItem && !payDetailItem) return col;
 
   // 1. Grade
   const poGrade = pDet?.grade_name || pDet?.quality || (pDet?.grade_code ? resolveGradeName(pDet.grade_code, gList) : '') || pDet?.grade || '';
@@ -37,7 +37,8 @@ export const buildSettlementCol = (
     inspItem?.stock_grade_code || inspItem?.grade_code ||
     item?.stock_grade_name || item?.arrival_grade || item?.grade || item?.grade_name || item?.receipt_grade_name || 
     item?.grade_code || item?.stock_grade_code || item?.receipt_grade_code || item?.challan_grade_name || 
-    item?.quality || item?.stock_grade || '';
+    item?.quality || item?.stock_grade ||
+    payDetailItem?.grade || payDetailItem?.grade_name || payDetailItem?.grade_code || '';
   
   const rawGrade = arrivalGrade || poGrade;
   col.grade = resolveGradeName(rawGrade, gList) || rawGrade || '';
@@ -46,6 +47,7 @@ export const buildSettlementCol = (
   const rawArea = 
     inspItem?.area || inspMaster?.arrival_area_name || 
     item?.area || item?.arrival_area_name || faMaster?.arrival_area_name || 
+    payDetailItem?.area ||
     pDet?.area || poData?.area || '';
   
   col.area = resolveAreaName(rawArea, arList) || rawArea || '';
@@ -54,6 +56,7 @@ export const buildSettlementCol = (
   const rawAgency = 
     inspItem?.agency_name || inspItem?.agency || inspItem?.agency_code || 
     item?.agency_name || item?.agency || item?.agency_code || 
+    payDetailItem?.agency || payDetailItem?.agency_name ||
     pDet?.agency_name || pDet?.agency_code || pDet?.agency || 
     faMaster?.agency_name || faMaster?.agency || faMaster?.grid_details?.[0]?.agency_name || 
     inspMaster?.agency_name || poData?.agency || '';
@@ -64,6 +67,7 @@ export const buildSettlementCol = (
   const rawMarka = 
     inspItem?.marka_name || inspItem?.marka || inspItem?.marka_code || 
     item?.marka_name || item?.challan_marka_name || item?.marka || item?.marka_code || item?.challan_marka_code || 
+    payDetailItem?.marka_crop || payDetailItem?.marka || payDetailItem?.marka_name ||
     pDet?.marka_name || pDet?.marka_code || pDet?.marka || 
     faMaster?.marka || faMaster?.grid_details?.[0]?.challan_marka_name || inspMaster?.marka || poData?.marks || '';
   const resolvedMarka = resolveMarkaName(rawMarka, mList) || rawMarka || '';
@@ -72,8 +76,10 @@ export const buildSettlementCol = (
     inspItem?.crop_year || inspItem?.crop || inspMaster?.crop_year || faMaster?.crop_year || 
     item?.crop_year || item?.crop || pDet?.crop_year || poData?.crop_year || faMaster?.grid_details?.[0]?.crop_year || '2026-27';
 
-  col.marka_crop = (resolvedMarka ? resolvedMarka : '') + 
-    (rawCrop ? (resolvedMarka ? ` / ${rawCrop}` : rawCrop) : '');
+  col.marka_crop = resolvedMarka && resolvedMarka.includes('/')
+    ? resolvedMarka
+    : (resolvedMarka ? resolvedMarka : '') + 
+      (rawCrop ? (resolvedMarka ? ` / ${rawCrop}` : rawCrop) : '');
 
   // 5. Quantity (Bales)
   const rawQty = (inspItem || item || payDetailItem) ? (
@@ -178,9 +184,20 @@ export const buildSettlementCol = (
   col.wt_phota = col.wt_quantity;
 
   // 9. Deductions / Claims Mappings
-  const extractPositiveClaim = (...vals: any[]): number => {
-    for (const v of vals) {
-      if (v !== undefined && v !== null && v !== '' && !isNaN(Number(v))) {
+  const allowHeaderClaimFallback = options?.allowHeaderClaimFallback !== false;
+
+  const extractExplicitClaim = (rowVals: any[], masterVals: any[]): number => {
+    let sawExplicitZero = false;
+    for (const v of rowVals) {
+      if (v !== undefined && v !== null && String(v).trim() !== '' && !isNaN(Number(v))) {
+        const num = Number(v);
+        if (num > 0) return num;
+        if (num === 0) sawExplicitZero = true;
+      }
+    }
+    if (sawExplicitZero || !allowHeaderClaimFallback) return 0;
+    for (const v of masterVals) {
+      if (v !== undefined && v !== null && String(v).trim() !== '' && !isNaN(Number(v))) {
         const num = Number(v);
         if (num > 0) return num;
       }
@@ -188,16 +205,21 @@ export const buildSettlementCol = (
     return 0;
   };
 
-  const rawGdSett = inspItem?.settlement_grade_down ?? item?.settlement_grade_down ?? 
+  const rawGdSett =
+    payDetailItem?.gd_sett ??
+    inspItem?.settlement_grade_down ?? item?.settlement_grade_down ?? 
     inspItem?.grade_down_sett ?? item?.grade_down_sett ?? 
     inspItem?.gd_sett ?? item?.gd_sett ?? 
     inspItem?.sett_grade_down ?? item?.sett_grade_down;
   if (rawGdSett != null) col.gd_sett = Number(rawGdSett);
 
-  col.gd_claim = extractPositiveClaim(
-    inspItem?.claim_grade_down, inspItem?.grade_down_claim, inspItem?.gd_claim,
-    item?.claim_grade_down, item?.grade_down_claim, item?.gd_claim,
-    inspMaster?.claim_grade_down, inspMaster?.grade_down_claim
+  col.gd_claim = extractExplicitClaim(
+    [
+      payDetailItem?.gd_claim,
+      inspItem?.claim_grade_down, inspItem?.grade_down_claim, inspItem?.gd_claim,
+      item?.claim_grade_down, item?.grade_down_claim, item?.gd_claim
+    ],
+    [inspMaster?.claim_grade_down, inspMaster?.grade_down_claim]
   );
 
   const rawMoistSett =
@@ -206,14 +228,16 @@ export const buildSettlementCol = (
     inspItem?.moisture_sett ?? item?.moisture_sett ?? 
     inspItem?.moist_sett ?? item?.moist_sett ?? 
     inspItem?.sett_moisture ?? item?.sett_moisture ??
-    inspMaster?.settlement_moisture;
+    (allowHeaderClaimFallback ? inspMaster?.settlement_moisture : undefined);
   if (rawMoistSett != null) col.moist_sett = Number(rawMoistSett);
 
-  col.moist_claim = extractPositiveClaim(
-    payDetailItem?.moist, payDetailItem?.moist_claim, payDetailItem?.moisture_claim, payDetailItem?.claim_moisture,
-    inspItem?.claim_moisture, inspItem?.moisture_claim, inspItem?.moist_claim,
-    item?.claim_moisture, item?.moisture_claim, item?.moist_claim,
-    inspMaster?.claim_moisture, inspMaster?.moisture_claim
+  col.moist_claim = extractExplicitClaim(
+    [
+      payDetailItem?.moist, payDetailItem?.moist_claim, payDetailItem?.moisture_claim, payDetailItem?.claim_moisture,
+      inspItem?.claim_moisture, inspItem?.moisture_claim, inspItem?.moist_claim,
+      item?.claim_moisture, item?.moisture_claim, item?.moist_claim
+    ],
+    [inspMaster?.claim_moisture, inspMaster?.moisture_claim]
   );
 
   const rawDustSett = inspItem?.settlement_dust ?? item?.settlement_dust ?? 
@@ -221,10 +245,12 @@ export const buildSettlementCol = (
     inspItem?.sett_dust ?? item?.sett_dust;
   if (rawDustSett != null) col.dust_sett = Number(rawDustSett);
 
-  col.dust_claim = extractPositiveClaim(
-    inspItem?.claim_dust, inspItem?.dust_claim,
-    item?.claim_dust, item?.dust_claim,
-    inspMaster?.claim_dust, inspMaster?.dust_claim
+  col.dust_claim = extractExplicitClaim(
+    [
+      inspItem?.claim_dust, inspItem?.dust_claim,
+      item?.claim_dust, item?.dust_claim
+    ],
+    [inspMaster?.claim_dust, inspMaster?.dust_claim]
   );
 
   const rawNcvSett = inspItem?.settlement_ncv ?? item?.settlement_ncv ?? 
@@ -232,10 +258,12 @@ export const buildSettlementCol = (
     inspItem?.sett_ncv ?? item?.sett_ncv;
   if (rawNcvSett != null) col.ncv_sett = Number(rawNcvSett);
 
-  col.ncv_claim = extractPositiveClaim(
-    inspItem?.claim_ncv, inspItem?.ncv_claim,
-    item?.claim_ncv, item?.ncv_claim,
-    inspMaster?.claim_ncv, inspMaster?.ncv_claim
+  col.ncv_claim = extractExplicitClaim(
+    [
+      inspItem?.claim_ncv, inspItem?.ncv_claim,
+      item?.claim_ncv, item?.ncv_claim
+    ],
+    [inspMaster?.claim_ncv, inspMaster?.ncv_claim]
   );
 
   const rawPoGradeSett = inspItem?.po_grade_sett ?? item?.po_grade_sett;
@@ -310,30 +338,46 @@ export const deduplicateArrivalItems = (
   if (valid.length <= 1) return valid;
 
   const result: any[] = [];
+  const seenRowIds = new Set<string>();
   const seenPositionalKeys = new Set<string>();
   const seenSignatureMap = new Map<string, number>();
   let runningWtMt = 0;
   let runningBales = 0;
 
   for (const it of valid) {
+    const rowId = String(it?.id || it?.detail_id || '').trim();
+    if (rowId && seenRowIds.has(rowId)) {
+      continue;
+    }
+
     const gr = getNormGrade(it);
     const qty = getNormQty(it);
     const wt = getNormWtMt(it);
     const area = String(it?.area || it?.area_name || '').trim().toUpperCase();
     const agency = String(it?.agency || it?.agency_name || '').trim().toUpperCase();
+    const marka = String(it?.marka_name || it?.marka || it?.marka_code || it?.marka_crop || it?.challan_marka_name || '').trim().toUpperCase();
     const lot = String(it?.lot || it?.lot_no || '').trim().toUpperCase();
-    const posIndex = it?.col_index ?? it?.srl_no ?? '';
+    const gdClaim = Number(it?.claim_grade_down ?? it?.grade_down_claim ?? it?.gd_claim ?? it?.sett_pct ?? 0) || 0;
+    const moistClaim = Number(it?.claim_moisture ?? it?.moisture_claim ?? it?.moist_claim ?? it?.moist ?? 0) || 0;
+    const dustClaim = Number(it?.claim_dust ?? it?.dust_claim ?? 0) || 0;
+    const ncvClaim = Number(it?.claim_ncv ?? it?.ncv_claim ?? 0) || 0;
+    const rateVal = Number(it?.rate_value ?? it?.rate_qntl ?? it?.rate ?? 0) || 0;
+    const premVal = Number(it?.premium ?? it?.premium_rate ?? 0) || 0;
+    const posIndexRaw = it?.col_index ?? it?.srl_no ?? '';
+    const posIndex = posIndexRaw !== '' && posIndexRaw !== null && posIndexRaw !== undefined ? String(posIndexRaw).trim() : '';
 
-    const sig = `${gr}|${area}|${agency}|${qty}|${wt.toFixed(3)}|${lot}`;
-    const posKey = posIndex !== '' ? `${posIndex}|${sig}` : '';
+    const baseSig = `${gr}|${area}|${agency}|${qty}|${wt.toFixed(3)}|${lot}`;
+    const fullSig = `${baseSig}|${marka}|${gdClaim}|${moistClaim}|${dustClaim}|${ncvClaim}|${rateVal}|${premVal}`;
+    const posKey = posIndex !== '' ? `${posIndex}|${baseSig}` : '';
 
-    // 1. Exact same srl_no / col_index and identical specification/weight -> duplicate DB record
+    // 1. Exact same srl_no / col_index and identical core specification/weight -> duplicate DB record
     if (posKey && seenPositionalKeys.has(posKey)) {
       continue;
     }
 
-    // 2. Identical grade, area, agency, bale count, and weight
-    if (seenSignatureMap.has(sig) && wt > 0) {
+    // 2. Identical full specification (including marka & claims) -> only deduplicate true clones
+    //    NEVER drop a distinct row (different srl_no/col_index or different marka/claim) merely because lot is empty!
+    if (seenSignatureMap.has(fullSig) && wt > 0) {
       const wouldExceedLorryWt =
         expectedLorryMt > 0 &&
         runningWtMt >= expectedLorryMt * 0.9 &&
@@ -342,21 +386,22 @@ export const deduplicateArrivalItems = (
         expectedTotalBales > 0 &&
         runningBales >= expectedTotalBales &&
         runningBales + qty > expectedTotalBales;
-      // Also guard against duplicate col_index / srl_no or cloned inspection row
-      const prevIdx = seenSignatureMap.get(sig);
-      const prevItem = prevIdx !== undefined ? result[prevIdx] : null;
-      const sameIdOrCol =
-        prevItem &&
-        ((it.col_index && prevItem.col_index && Number(it.col_index) === Number(prevItem.col_index)) ||
-          (it.srl_no && prevItem.srl_no && Number(it.srl_no) === Number(prevItem.srl_no)));
 
-      if (wouldExceedLorryWt || wouldExceedLorryBales || sameIdOrCol || !lot) {
+      const prevIdx = seenSignatureMap.get(fullSig);
+      const prevItem = prevIdx !== undefined ? result[prevIdx] : null;
+      const prevPosRaw = prevItem ? (prevItem.col_index ?? prevItem.srl_no ?? '') : '';
+      const prevPos = prevPosRaw !== '' && prevPosRaw !== null && prevPosRaw !== undefined ? String(prevPosRaw).trim() : '';
+      const sameIdOrCol = Boolean(posIndex && prevPos && posIndex === prevPos);
+      const neitherHasDistinctPos = !posIndex || !prevPos;
+
+      if (wouldExceedLorryWt || wouldExceedLorryBales || sameIdOrCol || (neitherHasDistinctPos && !lot)) {
         continue;
       }
     }
 
+    if (rowId) seenRowIds.add(rowId);
     if (posKey) seenPositionalKeys.add(posKey);
-    seenSignatureMap.set(sig, result.length);
+    seenSignatureMap.set(fullSig, result.length);
     result.push(it);
     runningWtMt += wt;
     runningBales += qty;
@@ -410,19 +455,21 @@ export const buildAlignedSettlementColumns = (
   const cleanInspDetails = deduplicateArrivalItems(inspDetails || [], gList, expectedLorryMt, expectedTotalBales);
   const cleanFaGrid = deduplicateArrivalItems(faGridArr || [], gList, expectedLorryMt, expectedTotalBales);
 
-  // Deduplicate payDetails by col_index (and signature) so multiple saves/vouchers never create extra rows
+  // Deduplicate payDetails by explicit col_index first (preserving distinct Col 1..4 slots even when grades repeat)
   const payByColMap = new Map<number, any>();
-  const unindexedPay: any[] = [];
-  for (const pd of deduplicateArrivalItems(payDetails || [], gList, expectedLorryMt, expectedTotalBales)) {
+  const rawUnindexedPay: any[] = [];
+  for (const pd of (payDetails || [])) {
+    if (!pd) continue;
     const cIdx = Number(pd?.col_index || 0);
     if (cIdx >= 1 && cIdx <= 4) {
       if (!payByColMap.has(cIdx)) {
         payByColMap.set(cIdx, pd);
       }
     } else {
-      unindexedPay.push(pd);
+      rawUnindexedPay.push(pd);
     }
   }
+  const unindexedPay = deduplicateArrivalItems(rawUnindexedPay, gList, expectedLorryMt, expectedTotalBales);
   const cleanPayDetails = [
     ...Array.from(payByColMap.entries())
       .sort((a, b) => a[0] - b[0])
@@ -434,7 +481,8 @@ export const buildAlignedSettlementColumns = (
   // 1. Mill Inspection (cleanInspDetails) is the authoritative source of truth when present.
   // 2. Only if Mill Inspection has no rows, fall back to Final Arrival (cleanFaGrid).
   // 3. Only if both have no rows, fall back to Payment Details (cleanPayDetails).
-  const arrivalRows: Array<{ inspItem: any; faItem: any; rawGrade: string; gradeName: string; gradeCode: string; hasData: boolean }> = [];
+  // 4. If Payment Details contains extra active grade columns missing from Inspection whose combined weight still fits lorry capacity, preserve them so Settlement never drops Payment Operation rows.
+  const arrivalRows: Array<{ inspItem: any; faItem: any; paySeed?: any; rawGrade: string; gradeName: string; gradeCode: string; hasData: boolean }> = [];
 
   if (cleanInspDetails.length > 0) {
     for (let i = 0; i < cleanInspDetails.length; i++) {
@@ -504,12 +552,13 @@ export const buildAlignedSettlementColumns = (
       const nameG = (resolveGradeName(rawG || codeG, gList) || rawG || '').trim().toUpperCase();
       const wt = Number(payItem?.arr_qty_wt || payItem?.weight || 0);
       const qty = Number(payItem?.quantity || 0);
-      const hasData = wt > 0 || qty > 0;
+      const hasData = wt > 0 || qty > 0 || Boolean(nameG);
 
       if (hasData) {
         arrivalRows.push({
           inspItem: null,
           faItem: null,
+          paySeed: payItem,
           rawGrade: rawG,
           gradeName: nameG,
           gradeCode: codeG,
@@ -519,15 +568,50 @@ export const buildAlignedSettlementColumns = (
     }
   }
 
+  // If Payment Operation recorded more active grade rows than Inspection/FA (and total payment weight fits within lorry capacity),
+  // append any unrepresented active payment detail columns up to 4 columns.
+  if (arrivalRows.length > 0 && arrivalRows.length < 4 && cleanPayDetails.length > arrivalRows.length) {
+    const activePayRows = cleanPayDetails.filter((pd: any) =>
+      (Number(pd?.arr_qty_wt || pd?.weight || 0) > 0) || (Number(pd?.quantity || 0) > 0)
+    );
+    if (activePayRows.length > arrivalRows.length) {
+      const totalPayWtMt = activePayRows.reduce((s: number, pd: any) => s + toHeaderMt(pd?.arr_qty_wt || pd?.weight || 0), 0);
+      const totalArrWtMt = arrivalRows.reduce((s: number, r) => {
+        const src = r.inspItem || r.faItem || r.paySeed;
+        return s + toHeaderMt(src?.final_receipt_wt || src?.receipt_gross_wt || src?.challan_gross_wt || src?.arr_qty_wt || src?.weight_mt || src?.weight || 0);
+      }, 0);
+      const fitsLorry = expectedLorryMt <= 0 || totalPayWtMt <= expectedLorryMt * 1.08;
+      if (fitsLorry && totalPayWtMt > totalArrWtMt + 0.005) {
+        for (let pIdx = arrivalRows.length; pIdx < Math.min(activePayRows.length, 4); pIdx++) {
+          const payItem = activePayRows[pIdx];
+          const rawG = payItem?.grade || '';
+          const codeG = String(payItem?.grade_code || '').trim();
+          const nameG = (resolveGradeName(rawG || codeG, gList) || rawG || '').trim().toUpperCase();
+          arrivalRows.push({
+            inspItem: null,
+            faItem: null,
+            paySeed: payItem,
+            rawGrade: rawG,
+            gradeName: nameG,
+            gradeCode: codeG,
+            hasData: true
+          });
+        }
+      }
+    }
+  }
+
   const matchedPoIndices = new Set<number>();
   const matchedPayIndices = new Set<number>();
 
-  const findUnusedPayDetail = (colIdx: number, targetGradeStr: string): any => {
+  const findUnusedPayDetail = (colIdx: number, targetGradeStr: string, markaHint?: string, gdClaimHint?: number): any => {
     const normTarget = (resolveGradeName(targetGradeStr, gList) || String(targetGradeStr || '')).trim().toUpperCase();
+    const normMarka = String(markaHint || '').trim().toUpperCase();
 
-    // 1. Prioritize matching by Grade first (with col_index tie-breaker when duplicate grades exist)
+    // 1. Prioritize matching by Grade first (with col_index, then marka/claim tie-breaker when duplicate grades exist)
     //    so swapped columns (e.g. TD6 in Col 1 of Inspection vs TD5 in Col 1 of Payment) NEVER cross-contaminate.
     if (normTarget) {
+      let bestMarkaOrClaimIdx = -1;
       let bestGradeIdx = -1;
       for (let pIdx = 0; pIdx < cleanPayDetails.length; pIdx++) {
         if (matchedPayIndices.has(pIdx)) continue;
@@ -538,8 +622,21 @@ export const buildAlignedSettlementColumns = (
             matchedPayIndices.add(pIdx);
             return pd;
           }
+          if (bestMarkaOrClaimIdx === -1) {
+            const pdMarka = String(pd?.marka_crop || pd?.marka || '').trim().toUpperCase();
+            const pdClaim = Number(pd?.sett_pct ?? pd?.gd_claim ?? -1);
+            const markaMatches = Boolean(normMarka && pdMarka && (pdMarka === normMarka || pdMarka.startsWith(`${normMarka} /`) || normMarka.startsWith(`${pdMarka} /`)));
+            const claimMatches = gdClaimHint !== undefined && pdClaim >= 0 && Number(gdClaimHint) === pdClaim;
+            if (markaMatches || claimMatches) {
+              bestMarkaOrClaimIdx = pIdx;
+            }
+          }
           if (bestGradeIdx === -1) bestGradeIdx = pIdx;
         }
+      }
+      if (bestMarkaOrClaimIdx !== -1) {
+        matchedPayIndices.add(bestMarkaOrClaimIdx);
+        return cleanPayDetails[bestMarkaOrClaimIdx];
       }
       if (bestGradeIdx !== -1) {
         matchedPayIndices.add(bestGradeIdx);
@@ -645,7 +742,7 @@ export const buildAlignedSettlementColumns = (
       const origRate = colsWithOrigRates[i].rate_value;
 
       // If pd has specs or values, backfill them into col ONLY if this column is an active arrival row (or if no inspection/FA exists)
-      const isArrivalBackedCol = Boolean(inspItem || item || arrivalRows.length === 0);
+      const isArrivalBackedCol = Boolean(inspItem || item || col.grade || Number(col.quantity) > 0 || Number(col.arr_qty_wt) > 0 || arrivalRows.length === 0);
       if (pd && isArrivalBackedCol) {
         if (!col.grade && pd.grade) col.grade = resolveGradeName(pd.grade, gList) || pd.grade;
         if (!col.area && pd.area) col.area = resolveAreaName(pd.area, arList) || pd.area;
@@ -768,11 +865,22 @@ export const buildAlignedSettlementColumns = (
     return computedCols.map(c => ({ ...c, all_cols: computedCols }));
   };
 
+  const allowHeaderClaimFallback = !isMultiArrivalCols;
+
   if (arrivalRows.length > 0) {
     const rawItemsByCol: Array<{ inspItem?: any; faItem?: any; pDet?: any; payDetail?: any }> = [];
     const builtCols = [1, 2, 3, 4].map(idx => {
       const arr = arrivalRows[idx - 1] || null;
       if (arr) {
+        const rawMarkaHint =
+          arr.inspItem?.marka_name || arr.inspItem?.marka || arr.inspItem?.marka_code ||
+          arr.faItem?.marka_name || arr.faItem?.challan_marka_name || arr.faItem?.marka || arr.faItem?.marka_code ||
+          arr.paySeed?.marka_crop || arr.paySeed?.marka || '';
+        const rawGdClaimHint =
+          arr.inspItem?.claim_grade_down ?? arr.inspItem?.grade_down_claim ?? arr.inspItem?.gd_claim ??
+          arr.faItem?.claim_grade_down ?? arr.faItem?.grade_down_claim ?? arr.faItem?.gd_claim ??
+          arr.paySeed?.sett_pct ?? arr.paySeed?.gd_claim;
+
         let matchedPoItem: any = null;
         let matchedPoIdx = -1;
         if (poDetails && poDetails.length > 0) {
@@ -780,10 +888,13 @@ export const buildAlignedSettlementColumns = (
           const colSpec = {
             grade: arr.gradeName || arr.rawGrade,
             stock_grade_code: arr.gradeCode,
-            agency: arr.inspItem?.agency_name || arr.inspItem?.agency || arr.faItem?.agency_name || arr.faItem?.agency || '',
-            area: arr.inspItem?.area || arr.faItem?.area || ''
+            agency: arr.inspItem?.agency_name || arr.inspItem?.agency || arr.faItem?.agency_name || arr.faItem?.agency || arr.paySeed?.agency || '',
+            area: arr.inspItem?.area || arr.faItem?.area || arr.paySeed?.area || '',
+            marka: rawMarkaHint,
+            marka_name: arr.inspItem?.marka_name || arr.faItem?.marka_name || arr.paySeed?.marka_crop || '',
+            marka_code: arr.inspItem?.marka_code || arr.faItem?.marka_code || ''
           };
-          const matched = findMatchedPoItem(colSpec, availablePoItems, { gradeMasters: gList, agencyMasters: agList });
+          const matched = findMatchedPoItem(colSpec, availablePoItems, { gradeMasters: gList, agencyMasters: agList, markaMasters: mList });
           if (matched) {
             matchedPoItem = matched;
             matchedPoIdx = poDetails.indexOf(matched);
@@ -814,7 +925,14 @@ export const buildAlignedSettlementColumns = (
           matchedPoIndices.add(matchedPoIdx);
         }
 
-        const matchedPayDetail = findUnusedPayDetail(idx, arr.gradeName || arr.rawGrade);
+        const matchedPayDetail =
+          arr.paySeed ||
+          findUnusedPayDetail(
+            idx,
+            arr.gradeName || arr.rawGrade,
+            rawMarkaHint,
+            rawGdClaimHint !== undefined && rawGdClaimHint !== null && rawGdClaimHint !== '' ? Number(rawGdClaimHint) : undefined
+          );
 
         rawItemsByCol.push({
           inspItem: arr.inspItem,
@@ -825,7 +943,7 @@ export const buildAlignedSettlementColumns = (
 
         return buildSettlementCol(
           idx,
-          arr.inspItem || arr.faItem,
+          arr.inspItem || arr.faItem || arr.paySeed,
           matchedPoItem,
           faMaster,
           inspMaster,
@@ -836,7 +954,7 @@ export const buildAlignedSettlementColumns = (
           arList,
           arr.inspItem,
           matchedPayDetail,
-          { allowHeaderPremiumFallback }
+          { allowHeaderPremiumFallback, allowHeaderClaimFallback }
         );
       } else {
         rawItemsByCol.push({});

@@ -1624,21 +1624,64 @@ function buildWhereClause(
   }
 
   if (Array.isArray(payload.orFilters) && payload.orFilters.length > 0) {
+    const splitOrParts = (raw: string): string[] => {
+      const out: string[] = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (ch === '"' && raw[i - 1] !== '\\') {
+          inQuotes = !inQuotes;
+          cur += ch;
+        } else if (ch === ',' && !inQuotes) {
+          if (cur.trim()) out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim()) out.push(cur.trim());
+      return out;
+    };
+
+    const unwrapOrValue = (rawVal: string, isLikeOp: boolean): string => {
+      let v = rawVal.trim();
+      // Unwrap matching PostgREST outer double quotes e.g. "BJCL/2026-2027/4031" or "BJCL/2026-2027/0760(PTF)"
+      if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+        v = v.slice(1, -1).replace(/\\"/g, '"');
+      }
+      // Only unwrap matching outer parentheses (never strip trailing ')' from values like "...(PTF)")
+      if (v.length >= 2 && v.startsWith('(') && v.endsWith(')')) {
+        v = v.slice(1, -1);
+      }
+      if (isLikeOp) {
+        v = v.replace(/^%+|%+$/g, '');
+      }
+      return v;
+    };
+
     for (const orFilter of payload.orFilters) {
-      const parts = orFilter.split(',');
+      const parts = splitOrParts(orFilter);
       const subClauses: string[] = [];
       for (const part of parts) {
-        const [c, op, ...rest] = part.split('.');
-        const val = rest.join('.');
+        const firstDot = part.indexOf('.');
+        if (firstDot <= 0) continue;
+        const secondDot = part.indexOf('.', firstDot + 1);
+        if (secondDot <= firstDot) continue;
+
+        const c = part.slice(0, firstDot);
+        const op = part.slice(firstDot + 1, secondDot).trim().toLowerCase();
+        const val = part.slice(secondDot + 1);
         const col = sanitizeIdent(c);
         if (!col) continue;
         if (validCols && validCols.size > 0 && !validCols.has(col)) continue;
 
-        const cleanVal = val.replace(/^[%(]+|[%)]+$/g, '');
         if (op === 'ilike' || op === 'like') {
+          const cleanVal = unwrapOrValue(val, true);
           params.push(`%${cleanVal}%`);
           subClauses.push(`CAST("${col}" AS TEXT) ILIKE $${params.length}`);
         } else if (op === 'eq') {
+          const cleanVal = unwrapOrValue(val, false);
           params.push(cleanVal);
           subClauses.push(`CAST("${col}" AS TEXT) = $${params.length}`);
         }

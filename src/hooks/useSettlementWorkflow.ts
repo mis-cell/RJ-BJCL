@@ -409,6 +409,10 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
         setDetailCols(prevCols => {
           const hasAnyActivePrevCol = prevCols.some(c => Number(c.arr_qty_wt) > 0 || Number(c.quantity) > 0);
           const activePrevColsCount = prevCols.filter(c => Number(c.arr_qty_wt) > 0 || Number(c.quantity) > 0).length;
+          const activePayDetails = matchedDetailsList.filter((pd: any) => Number(pd?.arr_qty_wt || 0) > 0 || Number(pd?.quantity || 0) > 0);
+          const prevTotalWtMt = prevCols.reduce((sum, c) => sum + getColWtMt(c), 0);
+          const payTotalWtMt = activePayDetails.reduce((sum, pd: any) => sum + (Number(pd?.arr_qty_wt) > 0 ? Number(pd.arr_qty_wt) : (Number(pd?.quantity_qtl) > 0 ? Number(pd.quantity_qtl) / 10 : 0)), 0);
+          const paymentHasMissingExtraCols = activePayDetails.length > activePrevColsCount && payTotalWtMt > prevTotalWtMt + 0.005;
           const hasAnyPayDetailPrem = matchedDetailsList.some(
             (pd: any) => pd && pd.premium !== undefined && pd.premium !== null && String(pd.premium).trim() !== '' && Number(pd.premium) > 0
           );
@@ -416,8 +420,9 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
 
           return prevCols.map(col => {
             const isColActive = Number(col.arr_qty_wt) > 0 || Number(col.quantity) > 0;
-            // If inspection/arrival columns are already populated on screen, never activate an empty column from payment_details
-            if (hasAnyActivePrevCol && !isColActive) {
+            // If inspection/arrival columns are already populated on screen, only activate an empty column
+            // when Payment Operation explicitly has more active columns whose weight was missing from prevCols.
+            if (hasAnyActivePrevCol && !isColActive && !paymentHasMissingExtraCols) {
               return col;
             }
 
@@ -1685,8 +1690,15 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       const cleanPoNo = poNo.trim().replace(/^#/, '');
 
       // 1. Fetch matching PO master and item details FIRST (strict exact canonical PO lookup)
-      const { poData, poDetails: fetchedDetails } = await fetchPoAndItemDetails(cleanPoNo, gradeMasterList, agencyMasterList);
+      const { poData: fetchedPoData, poDetails: fetchedDetails } = await fetchPoAndItemDetails(cleanPoNo, gradeMasterList, agencyMasterList);
       if (reqId !== settlementSelectionSeqRef.current) return;
+
+      const poData =
+        fetchedPoData ||
+        purchaseOrders.find((p: any) =>
+          arePoNumbersExactMatch(p.po_no || p.new_po_no || p.contract_po_no, cleanPoNo)
+        ) ||
+        null;
 
       if (!poData) {
         setSelectedPoData(null);
@@ -2579,6 +2591,7 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
               payHasGradeWisePrem;
 
             // Fill columns up to 4, backfilling missing fields if necessary
+            const usedExistingPayDetails = new Set<any>();
             const newCols = [1, 2, 3, 4].map(idx => {
               const dbMatch = existingDetails.find(d => d.col_index === idx);
               const fallbackCol = fallbackCols[idx - 1] || emptyDetailColumn(idx);
@@ -2619,21 +2632,25 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
                   if (colGradeNorm) {
                     pdMatch =
                       matchedPayDetails.find((pd: any) => {
+                        if (usedExistingPayDetails.has(pd)) return false;
                         const pdG = (resolveGradeName(pd.grade, gList) || String(pd.grade || '')).trim().toUpperCase();
                         return Boolean(pdG && pdG === colGradeNorm && Number(pd.col_index) === idx);
                       }) ||
                       matchedPayDetails.find((pd: any) => {
+                        if (usedExistingPayDetails.has(pd)) return false;
                         const pdG = (resolveGradeName(pd.grade, gList) || String(pd.grade || '')).trim().toUpperCase();
                         return Boolean(pdG && pdG === colGradeNorm);
                       });
                   }
                   if (!pdMatch) {
                     pdMatch = matchedPayDetails.find((pd: any) => {
+                      if (usedExistingPayDetails.has(pd)) return false;
                       if (Number(pd.col_index) !== idx) return false;
                       const pdG = (resolveGradeName(pd.grade, gList) || String(pd.grade || '')).trim().toUpperCase();
                       return !colGradeNorm || !pdG || pdG === colGradeNorm;
                     });
                   }
+                  if (pdMatch) usedExistingPayDetails.add(pdMatch);
                 }
 
                 const hasExplicitPdPrem = Boolean(
@@ -2776,6 +2793,13 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
           (Number(c.quantity) || 0) > 0 || (Number(c.arr_qty_wt) || 0) > 0 || (Number(c.wt_quantity) || 0) > 0
         ).length || 1;
 
+        const anyColHasMoistClaim = populatedCols.some(c => Number(c.moist_claim) > 0 || Number(c.moist_sett) > 0);
+        const anyColHasDustClaim = populatedCols.some(c => Number(c.dust_claim) > 0 || Number(c.dust_sett) > 0);
+        const anyColHasNcvClaim = populatedCols.some(c => Number(c.ncv_claim) > 0 || Number(c.ncv_sett) > 0);
+        const anyColHasGdClaim =
+          populatedCols.some(c => Number(c.gd_claim) > 0 || Number(c.gd_sett) > 0 || Number(c.sett_pct) > 0) ||
+          (Array.isArray(matchedPayDetails) && matchedPayDetails.some((pd: any) => pd?.sett_pct !== undefined && pd?.sett_pct !== null && String(pd.sett_pct).trim() !== ''));
+
         populatedCols.forEach(c => {
           const isActive = (Number(c.quantity) || 0) > 0 || (Number(c.arr_qty_wt) || 0) > 0 || (Number(c.wt_quantity) || 0) > 0;
           if (!isActive) {
@@ -2791,10 +2815,10 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
             c.po_grade_sett = 0;
             c.claim_settlement = 0;
           } else if (inspMaster) {
-            if (c.moist_claim === 0 && inspMaster.claim_moisture != null) c.moist_claim = Number((Number(inspMaster.claim_moisture) / activeColsCount).toFixed(2));
-            if (c.dust_claim === 0 && inspMaster.claim_dust != null) c.dust_claim = Number((Number(inspMaster.claim_dust) / activeColsCount).toFixed(2));
-            if (c.ncv_claim === 0 && inspMaster.claim_ncv != null) c.ncv_claim = Number((Number(inspMaster.claim_ncv) / activeColsCount).toFixed(2));
-            if (c.gd_claim === 0 && inspMaster.claim_grade_down != null) c.gd_claim = Number((Number(inspMaster.claim_grade_down) / activeColsCount).toFixed(2));
+            if (!anyColHasMoistClaim && c.moist_claim === 0 && inspMaster.claim_moisture != null) c.moist_claim = Number((Number(inspMaster.claim_moisture) / activeColsCount).toFixed(2));
+            if (!anyColHasDustClaim && c.dust_claim === 0 && inspMaster.claim_dust != null) c.dust_claim = Number((Number(inspMaster.claim_dust) / activeColsCount).toFixed(2));
+            if (!anyColHasNcvClaim && c.ncv_claim === 0 && inspMaster.claim_ncv != null) c.ncv_claim = Number((Number(inspMaster.claim_ncv) / activeColsCount).toFixed(2));
+            if (!anyColHasGdClaim && c.gd_claim === 0 && inspMaster.claim_grade_down != null) c.gd_claim = Number((Number(inspMaster.claim_grade_down) / activeColsCount).toFixed(2));
           }
           const gdF = (Number(c.gd_claim || 0) - Number(c.gd_sett || 0));
           const mF = (Number(c.moist_claim || 0) - Number(c.moist_sett || 0));
@@ -2882,6 +2906,13 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
         (Number(c.quantity) || 0) > 0 || (Number(c.arr_qty_wt) || 0) > 0 || (Number(c.wt_quantity) || 0) > 0
       ).length || 1;
 
+      const anyColHasMoistClaim = populatedCols.some(c => Number(c.moist_claim) > 0 || Number(c.moist_sett) > 0);
+      const anyColHasDustClaim = populatedCols.some(c => Number(c.dust_claim) > 0 || Number(c.dust_sett) > 0);
+      const anyColHasNcvClaim = populatedCols.some(c => Number(c.ncv_claim) > 0 || Number(c.ncv_sett) > 0);
+      const anyColHasGdClaim =
+        populatedCols.some(c => Number(c.gd_claim) > 0 || Number(c.gd_sett) > 0 || Number(c.sett_pct) > 0) ||
+        (Array.isArray(matchedPayDetails) && matchedPayDetails.some((pd: any) => pd?.sett_pct !== undefined && pd?.sett_pct !== null && String(pd.sett_pct).trim() !== ''));
+
       populatedCols.forEach(c => {
         const isActive = (Number(c.quantity) || 0) > 0 || (Number(c.arr_qty_wt) || 0) > 0 || (Number(c.wt_quantity) || 0) > 0;
         if (!isActive) {
@@ -2897,10 +2928,10 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
           c.po_grade_sett = 0;
           c.claim_settlement = 0;
         } else if (inspMaster) {
-          if (c.moist_claim === 0 && inspMaster.claim_moisture != null) c.moist_claim = Number((Number(inspMaster.claim_moisture) / activeColsCountFallback).toFixed(2));
-          if (c.dust_claim === 0 && inspMaster.claim_dust != null) c.dust_claim = Number((Number(inspMaster.claim_dust) / activeColsCountFallback).toFixed(2));
-          if (c.ncv_claim === 0 && inspMaster.claim_ncv != null) c.ncv_claim = Number((Number(inspMaster.claim_ncv) / activeColsCountFallback).toFixed(2));
-          if (c.gd_claim === 0 && inspMaster.claim_grade_down != null) c.gd_claim = Number((Number(inspMaster.claim_grade_down) / activeColsCountFallback).toFixed(2));
+          if (!anyColHasMoistClaim && c.moist_claim === 0 && inspMaster.claim_moisture != null) c.moist_claim = Number((Number(inspMaster.claim_moisture) / activeColsCountFallback).toFixed(2));
+          if (!anyColHasDustClaim && c.dust_claim === 0 && inspMaster.claim_dust != null) c.dust_claim = Number((Number(inspMaster.claim_dust) / activeColsCountFallback).toFixed(2));
+          if (!anyColHasNcvClaim && c.ncv_claim === 0 && inspMaster.claim_ncv != null) c.ncv_claim = Number((Number(inspMaster.claim_ncv) / activeColsCountFallback).toFixed(2));
+          if (!anyColHasGdClaim && c.gd_claim === 0 && inspMaster.claim_grade_down != null) c.gd_claim = Number((Number(inspMaster.claim_grade_down) / activeColsCountFallback).toFixed(2));
         }
         const gdF = (Number(c.gd_claim || 0) - Number(c.gd_sett || 0));
         const mF = (Number(c.moist_claim || 0) - Number(c.moist_sett || 0));
