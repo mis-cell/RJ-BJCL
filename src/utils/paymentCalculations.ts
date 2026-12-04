@@ -780,11 +780,20 @@ export const parseGridOrItems = (raw: any): any[] => {
   return [];
 };
 
-// Finds the PO item that strictly corresponds to the given column by Grade code, Grade name, and Agency
+// Finds the PO item that strictly corresponds to the given column by Grade code, Grade name, Agency, and Marka
 export const findMatchedPoItem = (
-  col: { grade?: string; agency?: string; area?: string; stock_grade_code?: string },
+  col: {
+    grade?: string;
+    agency?: string;
+    area?: string;
+    stock_grade_code?: string;
+    marka_crop?: string;
+    marka?: string;
+    marka_name?: string;
+    marka_code?: string;
+  },
   poItems: any[],
-  masters?: { gradeMasters?: any[]; agencyMasters?: any[] }
+  masters?: { gradeMasters?: any[]; agencyMasters?: any[]; markaMasters?: any[] }
 ): any | null => {
   if (!poItems || poItems.length === 0) return null;
 
@@ -792,6 +801,7 @@ export const findMatchedPoItem = (
   if (!colGradeRaw && !col.stock_grade_code) return null;
 
   const colAgencyRaw = String(col.agency || '').trim().toUpperCase();
+  const colMarkaRaw = String(col.marka_crop || col.marka_name || col.marka || col.marka_code || '').trim().toUpperCase();
   const colGradeUpper = colGradeRaw.toUpperCase();
   const colGradeNorm = colGradeUpper.replace(/[\s\-_]/g, '');
 
@@ -898,6 +908,31 @@ export const findMatchedPoItem = (
         if (colAgencyRaw === pAgency || pAgency.includes(colAgencyRaw) || colAgencyRaw.includes(pAgency)) {
           score += 5;
         }
+      }
+
+      // Marka matching bonus (resolves multi-row same-grade/agency PO items such as S vs CHANGE)
+      if (colMarkaRaw) {
+        const markaMasters = masters?.markaMasters || [];
+        const pMarkaCode = String(p.marka_code || '').trim().toUpperCase();
+        const pMarkaName = String(p.marka_name || p.marka_crop || p.marka || p.marks || '').trim().toUpperCase();
+        let resolvedPMarka = pMarkaName || pMarkaCode;
+        if (!pMarkaName && pMarkaCode && markaMasters.length > 0) {
+          const mMatch = markaMasters.find(m => String(m.marka_code || m.code || m.id || '').trim().toUpperCase() === pMarkaCode);
+          if (mMatch) resolvedPMarka = String(mMatch.marka_name || mMatch.name || pMarkaCode).trim().toUpperCase();
+        }
+        if (
+          (pMarkaName && (pMarkaName === colMarkaRaw || pMarkaName.includes(colMarkaRaw) || colMarkaRaw.includes(pMarkaName))) ||
+          (pMarkaCode && pMarkaCode === colMarkaRaw) ||
+          (resolvedPMarka && resolvedPMarka === colMarkaRaw)
+        ) {
+          score += 3;
+        }
+      }
+
+      // Prefer PO matrix rows with explicit positive rate when duplicate grade rows exist
+      const pRate = Number(p.rate_qntl || p.rate_per_mt || p.rate_mt || p.rate || p.rs || 0);
+      if (pRate > 0) {
+        score += 2;
       }
 
       // Quantity/weight presence bonus if multiple identical grades exist
@@ -1089,24 +1124,7 @@ export const mapItemsToDetailCols = (
       }
 
       const origRate = rate;
-      const colCandidate: PaymentDetailColumn = {
-        ...emptyDetailColumn(idx + 1),
-        grade,
-        area,
-        agency,
-        marka_crop: marka,
-        rate_value: origRate,
-        premium: premium,
-        sett_pct: settPct,
-        gd_claim: gdClaim,
-        gd_sett: gdSett,
-        arr_qty_wt: wt,
-        quantity: qty
-      };
-      const calculatedDed = getColDeduction(colCandidate);
-      const deductionRate = (settPct > 0 || calculatedDed > 0)
-        ? calculatedDed
-        : Number(item.deduction_rate !== undefined && item.deduction_rate !== null && item.deduction_rate !== "" ? item.deduction_rate : 0);
+      const deductionRate = Number(item.deduction_rate !== undefined && item.deduction_rate !== null && item.deduction_rate !== "" ? item.deduction_rate : 0) || 0;
       const settRate = Math.max(0, Number((origRate + premium - deductionRate).toFixed(2)));
       const qtyQtl = Number((wt * 10).toFixed(3));
       const amount = Number((qtyQtl * settRate).toFixed(2));
@@ -1146,7 +1164,10 @@ export const mapItemsToDetailCols = (
     col.all_cols = newCols;
     col.po_items = activePoMatrix;
     if (col.grade || col.arr_qty_wt > 0 || col.quantity > 0) {
-      const ded = getColDeduction(col, undefined, activePoMatrix);
+      const explicitItemDed = Number(col.deduction_rate) || 0;
+      col.deduction_rate = 0;
+      const calculatedDed = getColDeduction(col, undefined, activePoMatrix);
+      const ded = calculatedDed > 0 ? calculatedDed : (getColSettPct(col) <= 0 ? explicitItemDed : 0);
       col.deduction_rate = ded;
       const origRate = Number(col.rate_value) || 0;
       const prem = Number(col.premium) || 0;

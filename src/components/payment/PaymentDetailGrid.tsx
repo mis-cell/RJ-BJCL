@@ -135,7 +135,7 @@ export function PaymentDetailGrid({
 
               const settPct = getColSettPct(colWithContext);
               const deductionRes = getColDeductionResult(colWithContext, sattaDiffsList, activePoItems);
-              const deduction = deductionRes.deduction;
+              const deduction = getColDeduction(colWithContext, sattaDiffsList, activePoItems);
               const settRate = getColSettRate(colWithContext, sattaDiffsList, activePoItems);
               const qtyQtl = getColQtyQtl(colWithContext);
               const rowAmount = getColAmount(colWithContext, sattaDiffsList, activePoItems);
@@ -241,6 +241,7 @@ export function PaymentDetailGrid({
                           const updated = [...detailCols];
                           const newRate = parseFloat(e.target.value) || 0;
                           updated[idx].rate_value = newRate;
+                          updated[idx].deduction_rate = 0;
                           updated[idx].po_items = activePoItems;
                           updated[idx].all_cols = updated;
                           const ded = getColDeduction(updated[idx], sattaDiffsList, activePoItems);
@@ -302,6 +303,7 @@ export function PaymentDetailGrid({
                             const updated = [...detailCols];
                             const newSettPct = parseFloat(e.target.value) || 0;
                             updated[idx].sett_pct = newSettPct;
+                            updated[idx].deduction_rate = 0;
                             updated[idx].po_items = activePoItems;
                             updated[idx].all_cols = updated;
                             const origRate = Number(updated[idx].rate_value) || 0;
@@ -407,6 +409,7 @@ export function PaymentDetailGrid({
                                 onChange={e => {
                                   const updated = [...detailCols];
                                   updated[idx].target_lower_grade = e.target.value.toUpperCase();
+                                  updated[idx].deduction_rate = 0;
                                   updated[idx].po_items = activePoItems;
                                   updated[idx].all_cols = updated;
                                   const ded = getColDeduction(updated[idx], sattaDiffsList, activePoItems);
@@ -437,6 +440,7 @@ export function PaymentDetailGrid({
                                   const updated = [...detailCols];
                                   const rVal = parseFloat(e.target.value) || 0;
                                   updated[idx].lower_grade_rate = rVal > 0 ? rVal : undefined;
+                                  updated[idx].deduction_rate = 0;
                                   updated[idx].po_items = activePoItems;
                                   updated[idx].all_cols = updated;
                                   const ded = getColDeduction(updated[idx], sattaDiffsList, activePoItems);

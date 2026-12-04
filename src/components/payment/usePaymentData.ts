@@ -40,6 +40,7 @@ import {
 } from '../../lib/mrNumberUtils';
 import {
   arePoNumbersExactMatch,
+  buildExactPoQueryVariants,
   evaluateMrMaterialMismatchStatus,
   evaluateMrPaymentEligibility,
   findExactMatchingPo,
@@ -75,6 +76,10 @@ export function usePaymentData(onSaveSuccess?: () => void) {
   const [selectedMrNo, setSelectedMrNo] = useState<string>('');
   const [isEdit, setIsEdit] = useState(false);
   const [originalVoucherNo, setOriginalVoucherNo] = useState<string>('');
+
+  useEffect(() => {
+    setActivePoItemsGlobal(activePoItems);
+  }, [activePoItems]);
 
   // Async sequence guard to prevent stale API responses from overwriting newer PO/MR selections
   const selectionSeqRef = useRef<number>(0);
@@ -514,18 +519,31 @@ export function usePaymentData(onSaveSuccess?: () => void) {
 
       const combinedPoMap = new Map<string, any>();
       (poList || []).forEach((p: any) => {
-        const k = String(p.po_no || p.contract_po_no || p.ptf_no || '').trim().toUpperCase();
+        const k = normalizePoCanonical(p.po_no || p.contract_po_no || p.ptf_no) || String(p.po_no || p.contract_po_no || p.ptf_no || '').trim().toUpperCase();
         if (k) combinedPoMap.set(k, { ...p, source_table: 'purchase_master' });
       });
       (scpList || []).forEach((s: any) => {
-        const k = String(s.po_no || s.contract_po_no || s.ptf_no || s.sauda_no || '').trim().toUpperCase();
+        const k = normalizePoCanonical(s.po_no || s.contract_po_no || s.ptf_no || s.sauda_no) || String(s.po_no || s.contract_po_no || s.ptf_no || s.sauda_no || '').trim().toUpperCase();
         if (k) {
           const existing = combinedPoMap.get(k) || {};
-          combinedPoMap.set(k, { ...existing, ...s, source_table: 'sauda_check_point' });
+          const existingStatus = String(existing.status || '').toLowerCase().trim();
+          const scpStatus = String(s.status || '').toLowerCase().trim();
+          const mergedStatus = existingStatus && existingStatus !== 'temp' && (!scpStatus || scpStatus === 'temp')
+            ? existing.status
+            : (s.status || existing.status);
+          combinedPoMap.set(k, {
+            ...existing,
+            ...s,
+            po_no: s.po_no || existing.po_no,
+            ptf_no: s.ptf_no || existing.ptf_no,
+            contract_po_no: s.contract_po_no || existing.contract_po_no || existing.po_no,
+            status: mergedStatus,
+            source_table: 'sauda_check_point'
+          });
         }
       });
       (returnLorries || []).forEach((rl: any) => {
-        const newPoKey = String(rl.new_po_no || rl.po_no || '').trim().toUpperCase();
+        const newPoKey = normalizePoCanonical(rl.new_po_no || rl.po_no) || String(rl.new_po_no || rl.po_no || '').trim().toUpperCase();
         if (newPoKey) {
           combinedPoMap.set(newPoKey, {
             ...rl,
@@ -608,134 +626,192 @@ export function usePaymentData(onSaveSuccess?: () => void) {
 
   const getPoItemDetails = async (po: any): Promise<any[]> => {
     if (!po) return [];
-    let parsed = parseGridOrItems(po.items || po.grid_details);
+    const parsed = parseGridOrItems(po.items || po.grid_details);
+    const hasParsedContent = parsed.some(it => it.grade || it.grade_name || it.grade_code || it.agency || it.agency_name || it.agency_code);
+    const extractRawRate = (it: any) => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || it?.rs || it?.b_rate || 0);
+    const hasPositiveRates = (rows: any[]) => Array.isArray(rows) && rows.some(it => extractRawRate(it) > 0);
+
+    const rawCandidates = [
+      po.po_no,
+      po.new_po_no,
+      po.ptf_no,
+      po.contract_po_no,
+      po.reference_po_no,
+      po.sauda_no
+    ].filter(Boolean);
+
+    const variantSet = new Set<string>();
+    const canonicalSet = new Set<string>();
+    for (const raw of rawCandidates) {
+      buildExactPoQueryVariants(raw).forEach(v => variantSet.add(v));
+      const c = normalizePoCanonical(raw);
+      if (c) canonicalSet.add(c);
+    }
+    const candidateKeys = Array.from(variantSet);
+    const canonicalTargets = Array.from(canonicalSet);
+
+    const matchesPoRow = (rowPoNo: any) => {
+      if (!rowPoNo) return false;
+      const rowCanon = normalizePoCanonical(rowPoNo);
+      if (rowCanon && canonicalTargets.includes(rowCanon)) return true;
+      return candidateKeys.some(k => arePoNumbersExactMatch(rowPoNo, k));
+    };
+
+    const isReturnLorryPo = Boolean(
+      po.is_return_lorry ||
+      po.source_table === 'return_lorry' ||
+      String(po.po_type || '').toLowerCase() === 'return lorry' ||
+      String(po.status || '').toUpperCase() === 'RETURN_LORRY'
+    );
+
     let itemsToEnrich: any[] = [];
 
-    if (parsed.length > 0) {
-      const hasAnyContent = parsed.some(it => it.grade || it.grade_name || it.grade_code || it.agency || it.agency_name || it.agency_code);
-      if (hasAnyContent) {
+    if (isReturnLorryPo) {
+      if (hasParsedContent && hasPositiveRates(parsed)) {
+        itemsToEnrich = parsed;
+      } else if (supabase && candidateKeys.length > 0) {
+        try {
+          const { data: rld } = await supabase
+            .from('return_lorry_details')
+            .select('*')
+            .in('return_po_no', candidateKeys)
+            .order('srl_no', { ascending: true });
+          if (rld && rld.length > 0) {
+            itemsToEnrich = rld;
+          }
+        } catch (err) {
+          console.warn("Failed to fetch return_lorry_details:", err);
+        }
+      }
+      if (itemsToEnrich.length === 0 && hasParsedContent) {
         itemsToEnrich = parsed;
       }
     }
 
-    if (itemsToEnrich.length === 0 && (po.po_no || po.contract_po_no || po.reference_po_no || po.sauda_no)) {
-      const cleanPo = String(po.po_no || '').trim().replace(/^#/, '');
-      const cleanContract = String(po.contract_po_no || po.reference_po_no || '').trim().replace(/^#/, '');
-      const cleanSauda = String(po.sauda_no || '').trim().replace(/^#/, '');
-      const candidateKeys = Array.from(new Set([cleanPo, `#${cleanPo}`, po.po_no, cleanContract, `#${cleanContract}`, cleanSauda].filter(Boolean)));
+    if (itemsToEnrich.length === 0 && candidateKeys.length > 0) {
+      let scpdRows: any[] = [];
+      let pdmRows: any[] = [];
+
+      // Seed from already-loaded scpDetailsList immediately
+      if (scpDetailsList && scpDetailsList.length > 0) {
+        scpdRows = scpDetailsList.filter((d: any) => matchesPoRow(d.po_no));
+      }
 
       try {
         if (supabase) {
-          // 0. Check return_lorry_details first if 4000-series Return Lorry
-          for (const key of candidateKeys) {
-            const { data: rld } = await supabase
-              .from('return_lorry_details')
+          const [pdmInRes, scpdInRes] = await Promise.all([
+            supabase
+              .from('purchase_detail_master')
               .select('*')
-              .or(`po_no.eq."${key}",new_po_no.eq."${key}",reference_po_no.eq."${key}"`)
-              .order('srl_no', { ascending: true });
-            if (rld && rld.length > 0) {
-              itemsToEnrich = rld;
-              break;
-            }
-          }
-
-          // 1. Check purchase_detail_master
-          if (itemsToEnrich.length === 0) {
-            for (const key of candidateKeys) {
-              const { data: pdm } = await supabase
-                .from('purchase_detail_master')
-                .select('*')
-                .eq('po_no', key)
-                .order('srl_no', { ascending: true });
-              if (pdm && pdm.length > 0) {
-                itemsToEnrich = pdm;
-                break;
-              }
-            }
-          }
-
-          // 2. Check sauda_check_point_details
-          if (itemsToEnrich.length === 0) {
-            for (const key of candidateKeys) {
-              const { data: scp } = await supabase
-                .from('sauda_check_point_details')
-                .select('*')
-                .eq('po_no', key)
-                .order('srl_no', { ascending: true });
-              if (scp && scp.length > 0) {
-                itemsToEnrich = scp;
-                break;
-              }
-            }
-          }
-
-          // 3. Check sauda_quality_details via sauda_master
-          if (itemsToEnrich.length === 0 && (cleanSauda || cleanPo || cleanContract)) {
-            const saudaSearchKeys = [cleanSauda, cleanContract, cleanPo].filter(Boolean);
-            for (const sKey of saudaSearchKeys) {
-              const { data: sMaster } = await supabase
-                .from('sauda_master')
-                .select('sauda_id')
-                .or(`sauda_no.eq."${sKey}",session.eq."${sKey}"`)
-                .limit(1)
-                .maybeSingle();
-              if (sMaster?.sauda_id) {
-                const { data: sqd } = await supabase
-                  .from('sauda_quality_details')
+              .in('po_no', candidateKeys)
+              .order('srl_no', { ascending: true })
+              .then(r => r.data || [], () => []),
+            scpdRows.length === 0
+              ? supabase
+                  .from('sauda_check_point_details')
                   .select('*')
-                  .eq('sauda_id', sMaster.sauda_id);
-                if (sqd && sqd.length > 0) {
-                  itemsToEnrich = sqd.map((it: any, idx: number) => ({
-                    ...it,
-                    srl_no: it.srl_no || idx + 1,
-                    grade_code: it.quality || it.grade_code,
-                    grade_name: it.quality || it.grade_name,
-                    rate_qntl: Number(it.rs || it.rate || 0),
-                    rate: Number(it.rs || it.rate || 0)
-                  }));
-                  break;
-                }
+                  .in('po_no', candidateKeys)
+                  .order('srl_no', { ascending: true })
+                  .then(r => r.data || [], () => [])
+              : Promise.resolve(scpdRows)
+          ]);
+
+          if (pdmInRes.length > 0) pdmRows = pdmInRes;
+          if (scpdRows.length === 0 && scpdInRes.length > 0) scpdRows = scpdInRes;
+
+          // Case-insensitive fallback if exact .in() missed due to casing or (PTF) variation
+          if (scpdRows.length === 0 && pdmRows.length === 0 && canonicalTargets.length > 0) {
+            const targetBase = canonicalTargets[0];
+            const [pdmIlike, scpdIlike] = await Promise.all([
+              supabase.from('purchase_detail_master').select('*').ilike('po_no', targetBase).order('srl_no', { ascending: true }).then(r => r.data || [], () => []),
+              supabase.from('sauda_check_point_details').select('*').ilike('po_no', targetBase).order('srl_no', { ascending: true }).then(r => r.data || [], () => [])
+            ]);
+            if (pdmIlike.length > 0) pdmRows = pdmIlike;
+            if (scpdIlike.length > 0) scpdRows = scpdIlike;
+          }
+        }
+
+        if (pdmRows.length === 0 && scpdRows.length === 0) {
+          const [allScp, allPdm] = await Promise.all([
+            dbModule.fetchAll('sauda_check_point_details').catch(() => []),
+            dbModule.fetchAll('purchase_detail_master').catch(() => [])
+          ]);
+          scpdRows = (allScp || []).filter((d: any) => matchesPoRow(d.po_no));
+          pdmRows = (allPdm || []).filter((d: any) => matchesPoRow(d.po_no));
+        }
+
+        const preferScp = Boolean(
+          po.source_table === 'sauda_check_point' ||
+          String(po.status || '').toLowerCase() === 'temp' ||
+          String(po.po_no || '').toUpperCase().includes('(PTF)') ||
+          (scpdRows.length > 0 && hasPositiveRates(scpdRows) && !hasPositiveRates(pdmRows))
+        );
+
+        if (preferScp && scpdRows.length > 0 && (hasPositiveRates(scpdRows) || !hasPositiveRates(pdmRows))) {
+          itemsToEnrich = scpdRows;
+        } else if (pdmRows.length > 0 && (hasPositiveRates(pdmRows) || !hasPositiveRates(scpdRows))) {
+          itemsToEnrich = pdmRows;
+        } else if (scpdRows.length > 0) {
+          itemsToEnrich = scpdRows;
+        }
+
+        // Check sauda_quality_details via sauda_master only if neither detail table returned rows
+        if (itemsToEnrich.length === 0 && supabase) {
+          const saudaSearchKeys = Array.from(new Set([
+            String(po.sauda_no || '').trim().replace(/^#/, ''),
+            String(po.contract_po_no || po.reference_po_no || '').trim().replace(/^#/, ''),
+            String(po.po_no || '').trim().replace(/^#/, '')
+          ].filter(Boolean)));
+          for (const sKey of saudaSearchKeys) {
+            const { data: sMaster } = await supabase
+              .from('sauda_master')
+              .select('sauda_id')
+              .or(`sauda_no.eq."${sKey}",session.eq."${sKey}"`)
+              .limit(1)
+              .maybeSingle();
+            if (sMaster?.sauda_id) {
+              const { data: sqd } = await supabase
+                .from('sauda_quality_details')
+                .select('*')
+                .eq('sauda_id', sMaster.sauda_id);
+              if (sqd && sqd.length > 0) {
+                itemsToEnrich = sqd.map((it: any, idx: number) => ({
+                  ...it,
+                  srl_no: it.srl_no || idx + 1,
+                  grade_code: it.quality || it.grade_code,
+                  grade_name: it.quality || it.grade_name,
+                  rate_qntl: Number(it.rs || it.rate || 0),
+                  rate: Number(it.rs || it.rate || 0)
+                }));
+                break;
               }
             }
           }
-        }
-        
-        if (itemsToEnrich.length === 0) {
-          const allPdm = await dbModule.fetchAll('purchase_detail_master').catch(() => []);
-          const filteredPdm = allPdm.filter((d: any) => {
-            const pNo = String(d.po_no || '').trim().toUpperCase().replace(/^#/, '');
-            return candidateKeys.some(k => k.toUpperCase() === pNo);
-          });
-          if (filteredPdm.length > 0) itemsToEnrich = filteredPdm;
-        }
-
-        if (itemsToEnrich.length === 0) {
-          const allScp = await dbModule.fetchAll('sauda_check_point_details').catch(() => []);
-          const filteredScp = allScp.filter((d: any) => {
-            const pNo = String(d.po_no || '').trim().toUpperCase().replace(/^#/, '');
-            return candidateKeys.some(k => k.toUpperCase() === pNo);
-          });
-          if (filteredScp.length > 0) itemsToEnrich = filteredScp;
         }
       } catch (e) {
         console.warn("Failed to fetch PO details:", e);
       }
     }
 
-    if (itemsToEnrich.length === 0) {
+    if (itemsToEnrich.length === 0 && hasParsedContent) {
       itemsToEnrich = parsed;
     }
 
+    itemsToEnrich = [...itemsToEnrich].sort((a: any, b: any) => (Number(a.srl_no || a.srl || 0) - Number(b.srl_no || b.srl || 0)));
+
     let gList = gradeMasterList;
     let agList = agencyMasterList;
-    if ((gList.length === 0 || agList.length === 0) && supabase) {
+    let mList = markaMasterList;
+    if ((gList.length === 0 || agList.length === 0 || mList.length === 0) && supabase) {
       try {
-        const [gData, agData] = await Promise.all([
+        const [gData, agData, mData] = await Promise.all([
           supabase.from('grade_master').select('*').then(r => r.data || [], () => []),
-          supabase.from('agency_master').select('*').then(r => r.data || [], () => [])
+          supabase.from('agency_master').select('*').then(r => r.data || [], () => []),
+          supabase.from('marka_master').select('*').then(r => r.data || [], () => [])
         ]);
         if (gData.length > 0) { gList = gData; setGradeMasterList(gData); }
         if (agData.length > 0) { agList = agData; setAgencyMasterList(agData); }
+        if (mData.length > 0) { mList = mData; setMarkaMasterList(mData); }
       } catch (err) {
         console.warn("Failed to load masters in getPoItemDetails:", err);
       }
@@ -754,12 +830,19 @@ export function usePaymentData(onSaveSuccess?: () => void) {
         if (match) agencyName = match.agency_name || match.name || '';
       }
 
-      const rateVal = Number(item.rate_qntl || item.rate_per_mt || item.rate_mt || item.rate || item.b_rate || 0);
+      let markaName = item.marka_name || item.marka_crop || item.marka || '';
+      if (!markaName && item.marka_code && mList.length > 0) {
+        const match = mList.find(m => String(m.marka_code || m.code || m.id || '').trim().toUpperCase() === String(item.marka_code).trim().toUpperCase());
+        if (match) markaName = match.marka_name || match.name || '';
+      }
+
+      const rateVal = Number(item.rate_qntl || item.rate_per_mt || item.rate_mt || item.rate || item.rs || item.b_rate || 0);
 
       return {
         ...item,
         grade_name: gradeName || item.grade_code,
         agency_name: agencyName || item.agency_code,
+        marka_name: markaName || item.marka_code || '',
         rate_qntl: rateVal,
         rate_per_mt: rateVal,
         rate: rateVal
@@ -1110,7 +1193,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
           
           let lineRate = col.rate_value;
           let linePremium = col.premium || 0;
-          const matchedPoItem = findMatchedPoItem(col, poItems, { gradeMasters: gList, agencyMasters: agList });
+          const matchedPoItem = findMatchedPoItem(col, poItems, { gradeMasters: gList, agencyMasters: agList, markaMasters: mList });
           const hasExplicitMatchedPrem = Boolean(
             matchedPoItem && (
               (matchedPoItem.premium !== undefined && matchedPoItem.premium !== null && String(matchedPoItem.premium).trim() !== '') ||
@@ -1121,7 +1204,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
 
           if (matchedPoItem) {
             const r = Number(
-              matchedPoItem.rate_per_mt || matchedPoItem.rate_mt || matchedPoItem.rate_qntl || matchedPoItem.rate || 0
+              matchedPoItem.rate_qntl || matchedPoItem.rate_per_mt || matchedPoItem.rate_mt || matchedPoItem.rate || matchedPoItem.rs || 0
             );
             if (r > 0) {
               lineRate = r;
@@ -1149,13 +1232,14 @@ export function usePaymentData(onSaveSuccess?: () => void) {
             rate_value: lineRate,
             premium: linePremium,
             sett_pct: settPct,
+            deduction_rate: 0,
             po_items: poItems
           };
         });
 
         cols = colsWithBaseRates.map((col) => {
           if (!col.grade && !col.arr_qty_wt && !col.quantity) return { ...col, all_cols: colsWithBaseRates };
-          const colWithRate = { ...col, all_cols: colsWithBaseRates };
+          const colWithRate = { ...col, deduction_rate: 0, all_cols: colsWithBaseRates };
           const ded = getColDeduction(colWithRate, sattaDiffsList, poItems);
           const sRate = Math.max(0, Number(((Number(col.rate_value) || 0) + (Number(col.premium) || 0) - ded).toFixed(2)));
           const qQtl = getColQtyQtl(col);
@@ -1704,7 +1788,19 @@ export function usePaymentData(onSaveSuccess?: () => void) {
   const handleEditPayment = async (item: PaymentMaster) => {
     setMasterData(item);
     setOriginalVoucherNo(String(item.voucher_no || '').trim());
+    setSelectedPoNo(item.po_no || '');
+    setSelectedMrNo(item.mr_no || '');
     setIsEdit(true);
+
+    const matchedPo =
+      (item.po_no ? findExactMatchingPo(item.po_no, purchaseOrders) : null) ||
+      (item.po_no ? findExactMatchingPo(item.po_no, saudaCheckPoints) : null) ||
+      null;
+    setSelectedPoData(matchedPo);
+
+    const poItems = matchedPo ? await getPoItemDetails(matchedPo) : [];
+    setActivePoItems(poItems);
+    setActivePoItemsGlobal(poItems);
 
     let loadedCols = [emptyDetailColumn(1), emptyDetailColumn(2), emptyDetailColumn(3), emptyDetailColumn(4)];
     if (supabase && item.voucher_no) {
@@ -1722,19 +1818,9 @@ export function usePaymentData(onSaveSuccess?: () => void) {
                 : (Number(d.gd_claim) > 0 ? Number(d.gd_claim) : Number(d.gd_sett || 0));
             const origRate = Number(d.rate_value) || 0;
             const premium = Number(d.premium || 0);
-            const sattaDed = getColDeduction({ ...d, rate_value: origRate, premium: premium, sett_pct: settPct });
-            const dedRate = (settPct > 0 || sattaDed > 0)
-              ? sattaDed
-              : (d.deduction_rate !== undefined && d.deduction_rate !== null && !isNaN(Number(d.deduction_rate))
-                ? Number(d.deduction_rate)
-                : 0);
-            const sRate = Math.max(0, Number((origRate + premium - dedRate).toFixed(2)));
             const qQtl = d.quantity_qtl !== undefined && d.quantity_qtl !== null && !isNaN(Number(d.quantity_qtl))
               ? Number(d.quantity_qtl)
               : Number((Number(d.arr_qty_wt || d.wt_quantity || 0) * 10).toFixed(3));
-            const amt = d.amount !== undefined && d.amount !== null && !isNaN(Number(d.amount))
-              ? Number(d.amount)
-              : Number((qQtl * sRate).toFixed(2));
 
             loadedCols[idx] = {
               ...emptyDetailColumn(idx + 1),
@@ -1742,18 +1828,47 @@ export function usePaymentData(onSaveSuccess?: () => void) {
               rate_value: origRate,
               premium: premium,
               sett_pct: settPct,
-              deduction_rate: dedRate,
-              sett_rate: sRate,
               quantity_qtl: qQtl,
-              amount: amt
+              po_items: poItems
             };
           }
         });
+
+        loadedCols = loadedCols.map(c => {
+          if (!c.grade && !c.arr_qty_wt && !c.quantity) {
+            return { ...c, po_items: poItems, all_cols: loadedCols };
+          }
+          const colWithCtx = { ...c, po_items: poItems, all_cols: loadedCols };
+          const sattaDed = getColDeduction(colWithCtx, sattaDiffsList, poItems);
+          const settPct = Number(c.sett_pct || 0);
+          const dedRate = (settPct > 0 || sattaDed > 0)
+            ? sattaDed
+            : (c.deduction_rate !== undefined && c.deduction_rate !== null && !isNaN(Number(c.deduction_rate))
+              ? Number(c.deduction_rate)
+              : 0);
+          const origRate = Number(c.rate_value) || 0;
+          const premium = Number(c.premium || 0);
+          const sRate = Math.max(0, Number((origRate + premium - dedRate).toFixed(2)));
+          const qQtl = Number(c.quantity_qtl || 0);
+          const amt = c.amount !== undefined && c.amount !== null && !isNaN(Number(c.amount)) && Number(c.deduction_rate || 0) === dedRate
+            ? Number(c.amount)
+            : Number((qQtl * sRate).toFixed(2));
+          return {
+            ...c,
+            deduction_rate: dedRate,
+            sett_rate: sRate,
+            amount: amt,
+            po_items: poItems,
+            all_cols: loadedCols
+          };
+        });
+
         setDetailCols(loadedCols);
       }
     }
 
     const deductions = await resolvePaymentDeductionsForPoAndMr({
+      po: matchedPo,
       poNo: item.po_no,
       mrNo: item.mr_no,
       cols: loadedCols,

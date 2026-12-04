@@ -81,6 +81,7 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
     selectedPoNo,
     setSelectedPoNo,
     selectedPoData,
+    setSelectedPoData,
     selectedMrNo,
     setSelectedMrNo,
     isEdit,
@@ -90,6 +91,7 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
     detailCols,
     setDetailCols,
     activePoItems,
+    setActivePoItems,
     sattaDiffsList,
     gradeMasterList,
     agencyMasterList,
@@ -134,7 +136,16 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
         <div className="flex items-center gap-2">
           {viewMode === 'entry' ? (
             <LegacyButton
-              onClick={() => { setViewMode('dashboard'); setMasterData(initialMaster()); setIsEdit(false); }}
+              onClick={() => {
+                setViewMode('dashboard');
+                setMasterData(initialMaster());
+                setDetailCols([emptyDetailColumn(1), emptyDetailColumn(2), emptyDetailColumn(3), emptyDetailColumn(4)]);
+                setSelectedPoNo('');
+                setSelectedPoData(null);
+                setSelectedMrNo('');
+                setActivePoItems([]);
+                setIsEdit(false);
+              }}
               variant="secondary"
               icon={ArrowLeft}
             >
@@ -145,6 +156,11 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
               onClick={() => {
                 setMasterData(initialMaster());
                 setDetailCols([emptyDetailColumn(1), emptyDetailColumn(2), emptyDetailColumn(3), emptyDetailColumn(4)]);
+                setSelectedPoNo('');
+                setSelectedPoData(null);
+                setSelectedMrNo('');
+                setActivePoItems([]);
+                setErrorMessage('');
                 setIsEdit(false);
                 setViewMode('entry');
               }}
@@ -265,6 +281,12 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
           onCancel={() => {
             setViewMode('dashboard');
             setMasterData(initialMaster());
+            setDetailCols([emptyDetailColumn(1), emptyDetailColumn(2), emptyDetailColumn(3), emptyDetailColumn(4)]);
+            setSelectedPoNo('');
+            setSelectedPoData(null);
+            setSelectedMrNo('');
+            setActivePoItems([]);
+            setIsEdit(false);
           }}
           loading={loading}
           errorMessage={errorMessage}

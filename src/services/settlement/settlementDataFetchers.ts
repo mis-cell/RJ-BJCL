@@ -306,52 +306,62 @@ export const fetchPoAndItemDetails = async (
         }
       }
 
-      // Parse embedded JSON items from both scp and pm
+      // Helper to check if a detail item array carries any explicit positive rates
+      const hasPosItemRates = (rows: any[]) =>
+        Array.isArray(rows) && rows.some((it: any) => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || it?.rs || 0) > 0);
+
+      // Parse embedded JSON items from both scp and pm (only as secondary hint after DB detail tables)
       const parsedFromScp = parseGridOrItems(scp?.items || scp?.grid_details);
       const parsedFromPm = parseGridOrItems(pm?.items || pm?.grid_details || poData?.items || poData?.grid_details);
       if (parsedFromScp.length > 0) scpItemsForMerge = parsedFromScp;
 
-      if (parsedFromPm.length > 0 && parsedFromPm.some((it: any) => it.grade || it.grade_name || it.grade_code || it.rate_qntl || it.rate)) {
-        poDetails = parsedFromPm;
-      } else if (parsedFromScp.length > 0 && parsedFromScp.some((it: any) => it.grade || it.grade_name || it.grade_code || it.rate_qntl || it.rate)) {
-        poDetails = parsedFromScp;
-      }
-
-      // Also fetch purchase_detail_master and sauda_check_point_details (including canonical poData.po_no if poNo was shorthand like PO-291)
+      // Also fetch purchase_detail_master and sauda_check_point_details using all exact canonical / (PTF) variants
       const canonicalPo = String(poData?.po_no || cleanPo).trim();
-      const detailOrParts = [
-        `po_no.eq."${cleanPo}"`,
-        `po_no.eq."${withHash}"`,
-        `po_no.eq."${poNo}"`
-      ];
-      if (canonicalPo && canonicalPo !== cleanPo) {
-        detailOrParts.push(`po_no.eq."${canonicalPo}"`, `po_no.eq."#${canonicalPo}"`);
-      }
+      const detailVariantSet = new Set<string>(exactVariants);
+      [canonicalPo, poData?.ptf_no, poData?.contract_po_no].filter(Boolean).forEach(v => {
+        buildExactPoQueryVariants(v).forEach(dv => detailVariantSet.add(dv));
+      });
+      const detailOrParts = Array.from(detailVariantSet).map(v => `po_no.eq."${v.replace(/"/g, '\\"')}"`);
 
       const [pdmRes, scpdRes] = await Promise.all([
         supabase.from('purchase_detail_master').select('*').or(detailOrParts.join(',')).order('srl_no', { ascending: true }),
         supabase.from('sauda_check_point_details').select('*').or(detailOrParts.join(',')).order('srl_no', { ascending: true })
       ]);
 
-      if (scpdRes?.data && scpdRes.data.length > 0) {
-        scpItemsForMerge = [...scpItemsForMerge, ...scpdRes.data];
+      let pdmRows = pdmRes?.data || [];
+      let scpdRows = scpdRes?.data || [];
+
+      if (pdmRows.length === 0 && scpdRows.length === 0) {
+        const [pdmIlike, scpdIlike] = await Promise.all([
+          supabase.from('purchase_detail_master').select('*').ilike('po_no', canonicalPo || cleanPo),
+          supabase.from('sauda_check_point_details').select('*').ilike('po_no', canonicalPo || cleanPo)
+        ]);
+        pdmRows = pdmIlike?.data || [];
+        scpdRows = scpdIlike?.data || [];
       }
 
-      if (poDetails.length === 0) {
-        if (pdmRes?.data && pdmRes.data.length > 0) {
-          poDetails = pdmRes.data;
-        } else if (scpdRes?.data && scpdRes.data.length > 0) {
-          poDetails = scpdRes.data;
-        } else {
-          const [pdmIlike, scpdIlike] = await Promise.all([
-            supabase.from('purchase_detail_master').select('*').ilike('po_no', canonicalPo || cleanPo),
-            supabase.from('sauda_check_point_details').select('*').ilike('po_no', canonicalPo || cleanPo)
-          ]);
-          if (scpdIlike?.data && scpdIlike.data.length > 0) {
-            scpItemsForMerge = [...scpItemsForMerge, ...scpdIlike.data];
-          }
-          if (pdmIlike?.data && pdmIlike.data.length > 0) poDetails = pdmIlike.data;
-          else if (scpdIlike?.data && scpdIlike.data.length > 0) poDetails = scpdIlike.data;
+      if (scpdRows.length > 0) {
+        scpItemsForMerge = [...scpItemsForMerge, ...scpdRows];
+      }
+
+      if (!poData?.is_return_lorry) {
+        const preferScp = Boolean(
+          scp ||
+          String(poData?.status || '').toLowerCase() === 'temp' ||
+          String(poData?.po_no || '').toUpperCase().includes('(PTF)') ||
+          (scpdRows.length > 0 && hasPosItemRates(scpdRows) && !hasPosItemRates(pdmRows))
+        );
+
+        if (preferScp && scpdRows.length > 0 && (hasPosItemRates(scpdRows) || !hasPosItemRates(pdmRows))) {
+          poDetails = scpdRows;
+        } else if (pdmRows.length > 0 && (hasPosItemRates(pdmRows) || !hasPosItemRates(scpdRows))) {
+          poDetails = pdmRows;
+        } else if (scpdRows.length > 0) {
+          poDetails = scpdRows;
+        } else if (parsedFromScp.length > 0 && parsedFromScp.some((it: any) => it.grade || it.grade_name || it.grade_code || it.rate_qntl || it.rate)) {
+          poDetails = parsedFromScp;
+        } else if (parsedFromPm.length > 0 && parsedFromPm.some((it: any) => it.grade || it.grade_name || it.grade_code || it.rate_qntl || it.rate)) {
+          poDetails = parsedFromPm;
         }
       }
     }
@@ -385,14 +395,20 @@ export const fetchPoAndItemDetails = async (
       ]);
       const canonicalPo = String(poData?.po_no || cleanPo).trim();
       const matchPdm = (localPdm || []).filter((d: any) =>
-        matchesPoCandidate(d.po_no) || String(d.po_no || '').trim().toUpperCase() === canonicalPo.toUpperCase()
+        matchesPoCandidate(d.po_no) || arePoNumbersExactMatch(d.po_no, canonicalPo)
       );
       const matchScpd = (localScpD || []).filter((d: any) =>
-        matchesPoCandidate(d.po_no) || String(d.po_no || '').trim().toUpperCase() === canonicalPo.toUpperCase()
+        matchesPoCandidate(d.po_no) || arePoNumbersExactMatch(d.po_no, canonicalPo)
       );
       if (matchScpd.length > 0) scpItemsForMerge = [...scpItemsForMerge, ...matchScpd];
-      if (matchPdm.length > 0) poDetails = matchPdm;
-      else if (matchScpd.length > 0) poDetails = matchScpd;
+      const hasPos = (rows: any[]) => rows.some((it: any) => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || 0) > 0);
+      if (matchScpd.length > 0 && (String(poData?.status || '').toLowerCase() === 'temp' || hasPos(matchScpd) && !hasPos(matchPdm))) {
+        poDetails = matchScpd;
+      } else if (matchPdm.length > 0) {
+        poDetails = matchPdm;
+      } else if (matchScpd.length > 0) {
+        poDetails = matchScpd;
+      }
     }
   } catch (err) {
     console.warn("Error in fetchPoAndItemDetails:", err);
