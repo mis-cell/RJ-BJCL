@@ -2305,8 +2305,11 @@ CREATE TABLE IF NOT EXISTS "tds_deduct" (
   "bill_no" TEXT,
   "bill_date" DATE,
   "supplier_name" TEXT NOT NULL,
+  "supplier_id" TEXT,
   "supplier_code" TEXT,
   "supplier_pan" TEXT,
+  "tds_deduction_date" DATE,
+  "deduction_month" TEXT,
   "mr_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
   "cumulative_fy_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
   "tds_rate" NUMERIC(6, 4) DEFAULT 0.1000 NOT NULL,
@@ -2317,14 +2320,18 @@ CREATE TABLE IF NOT EXISTS "tds_deduct" (
   "payment_date" DATE,
   "payment_mode" TEXT,
   "payment_reference" TEXT,
+  "challan_no" TEXT,
   "payment_remarks" TEXT,
   "paid_by" TEXT,
   "paid_at" TIMESTAMPTZ,
+  "updated_by" TEXT,
+  "status_history" JSONB DEFAULT '[]'::jsonb,
   "created_at" TIMESTAMPTZ DEFAULT now(),
   "updated_at" TIMESTAMPTZ DEFAULT now(),
   PRIMARY KEY ("id")
 );
 CREATE INDEX IF NOT EXISTS "idx_tds_deduct_fy" ON "tds_deduct" ("financial_year");
+CREATE INDEX IF NOT EXISTS "idx_tds_deduct_ded_month" ON "tds_deduct" ("deduction_month");
 CREATE INDEX IF NOT EXISTS "idx_tds_deduct_supplier" ON "tds_deduct" ("supplier_name");
 CREATE INDEX IF NOT EXISTS "idx_tds_deduct_po" ON "tds_deduct" ("po_no");
 CREATE INDEX IF NOT EXISTS "idx_tds_deduct_mr" ON "tds_deduct" ("mr_no");

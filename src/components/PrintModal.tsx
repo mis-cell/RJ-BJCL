@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, Mail, Send, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { Printer, Mail, Send, CheckCircle2, AlertTriangle, Loader2, Download } from 'lucide-react';
 import { getApiUrl } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -70,14 +70,17 @@ interface PrintModalProps {
   customPdfBase64?: string;
   extraActions?: React.ReactNode;
   hideActionBar?: boolean;
+  enablePdfDownload?: boolean;
+  pdfFileName?: string;
 }
 
-export default function PrintModal({ isOpen, onClose, title, children, showTip = true, copyType, setCopyType, onPrint, customPrintHandler, customPdfBase64, extraActions, hideActionBar = false }: PrintModalProps) {
+export default function PrintModal({ isOpen, onClose, title, children, showTip = true, copyType, setCopyType, onPrint, customPrintHandler, customPdfBase64, extraActions, hideActionBar = false, enablePdfDownload = false, pdfFileName }: PrintModalProps) {
   const [emailRecipient, setEmailRecipient] = useState("");
   const [emailSubject, setEmailSubject] = useState(`[Bally Jute ERP] ${title}`);
   const [emailStatus, setEmailStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
   const [emailErrorMsg, setEmailErrorMsg] = useState("");
   const [showEmailPanel, setShowEmailPanel] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   // Listen to Escape key to close the modal
   useEffect(() => {
@@ -272,6 +275,40 @@ export default function PrintModal({ isOpen, onClose, title, children, showTip =
               >
                 Cancel
               </button>
+              {enablePdfDownload && (
+                <button
+                  type="button"
+                  disabled={downloadingPdf}
+                  onClick={async () => {
+                    setDownloadingPdf(true);
+                    try {
+                      const canvasEl = document.getElementById("print-modal-children-canvas");
+                      const base64 = customPdfBase64 || (canvasEl ? await slipElementToPdfBase64(canvasEl) : "");
+                      if (base64) {
+                        const byteChars = atob(base64);
+                        const byteNums = new Array(byteChars.length);
+                        for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+                        const blob = new Blob([new Uint8Array(byteNums)], { type: 'application/pdf' });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        const safeName = (pdfFileName || title || 'TDS_Document').replace(/[^a-z0-9_-]+/gi, '_');
+                        link.href = url;
+                        link.setAttribute('download', safeName.endsWith('.pdf') ? safeName : `${safeName}.pdf`);
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        URL.revokeObjectURL(url);
+                      }
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
+                  }}
+                  className="bg-emerald-700 hover:bg-emerald-800 text-white shadow-[1px_1px_0_0_rgba(0,0,0,0.45)] px-3 text-xs font-black h-8 flex items-center gap-1.5 font-mono cursor-pointer disabled:opacity-60"
+                >
+                  {downloadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  DOWNLOAD PDF
+                </button>
+              )}
               <button 
                 type="button"
                 onClick={async () => {

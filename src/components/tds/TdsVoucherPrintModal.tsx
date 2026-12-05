@@ -6,7 +6,11 @@ import {
   numberToIndianWords,
   resolveLoggedInPrintUserName,
 } from "../settlement/settlementPrintHelpers";
-import { TdsDeductRecord, getFinancialYearBounds } from "../../services/tdsService";
+import {
+  TdsDeductRecord,
+  formatMonthKeyLabel,
+  getFinancialYearBounds,
+} from "../../services/tdsService";
 
 interface TdsVoucherPrintModalProps {
   entry: TdsDeductRecord | null;
@@ -36,33 +40,45 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
   const printedBy = resolveLoggedInPrintUserName();
   const printedOn = formatDateDdMmYyyyHyphen(new Date().toISOString().split("T")[0]);
   const isPaid = entry.payment_status === "PAID";
+  const dedMonthLabel = formatMonthKeyLabel(entry.deduction_month, "long");
 
   return (
     <PrintModal
       isOpen={isOpen}
       onClose={onClose}
-      title={`TDS Payment Voucher - ${entry.tds_voucher_no || entry.mr_no}`}
+      title={`Individual MR TDS Payment Confirmation - ${entry.mr_no}`}
       showTip={false}
+      enablePdfDownload
+      pdfFileName={`TDS_MR_Confirmation_${entry.mr_no}_${entry.financial_year}`}
     >
       <div className="bg-white p-6 sm:p-8 text-slate-900 max-w-[920px] mx-auto font-sans">
-        <div className="border-2 border-slate-900 p-5 space-y-5">
-          {/* Header */}
-          <div className="border-b-2 border-slate-900 pb-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-            <div>
-              <h1 className="text-xl font-black tracking-wide uppercase text-slate-950">
-                BALLY JUTE COMPANY LIMITED
-              </h1>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-700 mt-0.5">
-                TDS Deduction & Payment Voucher (Purchase of Raw Jute — Sec. 194Q @ 0.1%)
-              </p>
-              <p className="text-[11px] text-slate-600 mt-0.5">
-                Financial Year: <strong>{bounds.fy}</strong> ({bounds.displayLabel})
-              </p>
+        <div className="border-2 border-slate-900 p-5 space-y-4">
+          {/* Official Header with Company Logo */}
+          <div className="border-b-2 border-slate-900 pb-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <img
+                src="/asset_bjl.png"
+                alt="Bally Jute Company Limited Logo"
+                className="w-12 h-12 object-contain border border-slate-200 p-0.5 shrink-0"
+                referrerPolicy="no-referrer"
+              />
+              <div>
+                <h1 className="text-xl font-black tracking-wide uppercase text-slate-950">
+                  BALLY JUTE COMPANY LIMITED
+                </h1>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-800 mt-0.5">
+                  Individual MR TDS Payment Confirmation & Reconciliation Record (Sec. 194Q @ 0.1%)
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Financial Year: <strong>{bounds.fy}</strong> ({bounds.displayLabel}) · Deduction
+                  Month: <strong>{dedMonthLabel}</strong>
+                </p>
+              </div>
             </div>
-            <div className="text-left sm:text-right text-xs border border-slate-400 px-3 py-2 bg-slate-50">
+            <div className="text-left sm:text-right text-xs border border-slate-400 px-3 py-2 bg-slate-50 shrink-0">
               <div>
                 <span className="text-slate-500 font-bold uppercase text-[10px]">
-                  TDS Voucher No:{" "}
+                  TDS Record No:{" "}
                 </span>
                 <span className="font-mono font-black text-slate-950">
                   {entry.tds_voucher_no || "-"}
@@ -70,14 +86,14 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
               </div>
               <div>
                 <span className="text-slate-500 font-bold uppercase text-[10px]">
-                  Payment Status:{" "}
+                  Tracking Status:{" "}
                 </span>
                 <span
                   className={`font-black uppercase ${
                     isPaid ? "text-emerald-700" : "text-red-700"
                   }`}
                 >
-                  {entry.payment_status}
+                  {isPaid ? "PAYMENT DONE" : "PENDING"}
                 </span>
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
@@ -105,16 +121,16 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
               </tr>
               <tr>
                 <td className="border border-slate-400 bg-slate-100 font-bold px-3 py-1.5 uppercase text-[10px]">
-                  Supplier Code
+                  Supplier ID / Code
                 </td>
                 <td className="border border-slate-400 px-3 py-1.5 font-mono">
-                  {entry.supplier_code || "-"}
+                  {entry.supplier_id || entry.supplier_code || "-"}
                 </td>
                 <td className="border border-slate-400 bg-slate-100 font-bold px-3 py-1.5 uppercase text-[10px]">
-                  Settlement Date
+                  TDS Deduction Date
                 </td>
                 <td className="border border-slate-400 px-3 py-1.5 font-mono font-bold">
-                  {formatDateDdMmYyyyHyphen(entry.settlement_date) || "-"}
+                  {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.settlement_date) || "-"}
                 </td>
               </tr>
               {(entry.supplier_address || entry.supplier_city) ? (
@@ -136,7 +152,7 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
               <tr className="bg-slate-200 text-slate-900 uppercase text-[10px]">
                 <th className="border border-slate-800 px-2.5 py-2 text-left">M.R. Number</th>
                 <th className="border border-slate-800 px-2.5 py-2 text-left">P.O. Number</th>
-                <th className="border border-slate-800 px-2.5 py-2 text-left">Party Bill No. / Date</th>
+                <th className="border border-slate-800 px-2.5 py-2 text-left">Settlement Date</th>
                 <th className="border border-slate-800 px-2.5 py-2 text-right">Total MR Amount (₹)</th>
                 <th className="border border-slate-800 px-2.5 py-2 text-right">TDS Rate</th>
                 <th className="border border-slate-800 px-2.5 py-2 text-right">TDS Deducted (₹)</th>
@@ -151,9 +167,7 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
                   {entry.po_no || "-"}
                 </td>
                 <td className="border border-slate-800 px-2.5 py-2.5 font-mono">
-                  {entry.bill_no
-                    ? `${entry.bill_no}${entry.bill_date ? ` (${formatDateDdMmYyyyHyphen(entry.bill_date)})` : ""}`
-                    : "-"}
+                  {formatDateDdMmYyyyHyphen(entry.settlement_date) || "-"}
                 </td>
                 <td className="border border-slate-800 px-2.5 py-2.5 text-right font-mono font-bold tabular-nums">
                   {formatIndianCurrency(entry.mr_amount, true, 2)}
@@ -167,14 +181,14 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
               </tr>
               <tr className="bg-slate-50">
                 <td colSpan={4} className="border border-slate-800 px-2.5 py-2 text-[11px] font-bold">
-                  Supplier Cumulative FY ({bounds.fy}) Settled MR Amount:{" "}
+                  Supplier Cumulative FY ({bounds.fy}) Settled Turnover:{" "}
                   <span className="font-mono font-black">
                     {formatIndianCurrency(entry.cumulative_fy_amount, true, 2)}
                   </span>{" "}
                   (Exceeds ₹50,00,000.00 Threshold)
                 </td>
                 <td className="border border-slate-800 px-2.5 py-2 text-right font-black uppercase text-[10px]">
-                  Net TDS Payable
+                  Total TDS Amount
                 </td>
                 <td className="border border-slate-800 px-2.5 py-2 text-right font-mono font-black text-slate-950 tabular-nums">
                   {formatIndianCurrency(entry.tds_amount, true, 2)}
@@ -193,11 +207,11 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
             </span>
           </div>
 
-          {/* Payment Clearance Section */}
+          {/* External Payment Status & Reconciliation Details */}
           <div className="border border-slate-400 p-3 space-y-2 text-xs">
             <div className="flex items-center justify-between border-b border-slate-300 pb-1.5">
               <span className="font-black uppercase tracking-wider text-[11px] text-slate-800">
-                TDS Payment / Challan Remittance Details
+                External TDS Payment Reconciliation Details
               </span>
               <span
                 className={`font-black uppercase text-xs ${
@@ -212,13 +226,13 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
               <tbody>
                 <tr>
                   <td className="py-1 w-[24%] font-bold text-slate-600 uppercase text-[10px]">
-                    Payment Voucher No:
+                    Confirmation Ref No:
                   </td>
                   <td className="py-1 w-[26%] font-mono font-bold">
                     {entry.payment_voucher_no || "-"}
                   </td>
                   <td className="py-1 w-[22%] font-bold text-slate-600 uppercase text-[10px]">
-                    Payment Date:
+                    Actual Payment Date:
                   </td>
                   <td className="py-1 w-[28%] font-mono font-bold">
                     {entry.payment_date ? formatDateDdMmYyyyHyphen(entry.payment_date) : "-"}
@@ -226,13 +240,23 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
                 </tr>
                 <tr>
                   <td className="py-1 font-bold text-slate-600 uppercase text-[10px]">
-                    Payment Mode:
-                  </td>
-                  <td className="py-1 font-bold uppercase">{entry.payment_mode || "-"}</td>
-                  <td className="py-1 font-bold text-slate-600 uppercase text-[10px]">
-                    Challan / UTR Ref:
+                    External Payment Ref:
                   </td>
                   <td className="py-1 font-mono font-bold">{entry.payment_reference || "-"}</td>
+                  <td className="py-1 font-bold text-slate-600 uppercase text-[10px]">
+                    Challan Number:
+                  </td>
+                  <td className="py-1 font-mono font-bold">{entry.challan_no || "-"}</td>
+                </tr>
+                <tr>
+                  <td className="py-1 font-bold text-slate-600 uppercase text-[10px]">
+                    Updated By:
+                  </td>
+                  <td className="py-1 font-mono">{entry.updated_by || entry.paid_by || "-"}</td>
+                  <td className="py-1 font-bold text-slate-600 uppercase text-[10px]">
+                    Remittance Mode:
+                  </td>
+                  <td className="py-1 font-bold uppercase">{entry.payment_mode || "-"}</td>
                 </tr>
                 {entry.payment_remarks ? (
                   <tr>
@@ -248,8 +272,14 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
             </table>
           </div>
 
+          {/* Mandatory External Software Reconciliation Disclaimer */}
+          <div className="border border-slate-300 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-700 text-center">
+            TDS payment completed through external software. This document is an internal payment
+            status and reconciliation record only.
+          </div>
+
           {/* Signatures */}
-          <div className="pt-10 grid grid-cols-3 gap-8 text-center text-xs font-bold uppercase text-slate-700">
+          <div className="pt-8 grid grid-cols-3 gap-8 text-center text-xs font-bold uppercase text-slate-700">
             <div className="border-t border-slate-600 pt-1.5">Prepared By</div>
             <div className="border-t border-slate-600 pt-1.5">Checked By (Accounts)</div>
             <div className="border-t border-slate-600 pt-1.5">Authorised Signatory</div>

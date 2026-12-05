@@ -340,8 +340,11 @@ async function ensureTdsDeductTable(): Promise<void> {
           "bill_no" TEXT,
           "bill_date" DATE,
           "supplier_name" TEXT NOT NULL,
+          "supplier_id" TEXT,
           "supplier_code" TEXT,
           "supplier_pan" TEXT,
+          "tds_deduction_date" DATE,
+          "deduction_month" TEXT,
           "mr_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
           "cumulative_fy_amount" NUMERIC(15, 2) DEFAULT 0.00 NOT NULL,
           "tds_rate" NUMERIC(6, 4) DEFAULT 0.1000 NOT NULL,
@@ -352,14 +355,24 @@ async function ensureTdsDeductTable(): Promise<void> {
           "payment_date" DATE,
           "payment_mode" TEXT,
           "payment_reference" TEXT,
+          "challan_no" TEXT,
           "payment_remarks" TEXT,
           "paid_by" TEXT,
           "paid_at" TIMESTAMPTZ,
+          "updated_by" TEXT,
+          "status_history" JSONB DEFAULT '[]'::jsonb,
           "created_at" TIMESTAMPTZ DEFAULT NOW(),
           "updated_at" TIMESTAMPTZ DEFAULT NOW()
         )
       `);
+      await pool.query(`ALTER TABLE IF EXISTS "tds_deduct" ADD COLUMN IF NOT EXISTS "supplier_id" TEXT`).catch(() => {});
+      await pool.query(`ALTER TABLE IF EXISTS "tds_deduct" ADD COLUMN IF NOT EXISTS "tds_deduction_date" DATE`).catch(() => {});
+      await pool.query(`ALTER TABLE IF EXISTS "tds_deduct" ADD COLUMN IF NOT EXISTS "deduction_month" TEXT`).catch(() => {});
+      await pool.query(`ALTER TABLE IF EXISTS "tds_deduct" ADD COLUMN IF NOT EXISTS "challan_no" TEXT`).catch(() => {});
+      await pool.query(`ALTER TABLE IF EXISTS "tds_deduct" ADD COLUMN IF NOT EXISTS "updated_by" TEXT`).catch(() => {});
+      await pool.query(`ALTER TABLE IF EXISTS "tds_deduct" ADD COLUMN IF NOT EXISTS "status_history" JSONB DEFAULT '[]'::jsonb`).catch(() => {});
       await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_fy" ON "tds_deduct" ("financial_year")`).catch(() => {});
+      await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_ded_month" ON "tds_deduct" ("deduction_month")`).catch(() => {});
       await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_supplier" ON "tds_deduct" ("supplier_name")`).catch(() => {});
       await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_po" ON "tds_deduct" ("po_no")`).catch(() => {});
       await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_mr" ON "tds_deduct" ("mr_no")`).catch(() => {});

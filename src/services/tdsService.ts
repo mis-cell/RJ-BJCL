@@ -15,6 +15,20 @@ export interface FinancialYearBounds {
   displayLabel: string;
 }
 
+export interface TdsStatusAuditEntry {
+  action: 'MARK_PAID' | 'REVERT_PENDING' | 'CORRECT_DETAILS';
+  from_status: 'PENDING' | 'PAID';
+  to_status: 'PENDING' | 'PAID';
+  reason: string;
+  updated_by: string;
+  updated_at: string;
+  payment_voucher_no?: string;
+  payment_date?: string;
+  payment_mode?: string;
+  payment_reference?: string;
+  challan_no?: string;
+}
+
 export interface TdsDeductRecord {
   id?: string;
   tds_voucher_no: string;
@@ -23,8 +37,11 @@ export interface TdsDeductRecord {
   po_no: string;
   settlement_id?: string;
   settlement_date: string;
+  tds_deduction_date: string;
+  deduction_month: string; // YYYY-MM (retained strictly by deduction/settlement date)
   bill_no?: string;
   bill_date?: string;
+  supplier_id?: string;
   supplier_name: string;
   supplier_code?: string;
   supplier_pan?: string;
@@ -42,15 +59,19 @@ export interface TdsDeductRecord {
   payment_date?: string;
   payment_mode?: string;
   payment_reference?: string;
+  challan_no?: string;
   payment_remarks?: string;
   paid_by?: string;
   paid_at?: string;
+  updated_by?: string;
+  status_history?: TdsStatusAuditEntry[];
   created_at?: string;
   updated_at?: string;
 }
 
 export interface SupplierTdsLedger {
   supplierKey: string;
+  supplierId: string;
   supplierName: string;
   supplierCode: string;
   supplierPan: string;
@@ -72,6 +93,59 @@ export interface SupplierTdsLedger {
   entries: TdsDeductRecord[];
 }
 
+export type TdsSummaryPaymentStatus = 'PAID' | 'PENDING' | 'PARTIAL' | 'NONE';
+
+export interface TdsMonthSummary {
+  monthKey: string; // YYYY-MM
+  year: number;
+  monthNumber: number;
+  label: string; // e.g., Apr 2026
+  fullLabel: string; // e.g., April 2026
+  totalMrCount: number;
+  totalMrAmount: number;
+  totalTdsDeducted: number;
+  totalTdsPaid: number;
+  totalTdsPending: number;
+  supplierCount: number;
+  paidMrCount: number;
+  pendingMrCount: number;
+  paymentStatus: TdsSummaryPaymentStatus;
+  entries: TdsDeductRecord[];
+}
+
+export interface MonthSupplierSummaryRow {
+  supplierKey: string;
+  supplierId: string;
+  supplierName: string;
+  supplierCode: string;
+  supplierPan: string;
+  mrCount: number;
+  totalMrAmount: number;
+  cumulativeFyAmount: number;
+  totalTdsDeducted: number;
+  totalTdsPaid: number;
+  totalTdsPending: number;
+  paidMrCount: number;
+  pendingMrCount: number;
+  paymentStatus: 'PAID' | 'PENDING' | 'PARTIAL';
+  entries: TdsDeductRecord[];
+  fullFyLedger: SupplierTdsLedger;
+}
+
+export interface TdsFilterCriteria {
+  monthKey?: string; // '' | 'ALL' | 'YYYY-MM'
+  supplierName?: string;
+  pan?: string;
+  mrNo?: string;
+  poNo?: string;
+  paymentStatus?: 'ALL' | 'PENDING' | 'PARTIAL' | 'PAID';
+  deductionDateFrom?: string;
+  deductionDateTo?: string;
+  actualPaymentDateFrom?: string;
+  actualPaymentDateTo?: string;
+  searchQuery?: string;
+}
+
 export interface FinancialYearAvailability {
   fy: string;
   mrCount: number;
@@ -84,15 +158,20 @@ export interface TdsSummaryResult {
   bounds: FinancialYearBounds;
   supplierLedgers: SupplierTdsLedger[];
   eligibleSupplierLedgers: SupplierTdsLedger[];
+  excludedSupplierLedgers: SupplierTdsLedger[];
   allEligibleMrs: TdsDeductRecord[];
+  allExcludedMrs: Array<TdsDeductRecord & { remaining_to_threshold: number }>;
   eligibleByMrKey: Map<string, TdsDeductRecord>;
   availableFinancialYears: FinancialYearAvailability[];
   totalSettledRecordsInDb: number;
   totals: {
     eligibleSuppliersCount: number;
+    excludedSuppliersCount: number;
     allSuppliersCount: number;
     eligibleMrCount: number;
+    excludedMrCount: number;
     totalEligibleMrAmount: number;
+    totalExcludedMrAmount: number;
     totalTdsDeducted: number;
     totalTdsPaid: number;
     totalTdsPending: number;
@@ -340,15 +419,135 @@ export function computeTdsAmount(mrAmount: number, ratePercent: number = TDS_RAT
   return Number(((safeAmt * safeRate) / 100).toFixed(2));
 }
 
-function buildSupplyMasterLookup(supplyMasterRows: any[] = []): Map<string, any> {
-  const map = new Map<string, any>();
-  for (const s of supplyMasterRows || []) {
-    const key = normalizeSupplierKey(s?.supp_name || s?.supplier_name || s?.name);
-    if (key && !map.has(key)) {
-      map.set(key, s);
+const MONTH_NAMES_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+const MONTH_NAMES_LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+export function getDeductionMonthKey(dateVal: any): string {
+  const iso = extractIsoDateOnly(dateVal);
+  if (iso && iso.length >= 7) {
+    return iso.slice(0, 7);
+  }
+  const str = String(dateVal || '').trim();
+  const ym = str.match(/^(\d{4})-(\d{2})$/);
+  if (ym) return `${ym[1]}-${ym[2]}`;
+  return '';
+}
+
+export function formatMonthKeyLabel(monthKey: string, style: 'short' | 'long' = 'short'): string {
+  const match = String(monthKey || '').trim().match(/^(\d{4})-(\d{2})$/);
+  if (!match) return monthKey || 'All Months';
+  const year = parseInt(match[1], 10);
+  const monthIdx = parseInt(match[2], 10) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return monthKey;
+  const name = style === 'long' ? MONTH_NAMES_LONG[monthIdx] : MONTH_NAMES_SHORT[monthIdx];
+  return `${name} ${year}`;
+}
+
+export function getFinancialYearMonths(fy: string = DEFAULT_TDS_FY): Array<{
+  monthKey: string;
+  year: number;
+  monthNumber: number;
+  label: string;
+  fullLabel: string;
+}> {
+  const bounds = getFinancialYearBounds(fy);
+  const startYear = parseInt(bounds.startDate.slice(0, 4), 10);
+  const months: Array<{
+    monthKey: string;
+    year: number;
+    monthNumber: number;
+    label: string;
+    fullLabel: string;
+  }> = [];
+
+  for (let i = 0; i < 12; i++) {
+    const monthNumber = ((3 + i) % 12) + 1; // 4..12, 1..3
+    const year = monthNumber >= 4 ? startYear : startYear + 1;
+    const monthKey = `${year}-${String(monthNumber).padStart(2, '0')}`;
+    months.push({
+      monthKey,
+      year,
+      monthNumber,
+      label: formatMonthKeyLabel(monthKey, 'short'),
+      fullLabel: formatMonthKeyLabel(monthKey, 'long'),
+    });
+  }
+  return months;
+}
+
+export function getCurrentDefaultMonthForFy(fy: string = DEFAULT_TDS_FY, now: Date = new Date()): string {
+  const currentIso = extractIsoDateOnly(now);
+  if (!currentIso) return 'ALL';
+  if (isDateInFinancialYear(currentIso, fy)) {
+    return currentIso.slice(0, 7);
+  }
+  return 'ALL';
+}
+
+function parseStatusHistory(raw: any): TdsStatusAuditEntry[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
     }
   }
-  return map;
+  return [];
+}
+
+function normalizeAlphaNumericKey(val: any): string {
+  return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+interface SupplyMasterLookup {
+  byExactName: Map<string, any>;
+  byAlphaName: Map<string, any>;
+  byCode: Map<string, any>;
+}
+
+function buildSupplyMasterLookup(supplyMasterRows: any[] = []): SupplyMasterLookup {
+  const byExactName = new Map<string, any>();
+  const byAlphaName = new Map<string, any>();
+  const byCode = new Map<string, any>();
+  for (const s of supplyMasterRows || []) {
+    const rawName = s?.supp_name || s?.supplier_name || s?.name;
+    const exact = normalizeSupplierKey(rawName);
+    if (exact && !byExactName.has(exact)) {
+      byExactName.set(exact, s);
+    }
+    const alpha = normalizeAlphaNumericKey(rawName);
+    if (alpha && !byAlphaName.has(alpha)) {
+      byAlphaName.set(alpha, s);
+    }
+    const code = String(s?.supp_code || s?.supplier_code || '').trim().toUpperCase();
+    if (code && !byCode.has(code)) {
+      byCode.set(code, s);
+    }
+  }
+  return { byExactName, byAlphaName, byCode };
+}
+
+function resolveSupplyMasterRow(
+  lookup: SupplyMasterLookup,
+  suppKey: string,
+  rowCandidates: any[]
+): any | undefined {
+  if (lookup.byExactName.has(suppKey)) return lookup.byExactName.get(suppKey);
+  const alpha = normalizeAlphaNumericKey(suppKey);
+  if (alpha && lookup.byAlphaName.has(alpha)) return lookup.byAlphaName.get(alpha);
+  for (const r of rowCandidates) {
+    const code = String(r?.supp_code || r?.supplier_code || '').trim().toUpperCase();
+    if (code && lookup.byCode.has(code)) return lookup.byCode.get(code);
+  }
+  return undefined;
 }
 
 function formatTdsVoucherNo(shortFy: string, seq: number): string {
@@ -481,7 +680,19 @@ export function computeSupplierTdsSummary(params: {
       group.rows.reduce((sum, item) => sum + item.mrAmount, 0).toFixed(2)
     );
     const isEligible = supplierTotalMrAmount > TDS_THRESHOLD_AMOUNT;
-    const suppMaster = supplyLookup.get(suppKey);
+    const suppMaster = resolveSupplyMasterRow(
+      supplyLookup,
+      suppKey,
+      group.rows.map((r) => r.row)
+    );
+
+    const supplierId = String(
+      suppMaster?.id ||
+        suppMaster?.supp_id ||
+        suppMaster?.supp_code ||
+        group.rows.find((r) => r.row?.supplier_id)?.row?.supplier_id ||
+        ''
+    ).trim();
 
     const supplierPan = String(
       suppMaster?.pan_no ||
@@ -491,7 +702,9 @@ export function computeSupplierTdsSummary(params: {
     )
       .trim()
       .toUpperCase();
-    const supplierCode = String(suppMaster?.supp_code || '').trim();
+    const supplierCode = String(
+      suppMaster?.supp_code || group.rows.find((r) => r.row?.supp_code)?.row?.supp_code || ''
+    ).trim();
     const supplierAddress = [suppMaster?.supp_add1, suppMaster?.supp_add2, suppMaster?.supp_add3]
       .filter(Boolean)
       .join(', ');
@@ -522,6 +735,13 @@ export function computeSupplierTdsSummary(params: {
 
       const rawPayStatus = String(existing?.payment_status || 'PENDING').trim().toUpperCase();
       const paymentStatus: 'PENDING' | 'PAID' = rawPayStatus === 'PAID' ? 'PAID' : 'PENDING';
+      const tdsDeductionDate =
+        extractIsoDateOnly(existing?.tds_deduction_date) || isoDate || bounds.startDate;
+      const deductionMonth =
+        getDeductionMonthKey(existing?.deduction_month) ||
+        getDeductionMonthKey(tdsDeductionDate) ||
+        getDeductionMonthKey(isoDate) ||
+        bounds.startDate.slice(0, 7);
 
       const entry: TdsDeductRecord = {
         id: existing?.id,
@@ -531,8 +751,11 @@ export function computeSupplierTdsSummary(params: {
         po_no: String(row.po_no || '').trim(),
         settlement_id: row.settlement_id ? String(row.settlement_id) : undefined,
         settlement_date: isoDate,
+        tds_deduction_date: tdsDeductionDate,
+        deduction_month: deductionMonth,
         bill_no: String(row.payable_bill_no || '').trim(),
         bill_date: extractIsoDateOnly(row.payable_bill_date) || undefined,
+        supplier_id: supplierId || existing?.supplier_id || undefined,
         supplier_name: group.displayName,
         supplier_code: supplierCode || existing?.supplier_code || undefined,
         supplier_pan: supplierPan || existing?.supplier_pan || undefined,
@@ -550,9 +773,12 @@ export function computeSupplierTdsSummary(params: {
         payment_date: extractIsoDateOnly(existing?.payment_date) || undefined,
         payment_mode: existing?.payment_mode || undefined,
         payment_reference: existing?.payment_reference || undefined,
+        challan_no: existing?.challan_no || undefined,
         payment_remarks: existing?.payment_remarks || undefined,
         paid_by: existing?.paid_by || undefined,
         paid_at: existing?.paid_at || undefined,
+        updated_by: existing?.updated_by || existing?.paid_by || undefined,
+        status_history: parseStatusHistory(existing?.status_history),
         created_at: existing?.created_at,
         updated_at: existing?.updated_at,
       };
@@ -575,6 +801,7 @@ export function computeSupplierTdsSummary(params: {
 
     supplierLedgers.push({
       supplierKey: suppKey,
+      supplierId,
       supplierName: group.displayName,
       supplierCode,
       supplierPan,
@@ -610,22 +837,44 @@ export function computeSupplierTdsSummary(params: {
   });
 
   const eligibleSupplierLedgers = supplierLedgers.filter((l) => l.isEligible);
+  const excludedSupplierLedgers = supplierLedgers.filter((l) => !l.isEligible);
+
+  const allExcludedMrs: Array<TdsDeductRecord & { remaining_to_threshold: number }> = [];
+  for (const ledger of excludedSupplierLedgers) {
+    for (const entry of ledger.entries) {
+      allExcludedMrs.push({
+        ...entry,
+        remaining_to_threshold: ledger.remainingToThreshold,
+      });
+    }
+  }
+  allExcludedMrs.sort((a, b) => {
+    if (a.settlement_date !== b.settlement_date) return b.settlement_date.localeCompare(a.settlement_date);
+    return b.mr_no.localeCompare(a.mr_no);
+  });
 
   return {
     financialYear: bounds.fy,
     bounds,
     supplierLedgers,
     eligibleSupplierLedgers,
+    excludedSupplierLedgers,
     allEligibleMrs,
+    allExcludedMrs,
     eligibleByMrKey,
     availableFinancialYears,
     totalSettledRecordsInDb: allActiveMrs.size,
     totals: {
       eligibleSuppliersCount: eligibleSupplierLedgers.length,
+      excludedSuppliersCount: excludedSupplierLedgers.length,
       allSuppliersCount: supplierLedgers.length,
       eligibleMrCount: allEligibleMrs.length,
+      excludedMrCount: allExcludedMrs.length,
       totalEligibleMrAmount: Number(
         eligibleSupplierLedgers.reduce((s, l) => s + l.totalMrAmount, 0).toFixed(2)
+      ),
+      totalExcludedMrAmount: Number(
+        excludedSupplierLedgers.reduce((s, l) => s + l.totalMrAmount, 0).toFixed(2)
       ),
       totalTdsDeducted: Number(
         eligibleSupplierLedgers.reduce((s, l) => s + l.totalTdsAmount, 0).toFixed(2)
@@ -648,8 +897,11 @@ function toDbTdsPayload(entry: TdsDeductRecord) {
     po_no: entry.po_no || null,
     settlement_id: entry.settlement_id || null,
     settlement_date: extractIsoDateOnly(entry.settlement_date) || null,
+    tds_deduction_date: extractIsoDateOnly(entry.tds_deduction_date || entry.settlement_date) || null,
+    deduction_month: entry.deduction_month || getDeductionMonthKey(entry.tds_deduction_date || entry.settlement_date) || null,
     bill_no: entry.bill_no || null,
     bill_date: extractIsoDateOnly(entry.bill_date) || null,
+    supplier_id: entry.supplier_id || null,
     supplier_name: entry.supplier_name,
     supplier_code: entry.supplier_code || null,
     supplier_pan: entry.supplier_pan || null,
@@ -663,10 +915,13 @@ function toDbTdsPayload(entry: TdsDeductRecord) {
     payment_date: extractIsoDateOnly(entry.payment_date) || null,
     payment_mode: entry.payment_mode || null,
     payment_reference: entry.payment_reference || null,
+    challan_no: entry.challan_no || null,
     payment_remarks: entry.payment_remarks || null,
     paid_by: entry.paid_by || null,
     paid_at: entry.paid_at || null,
-    updated_at: new Date().toISOString(),
+    updated_by: entry.updated_by || entry.paid_by || null,
+    status_history: Array.isArray(entry.status_history) ? entry.status_history : [],
+    updated_at: entry.updated_at || new Date().toISOString(),
   };
 }
 
@@ -676,59 +931,73 @@ export function isRecentInternalTdsSync(windowMs: number = 2500): boolean {
   return Date.now() - lastInternalTdsSyncAt < windowMs;
 }
 
-async function fetchFreshTdsSourceTables(): Promise<{
+async function fetchFreshTdsSourceTables(forceRefresh: boolean = false): Promise<{
   settlementRows: any[];
   existingTdsRows: any[];
   supplyMasterRows: any[];
   detailMatValByMr: Map<string, number>;
 }> {
-  dbModule.invalidateCache('mr_settlement_master');
-  dbModule.invalidateCache('tds_deduct');
+  if (forceRefresh) {
+    dbModule.invalidateCache('mr_settlement_master');
+    dbModule.invalidateCache('tds_deduct');
+    dbModule.invalidateCache('supply_master');
+  }
 
-  const [dbSettled, directSettled, dbTds, directTds, supplyMasterRows] = await Promise.all([
-    dbModule.fetchAll('mr_settlement_master').catch(() => []),
+  // Single fast query per table (avoids duplicate parallel full-table scans that slow down initial load)
+  const [settledRes, tdsRes, supplyMasterRows] = await Promise.all([
     supabase
       ? supabase
           .from('mr_settlement_master')
           .select('*')
-          .order('created_at', { ascending: false })
-          .then((r) => (Array.isArray(r?.data) ? r.data : []), () => [])
-      : Promise.resolve([]),
-    dbModule.fetchAll('tds_deduct').catch(() => []),
+          .then((r) => (Array.isArray(r?.data) ? r.data : null), () => null)
+      : Promise.resolve(null),
     supabase
       ? supabase
           .from('tds_deduct')
           .select('*')
-          .then((r) => (Array.isArray(r?.data) ? r.data : []), () => [])
-      : Promise.resolve([]),
+          .then((r) => (Array.isArray(r?.data) ? r.data : null), () => null)
+      : Promise.resolve(null),
     dbModule.fetchAll('supply_master').catch(() => []),
   ]);
 
-  // Merge both fetchAll (paginated) and direct select so no settled rows are ever missed
-  const mergedSettledMap = new Map<string, any>();
-  for (const row of [...(Array.isArray(dbSettled) ? dbSettled : []), ...(Array.isArray(directSettled) ? directSettled : [])]) {
-    const key = normalizeMrLookupKey(row?.mr_no || row?.settlement_id);
-    if (key) mergedSettledMap.set(key, row);
-  }
-  const settlementRows = Array.from(mergedSettledMap.values());
+  let settlementRows =
+    settledRes !== null
+      ? settledRes
+      : await dbModule.fetchAll('mr_settlement_master').catch(() => []);
 
-  const mergedTdsMap = new Map<string, any>();
-  for (const row of [...(Array.isArray(dbTds) ? dbTds : []), ...(Array.isArray(directTds) ? directTds : [])]) {
-    const key = normalizeMrLookupKey(row?.mr_no || row?.id);
-    if (key) mergedTdsMap.set(key, row);
+  // Fallback to legacy/mirror settlement log table only if mr_settlement_master is empty
+  if (Array.isArray(settlementRows) && settlementRows.length === 0) {
+    const legacyRows = supabase
+      ? await supabase
+          .from('m_r_settlement')
+          .select('*')
+          .then((r) => (Array.isArray(r?.data) ? r.data : []), () => [])
+      : await dbModule.fetchAll('m_r_settlement').catch(() => []);
+    if (Array.isArray(legacyRows) && legacyRows.length > 0) {
+      settlementRows = legacyRows;
+    }
   }
-  const existingTdsRows = Array.from(mergedTdsMap.values());
+
+  const existingTdsRows =
+    tdsRes !== null
+      ? tdsRes
+      : await dbModule.fetchAll('tds_deduct').catch(() => []);
 
   // Only query mr_settlement_detail if any settled master row lacks a positive master material/payable value
   const detailMatValByMr = new Map<string, number>();
-  const needsDetailFallback = settlementRows.some((r) => {
+  const needsDetailFallback = (Array.isArray(settlementRows) ? settlementRows : []).some((r: any) => {
     const mv = Number(r?.val_material_value || r?.summary_material_value || r?.value_amt || 0);
     const pv = Number(r?.payable_amt || r?.net_amt || 0);
     return mv <= 0 && pv <= 0;
   });
 
   if (needsDetailFallback) {
-    const detailRows = await dbModule.fetchAll('mr_settlement_detail').catch(() => []);
+    const detailRows = supabase
+      ? await supabase
+          .from('mr_settlement_detail')
+          .select('mr_no, amount, arr_qty_wt, quantity_qtl, sett_rate, rate_value')
+          .then((r) => (Array.isArray(r?.data) ? r.data : []), () => [])
+      : await dbModule.fetchAll('mr_settlement_detail').catch(() => []);
     for (const d of Array.isArray(detailRows) ? detailRows : []) {
       const mrKey = normalizeMrLookupKey(d?.mr_no);
       if (!mrKey) continue;
@@ -746,8 +1015,8 @@ async function fetchFreshTdsSourceTables(): Promise<{
   }
 
   return {
-    settlementRows,
-    existingTdsRows,
+    settlementRows: Array.isArray(settlementRows) ? settlementRows : [],
+    existingTdsRows: Array.isArray(existingTdsRows) ? existingTdsRows : [],
     supplyMasterRows: Array.isArray(supplyMasterRows) ? supplyMasterRows : [],
     detailMatValByMr,
   };
@@ -755,7 +1024,7 @@ async function fetchFreshTdsSourceTables(): Promise<{
 
 export async function fetchTdsDataset(financialYear: string = DEFAULT_TDS_FY): Promise<TdsSummaryResult> {
   const { settlementRows, existingTdsRows, supplyMasterRows, detailMatValByMr } =
-    await fetchFreshTdsSourceTables();
+    await fetchFreshTdsSourceTables(false);
 
   return computeSupplierTdsSummary({
     settlementRows,
@@ -766,14 +1035,20 @@ export async function fetchTdsDataset(financialYear: string = DEFAULT_TDS_FY): P
   });
 }
 
+let activeBackgroundSyncPromise: Promise<void> | null = null;
+
 /**
  * Persists all eligible MRs in tds_deduct for the given Financial Year
  * and cleans up any unpaid rows that fell below ₹50,00,000 (e.g. after settlement edits/reverts).
+ * Supports `onComputed` + `backgroundPersist` so the TDS page opens immediately without blocking on DB writes.
  */
 export async function syncTdsForAllSettledMrs(params?: {
   financialYear?: string;
   extraSettlementRow?: any;
   targetSupplierKey?: string;
+  forceRefresh?: boolean;
+  onComputed?: (summary: TdsSummaryResult) => void;
+  backgroundPersist?: boolean;
 }): Promise<TdsSummaryResult> {
   const fy = params?.financialYear || DEFAULT_TDS_FY;
   const {
@@ -781,7 +1056,7 @@ export async function syncTdsForAllSettledMrs(params?: {
     existingTdsRows: existingRows,
     supplyMasterRows,
     detailMatValByMr,
-  } = await fetchFreshTdsSourceTables();
+  } = await fetchFreshTdsSourceTables(Boolean(params?.forceRefresh));
 
   const settlementRows = [...rawSettlements];
   if (params?.extraSettlementRow && params.extraSettlementRow.mr_no) {
@@ -801,6 +1076,11 @@ export async function syncTdsForAllSettledMrs(params?: {
     financialYear: fy,
     detailMatValByMr,
   });
+
+  // Immediately deliver computed ledger summary to UI so screen renders in <300ms
+  if (params?.onComputed) {
+    params.onComputed(summary);
+  }
 
   const existingByMr = new Map<string, any>();
   for (const row of existingRows) {
@@ -826,6 +1106,9 @@ export async function syncTdsForAllSettledMrs(params?: {
       Math.abs(Number(prev.cumulative_fy_amount || 0) - entry.cumulative_fy_amount) > 0.01 ||
       String(prev.po_no || '') !== String(entry.po_no || '') ||
       String(prev.supplier_pan || '') !== String(entry.supplier_pan || '') ||
+      String(prev.supplier_id || '') !== String(entry.supplier_id || '') ||
+      String(prev.deduction_month || '') !== String(entry.deduction_month || '') ||
+      extractIsoDateOnly(prev.tds_deduction_date) !== String(entry.tds_deduction_date || '') ||
       !prev.tds_voucher_no ||
       prev.is_eligible !== true;
 
@@ -834,54 +1117,77 @@ export async function syncTdsForAllSettledMrs(params?: {
     }
   }
 
-  let writtenCount = 0;
-
-  if (payloadsToUpsert.length > 0) {
-    lastInternalTdsSyncAt = Date.now();
-    const chunkSize = 40;
-    for (let i = 0; i < payloadsToUpsert.length; i += chunkSize) {
-      const chunk = payloadsToUpsert.slice(i, i + chunkSize);
-      if (supabase) {
-        const res = await supabase
-          .from('tds_deduct')
-          .upsert(chunk, { onConflict: 'mr_no' })
-          .select()
-          .catch((err) => ({ data: null, error: err }));
-        if (!res?.error) {
-          writtenCount += chunk.length;
-        } else {
-          console.warn('tds_deduct batch upsert warning:', res.error);
-        }
-      } else {
-        for (const rowPayload of chunk) {
-          await dbModule.upsert('tds_deduct', rowPayload, 'mr_no').then(() => {
-            writtenCount += 1;
-          }).catch((err) => {
-            console.warn('tds_deduct upsert warning:', err);
-          });
-        }
-      }
-    }
-  }
-
-  // Clean up unpaid stale rows in tds_deduct for this FY that are no longer eligible
+  // Collect unpaid stale rows in tds_deduct for this FY that are no longer eligible
+  const staleMrNosToDelete: string[] = [];
   for (const prev of existingByMr.values()) {
     const mrKey = normalizeMrLookupKey(prev?.mr_no);
     if (!summary.eligibleByMrKey.has(mrKey)) {
       const status = String(prev?.payment_status || 'PENDING').trim().toUpperCase();
-      if (status !== 'PAID') {
-        lastInternalTdsSyncAt = Date.now();
-        await dbModule.delete('tds_deduct', 'mr_no', prev.mr_no).catch(() => {});
-        writtenCount += 1;
+      if (status !== 'PAID' && prev?.mr_no) {
+        staleMrNosToDelete.push(String(prev.mr_no));
       }
     }
   }
 
-  if (writtenCount > 0) {
-    lastInternalTdsSyncAt = Date.now();
-    dbModule.invalidateCache('tds_deduct');
+  const runPersist = async () => {
+    if (payloadsToUpsert.length === 0 && staleMrNosToDelete.length === 0) {
+      return;
+    }
+
+    let writtenCount = 0;
+
+    if (payloadsToUpsert.length > 0) {
+      lastInternalTdsSyncAt = Date.now();
+      const chunkSize = 80;
+      for (let i = 0; i < payloadsToUpsert.length; i += chunkSize) {
+        const chunk = payloadsToUpsert.slice(i, i + chunkSize);
+        lastInternalTdsSyncAt = Date.now();
+        if (supabase) {
+          const res = await supabase
+            .from('tds_deduct')
+            .upsert(chunk, { onConflict: 'mr_no' })
+            .select('mr_no')
+            .catch((err) => ({ data: null, error: err }));
+          if (!res?.error) {
+            writtenCount += chunk.length;
+          } else {
+            console.warn('tds_deduct batch upsert warning:', res.error);
+          }
+        } else {
+          for (const rowPayload of chunk) {
+            await dbModule.upsert('tds_deduct', rowPayload, 'mr_no').then(() => {
+              writtenCount += 1;
+            }).catch((err) => {
+              console.warn('tds_deduct upsert warning:', err);
+            });
+          }
+        }
+      }
+    }
+
+    for (const staleMr of staleMrNosToDelete) {
+      lastInternalTdsSyncAt = Date.now();
+      await dbModule.delete('tds_deduct', 'mr_no', staleMr).catch(() => {});
+      writtenCount += 1;
+    }
+
+    if (writtenCount > 0) {
+      lastInternalTdsSyncAt = Date.now();
+      dbModule.invalidateCache('tds_deduct');
+    }
+  };
+
+  if (params?.backgroundPersist) {
+    // Avoid overlapping background write bursts if user clicks quickly
+    if (!activeBackgroundSyncPromise) {
+      activeBackgroundSyncPromise = runPersist().finally(() => {
+        activeBackgroundSyncPromise = null;
+      });
+    }
+    return summary;
   }
 
+  await runPersist();
   return summary;
 }
 
@@ -950,57 +1256,447 @@ export async function evaluateAndSyncTdsAfterSettlement(params: {
   };
 }
 
+/**
+ * Filters eligible MR TDS entries across all combined dashboard filters.
+ * Note: month filtering applies strictly to reporting/tracking and never alters FY threshold calculation.
+ */
+export function filterTdsEntries(
+  entries: TdsDeductRecord[],
+  criteria?: TdsFilterCriteria,
+  options?: { ignoreMonth?: boolean; ignoreEntryPaymentStatus?: boolean }
+): TdsDeductRecord[] {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const monthKey = options?.ignoreMonth ? '' : String(criteria?.monthKey || '').trim();
+  const suppFilter = String(criteria?.supplierName || '').trim().toLowerCase();
+  const panFilter = String(criteria?.pan || '').trim().toLowerCase();
+  const mrFilter = String(criteria?.mrNo || '').trim().toLowerCase();
+  const poFilter = String(criteria?.poNo || '').trim().toLowerCase();
+  const payStatus = options?.ignoreEntryPaymentStatus
+    ? 'ALL'
+    : String(criteria?.paymentStatus || 'ALL').trim().toUpperCase();
+  const dedFrom = extractIsoDateOnly(criteria?.deductionDateFrom);
+  const dedTo = extractIsoDateOnly(criteria?.deductionDateTo);
+  const payFrom = extractIsoDateOnly(criteria?.actualPaymentDateFrom);
+  const payTo = extractIsoDateOnly(criteria?.actualPaymentDateTo);
+  const q = String(criteria?.searchQuery || '').trim().toLowerCase();
+
+  return entries.filter((e) => {
+    if (monthKey && monthKey !== 'ALL') {
+      const eMonth = e.deduction_month || getDeductionMonthKey(e.tds_deduction_date || e.settlement_date);
+      if (eMonth !== monthKey) return false;
+    }
+    if (suppFilter && !e.supplier_name.toLowerCase().includes(suppFilter)) return false;
+    if (panFilter && !(e.supplier_pan || '').toLowerCase().includes(panFilter)) return false;
+    if (mrFilter && !e.mr_no.toLowerCase().includes(mrFilter)) return false;
+    if (poFilter && !(e.po_no || '').toLowerCase().includes(poFilter)) return false;
+
+    if (payStatus === 'PAID' && e.payment_status !== 'PAID') return false;
+    if (payStatus === 'PENDING' && e.payment_status !== 'PENDING') return false;
+
+    const dedDate = e.tds_deduction_date || e.settlement_date;
+    if (dedFrom && (!dedDate || dedDate < dedFrom)) return false;
+    if (dedTo && (!dedDate || dedDate > dedTo)) return false;
+
+    const actualPayDate = extractIsoDateOnly(e.payment_date);
+    if (payFrom && (!actualPayDate || actualPayDate < payFrom)) return false;
+    if (payTo && (!actualPayDate || actualPayDate > payTo)) return false;
+
+    if (q) {
+      const matched =
+        e.mr_no.toLowerCase().includes(q) ||
+        (e.po_no || '').toLowerCase().includes(q) ||
+        e.supplier_name.toLowerCase().includes(q) ||
+        (e.supplier_pan || '').toLowerCase().includes(q) ||
+        (e.supplier_id || '').toLowerCase().includes(q) ||
+        (e.tds_voucher_no || '').toLowerCase().includes(q) ||
+        (e.payment_voucher_no || '').toLowerCase().includes(q) ||
+        (e.payment_reference || '').toLowerCase().includes(q) ||
+        (e.challan_no || '').toLowerCase().includes(q);
+      if (!matched) return false;
+    }
+
+    return true;
+  });
+}
+
+export function computeMonthlyTdsSummary(
+  summary: TdsSummaryResult,
+  criteria?: Omit<TdsFilterCriteria, 'monthKey' | 'paymentStatus'>
+): TdsMonthSummary[] {
+  const fyMonths = getFinancialYearMonths(summary.financialYear);
+  const baseEntries = filterTdsEntries(summary.allEligibleMrs, criteria, {
+    ignoreMonth: true,
+    ignoreEntryPaymentStatus: true,
+  });
+
+  const bucketMap = new Map<string, TdsDeductRecord[]>();
+  for (const entry of baseEntries) {
+    const mk = entry.deduction_month || getDeductionMonthKey(entry.tds_deduction_date || entry.settlement_date);
+    if (!mk) continue;
+    const arr = bucketMap.get(mk) || [];
+    arr.push(entry);
+    bucketMap.set(mk, arr);
+  }
+
+  return fyMonths.map((m) => {
+    const entries = bucketMap.get(m.monthKey) || [];
+    const supplierKeys = new Set<string>();
+    let totalMrAmount = 0;
+    let totalTdsDeducted = 0;
+    let totalTdsPaid = 0;
+    let totalTdsPending = 0;
+    let paidMrCount = 0;
+    let pendingMrCount = 0;
+
+    for (const e of entries) {
+      supplierKeys.add(normalizeSupplierKey(e.supplier_name));
+      totalMrAmount = Number((totalMrAmount + Number(e.mr_amount || 0)).toFixed(2));
+      const tds = Number(e.tds_amount || 0);
+      totalTdsDeducted = Number((totalTdsDeducted + tds).toFixed(2));
+      if (e.payment_status === 'PAID') {
+        totalTdsPaid = Number((totalTdsPaid + tds).toFixed(2));
+        paidMrCount += 1;
+      } else {
+        totalTdsPending = Number((totalTdsPending + tds).toFixed(2));
+        pendingMrCount += 1;
+      }
+    }
+
+    let paymentStatus: TdsSummaryPaymentStatus = 'NONE';
+    if (entries.length > 0 && totalTdsDeducted > 0) {
+      if (pendingMrCount === 0) paymentStatus = 'PAID';
+      else if (paidMrCount === 0) paymentStatus = 'PENDING';
+      else paymentStatus = 'PARTIAL';
+    } else if (entries.length > 0) {
+      paymentStatus = pendingMrCount === 0 ? 'PAID' : paidMrCount === 0 ? 'PENDING' : 'PARTIAL';
+    }
+
+    return {
+      monthKey: m.monthKey,
+      year: m.year,
+      monthNumber: m.monthNumber,
+      label: m.label,
+      fullLabel: m.fullLabel,
+      totalMrCount: entries.length,
+      totalMrAmount,
+      totalTdsDeducted,
+      totalTdsPaid,
+      totalTdsPending,
+      supplierCount: supplierKeys.size,
+      paidMrCount,
+      pendingMrCount,
+      paymentStatus,
+      entries,
+    };
+  });
+}
+
+export function computeMonthSupplierSummaries(
+  summary: TdsSummaryResult,
+  criteria?: TdsFilterCriteria
+): MonthSupplierSummaryRow[] {
+  // Ignore entry-level payment status here first so PARTIAL vs PAID vs PENDING supplier status computes accurately across the supplier's month MRs
+  const entries = filterTdsEntries(summary.allEligibleMrs, criteria, {
+    ignoreEntryPaymentStatus: true,
+  });
+
+  const ledgerByKey = new Map<string, SupplierTdsLedger>();
+  for (const l of summary.eligibleSupplierLedgers) {
+    ledgerByKey.set(l.supplierKey, l);
+  }
+
+  const groupMap = new Map<string, TdsDeductRecord[]>();
+  for (const e of entries) {
+    const sk = normalizeSupplierKey(e.supplier_name);
+    if (!sk) continue;
+    const list = groupMap.get(sk) || [];
+    list.push(e);
+    groupMap.set(sk, list);
+  }
+
+  const rows: MonthSupplierSummaryRow[] = [];
+  for (const [supplierKey, supEntries] of groupMap.entries()) {
+    const fullFyLedger = ledgerByKey.get(supplierKey);
+    if (!fullFyLedger) continue;
+
+    // Sort chronologically inside the month/scope
+    const sortedEntries = [...supEntries].sort((a, b) => {
+      const da = a.tds_deduction_date || a.settlement_date;
+      const db = b.tds_deduction_date || b.settlement_date;
+      if (da !== db) return da.localeCompare(db);
+      return a.mr_no.localeCompare(b.mr_no);
+    });
+
+    let totalMrAmount = 0;
+    let totalTdsDeducted = 0;
+    let totalTdsPaid = 0;
+    let totalTdsPending = 0;
+    let paidMrCount = 0;
+    let pendingMrCount = 0;
+
+    for (const e of sortedEntries) {
+      totalMrAmount = Number((totalMrAmount + Number(e.mr_amount || 0)).toFixed(2));
+      const tds = Number(e.tds_amount || 0);
+      totalTdsDeducted = Number((totalTdsDeducted + tds).toFixed(2));
+      if (e.payment_status === 'PAID') {
+        totalTdsPaid = Number((totalTdsPaid + tds).toFixed(2));
+        paidMrCount += 1;
+      } else {
+        totalTdsPending = Number((totalTdsPending + tds).toFixed(2));
+        pendingMrCount += 1;
+      }
+    }
+
+    const paymentStatus: 'PAID' | 'PENDING' | 'PARTIAL' =
+      pendingMrCount === 0 ? 'PAID' : paidMrCount === 0 ? 'PENDING' : 'PARTIAL';
+
+    rows.push({
+      supplierKey,
+      supplierId: fullFyLedger.supplierId,
+      supplierName: fullFyLedger.supplierName,
+      supplierCode: fullFyLedger.supplierCode,
+      supplierPan: fullFyLedger.supplierPan,
+      mrCount: sortedEntries.length,
+      totalMrAmount,
+      cumulativeFyAmount: fullFyLedger.totalMrAmount,
+      totalTdsDeducted,
+      totalTdsPaid,
+      totalTdsPending,
+      paidMrCount,
+      pendingMrCount,
+      paymentStatus,
+      entries: sortedEntries,
+      fullFyLedger,
+    });
+  }
+
+  const desiredStatus = String(criteria?.paymentStatus || 'ALL').trim().toUpperCase();
+  const filteredRows =
+    desiredStatus !== 'ALL'
+      ? rows.filter((r) => r.paymentStatus === desiredStatus)
+      : rows;
+
+  return filteredRows.sort((a, b) => {
+    if (b.totalTdsPending !== a.totalTdsPending) return b.totalTdsPending - a.totalTdsPending;
+    return b.totalTdsDeducted - a.totalTdsDeducted;
+  });
+}
+
+async function persistTdsRecordsBatch(records: TdsDeductRecord[]): Promise<void> {
+  if (records.length === 0) return;
+  lastInternalTdsSyncAt = Date.now();
+  const chunkSize = 80;
+  for (let i = 0; i < records.length; i += chunkSize) {
+    const chunk = records.slice(i, i + chunkSize).map(toDbTdsPayload);
+    lastInternalTdsSyncAt = Date.now();
+    if (supabase) {
+      const res = await supabase
+        .from('tds_deduct')
+        .upsert(chunk, { onConflict: 'mr_no' })
+        .select('mr_no')
+        .catch((err) => ({ data: null, error: err }));
+      if (res?.error) {
+        // Fallback through dbModule with schema retry in case any column differs
+        for (const payload of chunk) {
+          await dbModule.upsert('tds_deduct', payload, 'mr_no');
+        }
+      }
+    } else {
+      for (const payload of chunk) {
+        await dbModule.upsert('tds_deduct', payload, 'mr_no');
+      }
+    }
+  }
+  lastInternalTdsSyncAt = Date.now();
+  dbModule.invalidateCache('tds_deduct');
+  notifyDataChanged('tds_deduct');
+}
+
+export async function markMultipleTdsPaymentsDone(
+  entries: TdsDeductRecord[],
+  paymentInput: {
+    payment_date: string;
+    payment_voucher_no?: string;
+    payment_mode?: string;
+    payment_reference?: string;
+    challan_no?: string;
+    payment_remarks?: string;
+  }
+): Promise<TdsDeductRecord[]> {
+  // Prevent duplicate double-counting: only update entries currently PENDING
+  const pendingTargets = (entries || []).filter((e) => e && e.payment_status !== 'PAID');
+  if (pendingTargets.length === 0) {
+    return [];
+  }
+
+  const auth = getAuthenticatedUser();
+  const actor = (auth?.username || 'ADMIN').toUpperCase();
+  const nowIso = new Date().toISOString();
+  const actualPaymentDate =
+    extractIsoDateOnly(paymentInput.payment_date) || nowIso.split('T')[0];
+  const extRef = String(paymentInput.payment_reference || '').trim();
+  const challanNo = String(paymentInput.challan_no || '').trim();
+  const payMode = String(paymentInput.payment_mode || 'EXTERNAL SOFTWARE').trim();
+  const remarks = String(paymentInput.payment_remarks || '').trim();
+  const customVoucher = String(paymentInput.payment_voucher_no || '').trim();
+
+  const updatedRecords: TdsDeductRecord[] = pendingTargets.map((entry) => {
+    const bounds = getFinancialYearBounds(entry.financial_year || DEFAULT_TDS_FY);
+    const seq = parseVoucherSequence(entry.tds_voucher_no) || 1;
+    const payVoucher =
+      customVoucher || `TDSPV/${bounds.shortLabel}/${String(seq).padStart(4, '0')}`;
+
+    const prevHistory = parseStatusHistory(entry.status_history);
+    const auditItem: TdsStatusAuditEntry = {
+      action: 'MARK_PAID',
+      from_status: 'PENDING',
+      to_status: 'PAID',
+      reason: remarks || 'External TDS payment reconciled & marked Payment Done',
+      updated_by: actor,
+      updated_at: nowIso,
+      payment_voucher_no: payVoucher,
+      payment_date: actualPaymentDate,
+      payment_mode: payMode,
+      payment_reference: extRef || undefined,
+      challan_no: challanNo || undefined,
+    };
+
+    // Preserve deduction_month & tds_deduction_date strictly so cross-month payments remain under original deduction month
+    return {
+      ...entry,
+      payment_status: 'PAID',
+      payment_voucher_no: payVoucher,
+      payment_date: actualPaymentDate,
+      payment_mode: payMode,
+      payment_reference: extRef,
+      challan_no: challanNo,
+      payment_remarks: remarks,
+      paid_by: actor,
+      paid_at: nowIso,
+      updated_by: actor,
+      updated_at: nowIso,
+      status_history: [...prevHistory, auditItem],
+    };
+  });
+
+  await persistTdsRecordsBatch(updatedRecords);
+  return updatedRecords;
+}
+
 export async function markTdsPaymentDone(
   entry: TdsDeductRecord,
   paymentInput: {
     payment_date: string;
     payment_voucher_no?: string;
-    payment_mode: string;
+    payment_mode?: string;
     payment_reference?: string;
+    challan_no?: string;
     payment_remarks?: string;
   }
 ): Promise<TdsDeductRecord> {
-  const auth = getAuthenticatedUser();
-  const paidBy = (auth?.username || 'ADMIN').toUpperCase();
-  const bounds = getFinancialYearBounds(entry.financial_year || DEFAULT_TDS_FY);
+  const results = await markMultipleTdsPaymentsDone([entry], paymentInput);
+  return results[0] || entry;
+}
 
-  let payVoucher = String(paymentInput.payment_voucher_no || '').trim();
-  if (!payVoucher) {
-    const seq = parseVoucherSequence(entry.tds_voucher_no) || 1;
-    payVoucher = `TDSPV/${bounds.shortLabel}/${String(seq).padStart(4, '0')}`;
+export async function correctTdsPaymentStatus(
+  entry: TdsDeductRecord,
+  correctionInput: {
+    action: 'REVERT_TO_PENDING' | 'UPDATE_DETAILS';
+    reason: string;
+    payment_date?: string;
+    payment_mode?: string;
+    payment_reference?: string;
+    challan_no?: string;
+    payment_remarks?: string;
+  }
+): Promise<TdsDeductRecord> {
+  const cleanReason = String(correctionInput.reason || '').trim();
+  if (!cleanReason) {
+    throw new Error('Mandatory correction reason is required for TDS audit compliance.');
   }
 
-  const updated: TdsDeductRecord = {
-    ...entry,
-    payment_status: 'PAID',
-    payment_voucher_no: payVoucher,
-    payment_date: extractIsoDateOnly(paymentInput.payment_date) || new Date().toISOString().split('T')[0],
-    payment_mode: String(paymentInput.payment_mode || 'NEFT').trim(),
-    payment_reference: String(paymentInput.payment_reference || '').trim(),
-    payment_remarks: String(paymentInput.payment_remarks || '').trim(),
-    paid_by: paidBy,
-    paid_at: new Date().toISOString(),
-  };
+  const auth = getAuthenticatedUser();
+  const actor = (auth?.username || 'ADMIN').toUpperCase();
+  const nowIso = new Date().toISOString();
+  const prevHistory = parseStatusHistory(entry.status_history);
+  const fromStatus = entry.payment_status;
 
-  await dbModule.upsert('tds_deduct', toDbTdsPayload(updated), 'mr_no');
-  notifyDataChanged('tds_deduct');
+  let updated: TdsDeductRecord;
+  if (correctionInput.action === 'REVERT_TO_PENDING') {
+    const auditItem: TdsStatusAuditEntry = {
+      action: 'REVERT_PENDING',
+      from_status: fromStatus,
+      to_status: 'PENDING',
+      reason: cleanReason,
+      updated_by: actor,
+      updated_at: nowIso,
+      payment_voucher_no: entry.payment_voucher_no,
+      payment_date: entry.payment_date,
+      payment_reference: entry.payment_reference,
+      challan_no: entry.challan_no,
+    };
+    updated = {
+      ...entry,
+      payment_status: 'PENDING',
+      payment_voucher_no: '',
+      payment_date: '',
+      payment_mode: '',
+      payment_reference: '',
+      challan_no: '',
+      payment_remarks: `[Reverted by ${actor}: ${cleanReason}]`,
+      paid_by: '',
+      paid_at: '',
+      updated_by: actor,
+      updated_at: nowIso,
+      status_history: [...prevHistory, auditItem],
+    };
+  } else {
+    const nextDate =
+      extractIsoDateOnly(correctionInput.payment_date) || entry.payment_date || nowIso.split('T')[0];
+    const nextMode = String(correctionInput.payment_mode || entry.payment_mode || 'EXTERNAL SOFTWARE').trim();
+    const nextRef = String(correctionInput.payment_reference ?? entry.payment_reference ?? '').trim();
+    const nextChallan = String(correctionInput.challan_no ?? entry.challan_no ?? '').trim();
+    const nextRemarks = String(correctionInput.payment_remarks ?? entry.payment_remarks ?? '').trim();
+
+    const auditItem: TdsStatusAuditEntry = {
+      action: 'CORRECT_DETAILS',
+      from_status: fromStatus,
+      to_status: fromStatus,
+      reason: cleanReason,
+      updated_by: actor,
+      updated_at: nowIso,
+      payment_voucher_no: entry.payment_voucher_no,
+      payment_date: nextDate,
+      payment_mode: nextMode,
+      payment_reference: nextRef || undefined,
+      challan_no: nextChallan || undefined,
+    };
+
+    updated = {
+      ...entry,
+      payment_date: nextDate,
+      payment_mode: nextMode,
+      payment_reference: nextRef,
+      challan_no: nextChallan,
+      payment_remarks: nextRemarks,
+      updated_by: actor,
+      updated_at: nowIso,
+      status_history: [...prevHistory, auditItem],
+    };
+  }
+
+  await persistTdsRecordsBatch([updated]);
   return updated;
 }
 
-export async function revertTdsPaymentStatus(entry: TdsDeductRecord): Promise<void> {
-  const updated: TdsDeductRecord = {
-    ...entry,
-    payment_status: 'PENDING',
-    payment_voucher_no: '',
-    payment_date: '',
-    payment_mode: '',
-    payment_reference: '',
-    payment_remarks: '',
-    paid_by: '',
-    paid_at: '',
-  };
-  await dbModule.upsert('tds_deduct', toDbTdsPayload(updated), 'mr_no');
-  notifyDataChanged('tds_deduct');
+export async function revertTdsPaymentStatus(
+  entry: TdsDeductRecord,
+  reason: string = 'Authorized status correction to Pending'
+): Promise<void> {
+  await correctTdsPaymentStatus(entry, {
+    action: 'REVERT_TO_PENDING',
+    reason,
+  });
 }
 
 export async function handleTdsAfterSettlementRemoved(mrNo: string): Promise<void> {
