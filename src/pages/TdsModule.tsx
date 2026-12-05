@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   Search,
   RefreshCcw,
@@ -24,6 +24,7 @@ import {
   TdsDeductRecord,
   TdsSummaryResult,
   getFinancialYearBounds,
+  isRecentInternalTdsSync,
   syncTdsForAllSettledMrs,
   revertTdsPaymentStatus,
 } from "../services/tdsService";
@@ -35,17 +36,13 @@ interface TdsModuleProps {
   onClose?: () => void;
 }
 
-const FY_OPTIONS = [
-  { value: "2026-2027", label: "FY 2026-2027 (01 Apr 2026 – 31 Mar 2027)" },
-  { value: "2025-2026", label: "FY 2025-2026 (01 Apr 2025 – 31 Mar 2026)" },
-  { value: "2027-2028", label: "FY 2027-2028 (01 Apr 2027 – 31 Mar 2028)" },
-];
+const BASE_FY_VALUES = ["2026-2027", "2025-2026", "2027-2028"];
 
 export default function TdsModule({ onClose }: TdsModuleProps) {
   const [selectedFy, setSelectedFy] = useState<string>(DEFAULT_TDS_FY);
   const [activeTab, setActiveTab] = useState<"ledger" | "vouchers">("ledger");
   const [searchQuery, setSearchQuery] = useState("");
-  const [showAllSuppliers, setShowAllSuppliers] = useState(false);
+  const [showAllSuppliers, setShowAllSuppliers] = useState(true);
   const [voucherStatusFilter, setVoucherStatusFilter] = useState<"ALL" | "PENDING" | "PAID">("ALL");
 
   const [loading, setLoading] = useState(true);
@@ -63,12 +60,33 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
 
   const bounds = useMemo(() => getFinancialYearBounds(selectedFy), [selectedFy]);
 
+  const fyOptions = useMemo(() => {
+    const fySet = new Set<string>(BASE_FY_VALUES);
+    for (const avail of summary?.availableFinancialYears || []) {
+      if (avail.fy) fySet.add(avail.fy);
+    }
+    return Array.from(fySet)
+      .sort((a, b) => b.localeCompare(a))
+      .map((fyVal) => {
+        const b = getFinancialYearBounds(fyVal);
+        const match = summary?.availableFinancialYears?.find((x) => x.fy === fyVal);
+        const countSuffix = match ? ` • ${match.mrCount} MRs` : "";
+        return {
+          value: fyVal,
+          label: `FY ${b.fy} (${b.displayLabel})${countSuffix}`,
+        };
+      });
+  }, [summary?.availableFinancialYears]);
+
+  const loadedFyRef = useRef<string>("");
+
   const loadAndSyncTds = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
       setSyncing(true);
       try {
         const res = await syncTdsForAllSettledMrs({ financialYear: selectedFy });
+        loadedFyRef.current = selectedFy;
         setSummary(res);
       } catch (err) {
         console.error("Failed to load TDS register:", err);
@@ -82,12 +100,16 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
 
   useLiveAutoRefresh(
     async () => {
+      // Skip self-triggered echoes while syncTdsForAllSettledMrs just wrote to tds_deduct for this FY
+      if (loadedFyRef.current === selectedFy && isRecentInternalTdsSync()) {
+        return;
+      }
       await loadAndSyncTds(true);
     },
     [selectedFy],
     {
       tables: ["tds_deduct", "mr_settlement_master", "supply_master"],
-      debounceMs: 400,
+      debounceMs: 500,
     }
   );
 
@@ -224,7 +246,7 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                 onChange={(e) => setSelectedFy(e.target.value)}
                 className="h-8 px-2.5 border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-rose-600 cursor-pointer"
               >
-                {FY_OPTIONS.map((opt) => (
+                {fyOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -417,9 +439,11 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
               </div>
 
               {filteredSupplierLedgers.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 space-y-2">
-                  <p className="font-semibold">
-                    No suppliers have crossed ₹50,00,000 in FY {bounds.fy} yet.
+                <div className="p-6 text-center text-xs text-slate-600 space-y-2.5">
+                  <p className="font-bold text-slate-800">
+                    {showAllSuppliers
+                      ? `No settled M.R. records found in FY ${bounds.fy} (${bounds.displayLabel}).`
+                      : `No suppliers have crossed ₹50,00,000 in FY ${bounds.fy} yet.`}
                   </p>
                   {summary && summary.supplierLedgers.length > 0 && !showAllSuppliers ? (
                     <button
@@ -427,9 +451,30 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                       onClick={() => setShowAllSuppliers(true)}
                       className="text-rose-700 underline font-bold cursor-pointer"
                     >
-                      Show {summary.supplierLedgers.length} settled suppliers below threshold
+                      Show all {summary.supplierLedgers.length} settled suppliers in FY {bounds.fy}
                     </button>
                   ) : null}
+                  {summary &&
+                    summary.supplierLedgers.length === 0 &&
+                    summary.availableFinancialYears.length > 0 && (
+                      <div className="pt-2 border-t border-slate-200 space-y-2">
+                        <p className="text-[11px] text-slate-500 font-semibold">
+                          Settled M.R. data found in other Financial Years:
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-1.5">
+                          {summary.availableFinancialYears.map((avail) => (
+                            <button
+                              key={avail.fy}
+                              type="button"
+                              onClick={() => setSelectedFy(avail.fy)}
+                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-[11px] font-bold cursor-pointer"
+                            >
+                              Switch to FY {avail.fy} ({avail.mrCount} MRs • {avail.supplierCount} Suppliers)
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-200 max-h-[620px] overflow-y-auto">

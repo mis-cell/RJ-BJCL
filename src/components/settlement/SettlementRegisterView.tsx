@@ -26,9 +26,8 @@ import {
   DEFAULT_TDS_FY,
   TdsDeductRecord,
   computeSupplierTdsSummary,
-  extractSettlementIsoDate,
-  getFinancialYearForDate,
   normalizeMrLookupKey,
+  resolveSettlementFinancialYear,
 } from "../../services/tdsService";
 import { cn, formatIndianCurrency } from "../../lib/utils";
 
@@ -131,7 +130,8 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
     let active = true;
     const loadTds = async () => {
       try {
-        const rows = await dbModule.fetchAll("tds_deduct", true).catch(() => []);
+        dbModule.invalidateCache("tds_deduct");
+        const rows = await dbModule.fetchAll("tds_deduct").catch(() => []);
         if (active && Array.isArray(rows)) {
           setTdsRows(rows);
         }
@@ -155,8 +155,8 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
     const map = new Map<string, TdsDeductRecord>();
     const fySet = new Set<string>([DEFAULT_TDS_FY]);
     for (const s of settledList || []) {
-      const iso = extractSettlementIsoDate(s);
-      if (iso) fySet.add(getFinancialYearForDate(iso));
+      const fy = resolveSettlementFinancialYear(s);
+      if (fy) fySet.add(fy);
     }
     for (const fy of fySet) {
       const summary = computeSupplierTdsSummary({

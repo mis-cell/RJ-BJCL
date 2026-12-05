@@ -102,6 +102,9 @@ export interface QueryPayload {
 export async function executeSelect(payload: QueryPayload) {
   await ensureDatabaseIntegrity().catch(() => {});
   const table = sanitizeIdent(payload.table);
+  if (table === 'tds_deduct') {
+    await ensureTdsDeductTable().catch(() => {});
+  }
   const validCols = await getValidTableColumns(table);
   const colTypes = tableColumnTypesCache.get(table);
   const params: any[] = [];
@@ -302,7 +305,30 @@ async function ensureDatabaseIntegrity() {
       ).catch(() => {});
       tableColumnsCache.delete('temporary_material_received');
 
-      await client.query(`
+      await client.query('COMMIT');
+    } catch (_) {
+      await client.query('ROLLBACK').catch(() => {});
+    } finally {
+      client.release();
+    }
+  } catch (_) {}
+
+  await ensureTdsDeductTable().catch(() => {});
+  await ensureAgencyMasterOneTimeImport().catch(() => {});
+  await ensureBrokerGropuOneTimeImport().catch(() => {});
+  await ensureDuplicateClubbingCleanupOnce().catch(() => {});
+}
+
+let tdsDeductTableEnsured = false;
+let tdsDeductEnsurePromise: Promise<void> | null = null;
+
+async function ensureTdsDeductTable(): Promise<void> {
+  if (tdsDeductTableEnsured) return;
+  if (tdsDeductEnsurePromise) return tdsDeductEnsurePromise;
+
+  tdsDeductEnsurePromise = (async () => {
+    try {
+      await pool.query(`
         CREATE TABLE IF NOT EXISTS "tds_deduct" (
           "id" UUID DEFAULT gen_random_uuid() PRIMARY KEY,
           "tds_voucher_no" TEXT,
@@ -332,25 +358,23 @@ async function ensureDatabaseIntegrity() {
           "created_at" TIMESTAMPTZ DEFAULT NOW(),
           "updated_at" TIMESTAMPTZ DEFAULT NOW()
         )
-      `).catch(() => {});
-      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_fy" ON "tds_deduct" ("financial_year")`).catch(() => {});
-      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_supplier" ON "tds_deduct" ("supplier_name")`).catch(() => {});
-      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_po" ON "tds_deduct" ("po_no")`).catch(() => {});
-      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_mr" ON "tds_deduct" ("mr_no")`).catch(() => {});
-      await client.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_status" ON "tds_deduct" ("payment_status")`).catch(() => {});
+      `);
+      await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_fy" ON "tds_deduct" ("financial_year")`).catch(() => {});
+      await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_supplier" ON "tds_deduct" ("supplier_name")`).catch(() => {});
+      await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_po" ON "tds_deduct" ("po_no")`).catch(() => {});
+      await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_mr" ON "tds_deduct" ("mr_no")`).catch(() => {});
+      await pool.query(`CREATE INDEX IF NOT EXISTS "idx_tds_deduct_status" ON "tds_deduct" ("payment_status")`).catch(() => {});
       tableColumnsCache.delete('tds_deduct');
-
-      await client.query('COMMIT');
-    } catch (_) {
-      await client.query('ROLLBACK').catch(() => {});
+      tableColumnTypesCache.delete('tds_deduct');
+      tdsDeductTableEnsured = true;
+    } catch (err: any) {
+      console.warn('[Local DB tds_deduct ensure notice]:', err?.message || err);
     } finally {
-      client.release();
+      tdsDeductEnsurePromise = null;
     }
-  } catch (_) {}
+  })();
 
-  await ensureAgencyMasterOneTimeImport().catch(() => {});
-  await ensureBrokerGropuOneTimeImport().catch(() => {});
-  await ensureDuplicateClubbingCleanupOnce().catch(() => {});
+  return tdsDeductEnsurePromise;
 }
 
 export async function cleanupDuplicateClubbingAndStubRows(): Promise<{
@@ -1946,6 +1970,9 @@ export async function executeInsert(payload: QueryPayload) {
 
 export async function executeUpsert(payload: QueryPayload) {
   const table = sanitizeIdent(payload.table);
+  if (table === 'tds_deduct') {
+    await ensureTdsDeductTable().catch(() => {});
+  }
   const rawValues = Array.isArray(payload.values) ? payload.values : [payload.values];
   if (rawValues.length === 0) return { data: [], error: null };
 
@@ -2004,6 +2031,9 @@ export async function executeUpsert(payload: QueryPayload) {
 
 export async function executeUpdate(payload: QueryPayload) {
   const table = sanitizeIdent(payload.table);
+  if (table === 'tds_deduct') {
+    await ensureTdsDeductTable().catch(() => {});
+  }
   const rawValues = payload.values || {};
   const validCols = await getValidTableColumns(table);
   const colTypes = tableColumnTypesCache.get(table);
@@ -2069,6 +2099,9 @@ export async function executeUpdate(payload: QueryPayload) {
 
 export async function executeDelete(payload: QueryPayload) {
   const table = sanitizeIdent(payload.table);
+  if (table === 'tds_deduct') {
+    await ensureTdsDeductTable().catch(() => {});
+  }
   const validCols = await getValidTableColumns(table);
   const colTypes = tableColumnTypesCache.get(table);
   const params: any[] = [];

@@ -72,6 +72,13 @@ export interface SupplierTdsLedger {
   entries: TdsDeductRecord[];
 }
 
+export interface FinancialYearAvailability {
+  fy: string;
+  mrCount: number;
+  supplierCount: number;
+  eligibleSuppliersCount: number;
+}
+
 export interface TdsSummaryResult {
   financialYear: string;
   bounds: FinancialYearBounds;
@@ -79,6 +86,8 @@ export interface TdsSummaryResult {
   eligibleSupplierLedgers: SupplierTdsLedger[];
   allEligibleMrs: TdsDeductRecord[];
   eligibleByMrKey: Map<string, TdsDeductRecord>;
+  availableFinancialYears: FinancialYearAvailability[];
+  totalSettledRecordsInDb: number;
   totals: {
     eligibleSuppliersCount: number;
     allSuppliersCount: number;
@@ -140,16 +149,62 @@ export function getFinancialYearBounds(fy: string = DEFAULT_TDS_FY): FinancialYe
 
 export function extractIsoDateOnly(val: any): string {
   if (!val) return '';
-  const sanitized = sanitizeDate(val);
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return '';
+    const yr = val.getFullYear();
+    if (yr < 2000 || yr > 2100) return '';
+    const mm = String(val.getMonth() + 1).padStart(2, '0');
+    const dd = String(val.getDate()).padStart(2, '0');
+    return `${yr}-${mm}-${dd}`;
+  }
+  const str = String(val).trim();
+  if (!str || /^000\d/.test(str) || /^00\d{2}/.test(str)) return '';
+
+  // Support DD-MM-YYYY or DD/MM/YYYY with optional time suffix
+  const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[\sT].*)?$/);
+  if (dmyMatch) {
+    const d = parseInt(dmyMatch[1], 10);
+    const m = parseInt(dmyMatch[2], 10);
+    const y = parseInt(dmyMatch[3], 10);
+    if (y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  // Support YYYY-MM-DD or YYYY/MM/DD with optional time suffix
+  const ymdMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[\sT].*)?$/);
+  if (ymdMatch) {
+    const y = parseInt(ymdMatch[1], 10);
+    const m = parseInt(ymdMatch[2], 10);
+    const d = parseInt(ymdMatch[3], 10);
+    if (y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  const sanitized = sanitizeDate(str);
   if (sanitized && /^\d{4}-\d{2}-\d{2}$/.test(sanitized)) {
     const yr = parseInt(sanitized.slice(0, 4), 10);
     if (yr >= 2000 && yr <= 2100) return sanitized;
   }
-  const str = String(val).trim();
-  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (isoMatch) {
-    const yr = parseInt(isoMatch[1], 10);
-    if (yr >= 2000 && yr <= 2100) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+
+  return '';
+}
+
+export function extractFinancialYearFromPoNo(poNo: any): string {
+  const str = String(poNo || '').trim();
+  if (!str) return '';
+  const fullMatch = str.match(/(?:^|[^0-9])(20\d{2})[-/](20\d{2})(?:[^0-9]|$)/);
+  if (fullMatch) {
+    const s = parseInt(fullMatch[1], 10);
+    const e = parseInt(fullMatch[2], 10);
+    if (e === s + 1) return `${s}-${e}`;
+  }
+  const shortMatch = str.match(/(?:^|[^0-9])(20\d{2})[-/](\d{2})(?:[^0-9]|$)/);
+  if (shortMatch) {
+    const s = parseInt(shortMatch[1], 10);
+    const e = parseInt(`${String(s).slice(0, 2)}${shortMatch[2]}`, 10);
+    if (e === s + 1) return `${s}-${e}`;
   }
   return '';
 }
@@ -158,12 +213,23 @@ export function extractSettlementIsoDate(row: any): string {
   if (!row) return '';
   return (
     extractIsoDateOnly(row.sett_date) ||
+    extractIsoDateOnly(row.settlement_date) ||
     extractIsoDateOnly(row.arrival_date) ||
     extractIsoDateOnly(row.payable_bill_date) ||
     extractIsoDateOnly(row.po_date) ||
+    extractIsoDateOnly(row.audit_date) ||
+    extractIsoDateOnly(row.date) ||
     extractIsoDateOnly(row.created_at) ||
     ''
   );
+}
+
+export function resolveSettlementFinancialYear(row: any): string {
+  const iso = extractSettlementIsoDate(row);
+  if (iso) return getFinancialYearForDate(iso);
+  const fromPo = extractFinancialYearFromPoNo(row?.po_no);
+  if (fromPo) return fromPo;
+  return '';
 }
 
 export function getFinancialYearForDate(dateVal: any): string {
@@ -189,12 +255,13 @@ export function isDateInFinancialYear(dateVal: any, fy: string = DEFAULT_TDS_FY)
  * Total MR Amount = Material Value + Misc Additions (including CST) - Misc Deductions (Inspection + APMC diff + Delivery/Ex-Short/Qty Claims + Misc Less)
  * (i.e. gross MR settlement bill value prior to MR Advance / On-Account Advance subtractions).
  */
-export function calculateTotalMrAmountFromSettlement(row: any): number {
+export function calculateTotalMrAmountFromSettlement(row: any, detailMaterialValueFallback: number = 0): number {
   if (!row || typeof row !== 'object') return 0;
 
-  const materialValue = Number(
+  const rawMasterMatVal = Number(
     row.val_material_value || row.summary_material_value || row.value_amt || 0
   );
+  const materialValue = rawMasterMatVal > 0 ? rawMasterMatVal : Number(detailMaterialValueFallback || 0);
 
   let inspectionDedSum = 0;
   let parsedDeductions: any[] = [];
@@ -305,10 +372,12 @@ export function computeSupplierTdsSummary(params: {
   existingTdsRows?: any[];
   supplyMasterRows?: any[];
   financialYear?: string;
+  detailMatValByMr?: Map<string, number>;
 }): TdsSummaryResult {
   const fy = params.financialYear || DEFAULT_TDS_FY;
   const bounds = getFinancialYearBounds(fy);
   const supplyLookup = buildSupplyMasterLookup(params.supplyMasterRows);
+  const detailMatValByMr = params.detailMatValByMr;
 
   const existingByMr = new Map<string, any>();
   let maxVoucherSeq = 0;
@@ -319,29 +388,70 @@ export function computeSupplierTdsSummary(params: {
     if (seq > maxVoucherSeq) maxVoucherSeq = seq;
   }
 
-  // Deduplicate settled MRs by MR No and filter to active settlements in the target FY
-  const dedupedMrs = new Map<string, any>();
+  // First deduplicate ALL active settled MRs across all FYs to build accurate FY availability metadata
+  const allActiveMrs = new Map<string, any>();
   for (const row of params.settlementRows || []) {
     const mrKey = normalizeMrLookupKey(row?.mr_no);
     if (!mrKey) continue;
     const status = String(row?.status || '').trim().toLowerCase();
     if (status === 'cancelled' || status === 'reverted' || status === 'deleted') continue;
-    if (!isDateInFinancialYear(extractSettlementIsoDate(row), bounds.fy)) continue;
-    // Keep latest entry if duplicated
-    const prev = dedupedMrs.get(mrKey);
+    const prev = allActiveMrs.get(mrKey);
     if (!prev || String(row?.created_at || '') > String(prev?.created_at || '')) {
+      allActiveMrs.set(mrKey, row);
+    }
+  }
+
+  // Compute FY availability summary across all settled MRs
+  const fyStatsMap = new Map<string, { mrCount: number; supplierTotals: Map<string, number> }>();
+  const dedupedMrs = new Map<string, any>();
+
+  for (const [mrKey, row] of allActiveMrs.entries()) {
+    const isoDate = extractSettlementIsoDate(row);
+    const rowFy = isoDate ? getFinancialYearForDate(isoDate) : extractFinancialYearFromPoNo(row?.po_no);
+    const rawSupp = String(row?.supplier || row?.supplier_name || row?.chn_supplier || row?.party_name || '').trim();
+    const suppKey = normalizeSupplierKey(rawSupp);
+    const mrAmount = calculateTotalMrAmountFromSettlement(row, detailMatValByMr?.get(mrKey) || 0);
+
+    if (rowFy) {
+      const fyBucket = fyStatsMap.get(rowFy) || { mrCount: 0, supplierTotals: new Map<string, number>() };
+      fyBucket.mrCount += 1;
+      if (suppKey) {
+        fyBucket.supplierTotals.set(suppKey, Number(((fyBucket.supplierTotals.get(suppKey) || 0) + mrAmount).toFixed(2)));
+      }
+      fyStatsMap.set(rowFy, fyBucket);
+    }
+
+    const inTargetFy = isoDate
+      ? isDateInFinancialYear(isoDate, bounds.fy)
+      : rowFy === bounds.fy;
+    if (inTargetFy) {
       dedupedMrs.set(mrKey, row);
     }
   }
 
-  // Group settled MRs by Supplier
+  const availableFinancialYears: FinancialYearAvailability[] = Array.from(fyStatsMap.entries())
+    .map(([fyKey, stat]) => {
+      let eligibleSuppliersCount = 0;
+      for (const tot of stat.supplierTotals.values()) {
+        if (tot > TDS_THRESHOLD_AMOUNT) eligibleSuppliersCount += 1;
+      }
+      return {
+        fy: fyKey,
+        mrCount: stat.mrCount,
+        supplierCount: stat.supplierTotals.size,
+        eligibleSuppliersCount,
+      };
+    })
+    .sort((a, b) => b.fy.localeCompare(a.fy));
+
+  // Group settled MRs in target FY by Supplier
   const groupedBySupplier = new Map<string, { displayName: string; rows: Array<{ row: any; mrAmount: number; isoDate: string }> }>();
 
-  for (const row of dedupedMrs.values()) {
-    const rawSupp = String(row?.supplier || row?.supplier_name || '').trim();
+  for (const [mrKey, row] of dedupedMrs.entries()) {
+    const rawSupp = String(row?.supplier || row?.supplier_name || row?.chn_supplier || row?.party_name || '').trim();
     const suppKey = normalizeSupplierKey(rawSupp);
     if (!suppKey) continue;
-    const mrAmount = calculateTotalMrAmountFromSettlement(row);
+    const mrAmount = calculateTotalMrAmountFromSettlement(row, detailMatValByMr?.get(mrKey) || 0);
     const isoDate = extractSettlementIsoDate(row);
 
     const group = groupedBySupplier.get(suppKey) || { displayName: rawSupp.toUpperCase(), rows: [] };
@@ -508,6 +618,8 @@ export function computeSupplierTdsSummary(params: {
     eligibleSupplierLedgers,
     allEligibleMrs,
     eligibleByMrKey,
+    availableFinancialYears,
+    totalSettledRecordsInDb: allActiveMrs.size,
     totals: {
       eligibleSuppliersCount: eligibleSupplierLedgers.length,
       allSuppliersCount: supplierLedgers.length,
@@ -558,18 +670,99 @@ function toDbTdsPayload(entry: TdsDeductRecord) {
   };
 }
 
-export async function fetchTdsDataset(financialYear: string = DEFAULT_TDS_FY): Promise<TdsSummaryResult> {
-  const [settlementRows, existingTdsRows, supplyMasterRows] = await Promise.all([
-    dbModule.fetchAll('mr_settlement_master', true).catch(() => []),
-    dbModule.fetchAll('tds_deduct', true).catch(() => []),
-    dbModule.fetchAll('supply_master', false).catch(() => []),
+let lastInternalTdsSyncAt = 0;
+
+export function isRecentInternalTdsSync(windowMs: number = 2500): boolean {
+  return Date.now() - lastInternalTdsSyncAt < windowMs;
+}
+
+async function fetchFreshTdsSourceTables(): Promise<{
+  settlementRows: any[];
+  existingTdsRows: any[];
+  supplyMasterRows: any[];
+  detailMatValByMr: Map<string, number>;
+}> {
+  dbModule.invalidateCache('mr_settlement_master');
+  dbModule.invalidateCache('tds_deduct');
+
+  const [dbSettled, directSettled, dbTds, directTds, supplyMasterRows] = await Promise.all([
+    dbModule.fetchAll('mr_settlement_master').catch(() => []),
+    supabase
+      ? supabase
+          .from('mr_settlement_master')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .then((r) => (Array.isArray(r?.data) ? r.data : []), () => [])
+      : Promise.resolve([]),
+    dbModule.fetchAll('tds_deduct').catch(() => []),
+    supabase
+      ? supabase
+          .from('tds_deduct')
+          .select('*')
+          .then((r) => (Array.isArray(r?.data) ? r.data : []), () => [])
+      : Promise.resolve([]),
+    dbModule.fetchAll('supply_master').catch(() => []),
   ]);
 
-  return computeSupplierTdsSummary({
-    settlementRows: Array.isArray(settlementRows) ? settlementRows : [],
-    existingTdsRows: Array.isArray(existingTdsRows) ? existingTdsRows : [],
+  // Merge both fetchAll (paginated) and direct select so no settled rows are ever missed
+  const mergedSettledMap = new Map<string, any>();
+  for (const row of [...(Array.isArray(dbSettled) ? dbSettled : []), ...(Array.isArray(directSettled) ? directSettled : [])]) {
+    const key = normalizeMrLookupKey(row?.mr_no || row?.settlement_id);
+    if (key) mergedSettledMap.set(key, row);
+  }
+  const settlementRows = Array.from(mergedSettledMap.values());
+
+  const mergedTdsMap = new Map<string, any>();
+  for (const row of [...(Array.isArray(dbTds) ? dbTds : []), ...(Array.isArray(directTds) ? directTds : [])]) {
+    const key = normalizeMrLookupKey(row?.mr_no || row?.id);
+    if (key) mergedTdsMap.set(key, row);
+  }
+  const existingTdsRows = Array.from(mergedTdsMap.values());
+
+  // Only query mr_settlement_detail if any settled master row lacks a positive master material/payable value
+  const detailMatValByMr = new Map<string, number>();
+  const needsDetailFallback = settlementRows.some((r) => {
+    const mv = Number(r?.val_material_value || r?.summary_material_value || r?.value_amt || 0);
+    const pv = Number(r?.payable_amt || r?.net_amt || 0);
+    return mv <= 0 && pv <= 0;
+  });
+
+  if (needsDetailFallback) {
+    const detailRows = await dbModule.fetchAll('mr_settlement_detail').catch(() => []);
+    for (const d of Array.isArray(detailRows) ? detailRows : []) {
+      const mrKey = normalizeMrLookupKey(d?.mr_no);
+      if (!mrKey) continue;
+      let amt = Number(d?.amount || 0);
+      if (amt <= 0) {
+        const wtMt = Number(d?.arr_qty_wt || 0);
+        const qtl = Number(d?.quantity_qtl || 0) || (wtMt > 0 ? wtMt * 10 : 0);
+        const rate = Number(d?.sett_rate || d?.rate_value || 0);
+        if (qtl > 0 && rate > 0) amt = Number((qtl * rate).toFixed(2));
+      }
+      if (amt > 0) {
+        detailMatValByMr.set(mrKey, Number(((detailMatValByMr.get(mrKey) || 0) + amt).toFixed(2)));
+      }
+    }
+  }
+
+  return {
+    settlementRows,
+    existingTdsRows,
     supplyMasterRows: Array.isArray(supplyMasterRows) ? supplyMasterRows : [],
+    detailMatValByMr,
+  };
+}
+
+export async function fetchTdsDataset(financialYear: string = DEFAULT_TDS_FY): Promise<TdsSummaryResult> {
+  const { settlementRows, existingTdsRows, supplyMasterRows, detailMatValByMr } =
+    await fetchFreshTdsSourceTables();
+
+  return computeSupplierTdsSummary({
+    settlementRows,
+    existingTdsRows,
+    supplyMasterRows,
     financialYear,
+    detailMatValByMr,
   });
 }
 
@@ -583,13 +776,14 @@ export async function syncTdsForAllSettledMrs(params?: {
   targetSupplierKey?: string;
 }): Promise<TdsSummaryResult> {
   const fy = params?.financialYear || DEFAULT_TDS_FY;
-  const [rawSettlements, rawExistingTds, supplyMasterRows] = await Promise.all([
-    dbModule.fetchAll('mr_settlement_master', true).catch(() => []),
-    dbModule.fetchAll('tds_deduct', true).catch(() => []),
-    dbModule.fetchAll('supply_master', false).catch(() => []),
-  ]);
+  const {
+    settlementRows: rawSettlements,
+    existingTdsRows: existingRows,
+    supplyMasterRows,
+    detailMatValByMr,
+  } = await fetchFreshTdsSourceTables();
 
-  const settlementRows = Array.isArray(rawSettlements) ? [...rawSettlements] : [];
+  const settlementRows = [...rawSettlements];
   if (params?.extraSettlementRow && params.extraSettlementRow.mr_no) {
     const targetKey = normalizeMrLookupKey(params.extraSettlementRow.mr_no);
     const idx = settlementRows.findIndex((r) => normalizeMrLookupKey(r?.mr_no) === targetKey);
@@ -600,12 +794,12 @@ export async function syncTdsForAllSettledMrs(params?: {
     }
   }
 
-  const existingRows = Array.isArray(rawExistingTds) ? rawExistingTds : [];
   const summary = computeSupplierTdsSummary({
     settlementRows,
     existingTdsRows: existingRows,
-    supplyMasterRows: Array.isArray(supplyMasterRows) ? supplyMasterRows : [],
+    supplyMasterRows,
     financialYear: fy,
+    detailMatValByMr,
   });
 
   const existingByMr = new Map<string, any>();
@@ -616,12 +810,10 @@ export async function syncTdsForAllSettledMrs(params?: {
     }
   }
 
-  let mutated = false;
-
-  // Upsert eligible MRs whose persisted state needs creation or update
+  // Collect eligible MRs whose persisted state needs creation or update
+  const payloadsToUpsert: any[] = [];
   for (const entry of summary.allEligibleMrs) {
     if (params?.targetSupplierKey && normalizeSupplierKey(entry.supplier_name) !== params.targetSupplierKey) {
-      // Still create any missing eligible rows for other suppliers if they don't exist in DB yet
       if (existingByMr.has(normalizeMrLookupKey(entry.mr_no))) continue;
     }
 
@@ -638,10 +830,37 @@ export async function syncTdsForAllSettledMrs(params?: {
       prev.is_eligible !== true;
 
     if (needsSave) {
-      await dbModule.upsert('tds_deduct', toDbTdsPayload(entry), 'mr_no').catch((err) => {
-        console.warn('tds_deduct upsert warning:', err);
-      });
-      mutated = true;
+      payloadsToUpsert.push(toDbTdsPayload(entry));
+    }
+  }
+
+  let writtenCount = 0;
+
+  if (payloadsToUpsert.length > 0) {
+    lastInternalTdsSyncAt = Date.now();
+    const chunkSize = 40;
+    for (let i = 0; i < payloadsToUpsert.length; i += chunkSize) {
+      const chunk = payloadsToUpsert.slice(i, i + chunkSize);
+      if (supabase) {
+        const res = await supabase
+          .from('tds_deduct')
+          .upsert(chunk, { onConflict: 'mr_no' })
+          .select()
+          .catch((err) => ({ data: null, error: err }));
+        if (!res?.error) {
+          writtenCount += chunk.length;
+        } else {
+          console.warn('tds_deduct batch upsert warning:', res.error);
+        }
+      } else {
+        for (const rowPayload of chunk) {
+          await dbModule.upsert('tds_deduct', rowPayload, 'mr_no').then(() => {
+            writtenCount += 1;
+          }).catch((err) => {
+            console.warn('tds_deduct upsert warning:', err);
+          });
+        }
+      }
     }
   }
 
@@ -651,14 +870,16 @@ export async function syncTdsForAllSettledMrs(params?: {
     if (!summary.eligibleByMrKey.has(mrKey)) {
       const status = String(prev?.payment_status || 'PENDING').trim().toUpperCase();
       if (status !== 'PAID') {
-        await dbModule.delete('tds_deduct', prev.mr_no, 'mr_no').catch(() => {});
-        mutated = true;
+        lastInternalTdsSyncAt = Date.now();
+        await dbModule.delete('tds_deduct', 'mr_no', prev.mr_no).catch(() => {});
+        writtenCount += 1;
       }
     }
   }
 
-  if (mutated) {
-    notifyDataChanged('tds_deduct');
+  if (writtenCount > 0) {
+    lastInternalTdsSyncAt = Date.now();
+    dbModule.invalidateCache('tds_deduct');
   }
 
   return summary;
@@ -789,7 +1010,7 @@ export async function handleTdsAfterSettlementRemoved(mrNo: string): Promise<voi
     if (supabase) {
       await supabase.from('tds_deduct').delete().eq('mr_no', cleanMr);
     }
-    await dbModule.delete('tds_deduct', cleanMr, 'mr_no').catch(() => {});
+    await dbModule.delete('tds_deduct', 'mr_no', cleanMr).catch(() => {});
     await syncTdsForAllSettledMrs({ financialYear: DEFAULT_TDS_FY }).catch(() => {});
     notifyDataChanged('tds_deduct');
   } catch (err) {
