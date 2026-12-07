@@ -801,7 +801,7 @@ export function useInspectionLogic() {
   };
 
   const getAuthoritativeArrivalPackets = (faRec: any, tmrRec?: any): number => {
-    for (const src of [tmrRec, faRec]) {
+    for (const src of [faRec, tmrRec]) {
       if (!src) continue;
       const grid = parseGridSafe(src.grid_details || src.details || src.items);
       let sumRcptOrChln = 0;
@@ -828,15 +828,15 @@ export function useInspectionLogic() {
     const targetWtMt = getAuthoritativeArrivalWeightMt(faRec) || getAuthoritativeArrivalWeightMt(tmrRec);
     const tmrUnit = String(tmrRec?.unit_name || tmrRec?.unit || '').trim().toUpperCase();
     const faUnit = String(faRec?.unit_name || faRec?.unit || '').trim().toUpperCase();
-    const targetUnit = (tmrUnit && tmrUnit !== 'LOOSE') ? tmrUnit : ((faUnit && faUnit !== 'LOOSE') ? faUnit : (faUnit || tmrUnit || ''));
+    const targetUnit = (faUnit && faUnit !== 'LOOSE') ? faUnit : ((tmrUnit && tmrUnit !== 'LOOSE') ? tmrUnit : (faUnit || tmrUnit || ''));
     const isTargetLoose = targetUnit.includes('LOOSE');
     const targetPackets = isTargetLoose ? 0 : getAuthoritativeArrivalPackets(faRec, tmrRec);
 
-    const tmrGrid = parseGridSafe(tmrRec?.grid_details || tmrRec?.details || tmrRec?.items);
     const faGrid = parseGridSafe(faRec?.grid_details || faRec?.details || faRec?.items);
-    const refGrid = tmrGrid.length === rows.length ? tmrGrid : (faGrid.length === rows.length ? faGrid : []);
+    const tmrGrid = parseGridSafe(tmrRec?.grid_details || tmrRec?.details || tmrRec?.items);
+    const refGrid = faGrid.length > 0 ? faGrid : (tmrGrid.length > 0 ? tmrGrid : []);
 
-    // 1. Reconcile Unit on each row
+    // 1. Reconcile Unit & Receipt Qty from Final Arrival's "Receipt Grade Details" -> "Receipt Qty"
     const updated = rows.map((r, idx) => {
       const copy = { ...r };
       const curU = String(copy.unit || '').trim().toUpperCase();
@@ -845,12 +845,30 @@ export function useInspectionLogic() {
       } else if (targetUnit && !curU) {
         copy.unit = targetUnit;
       }
-      if (refGrid[idx]) {
-        const refRow = refGrid[idx];
+
+      // Match corresponding row from Final Arrival "Receipt Grade Details" (by index or grade)
+      const rowGradeUpper = String(copy.arrival_grade || copy.stock_grade_name || copy.stock_grade_code || '').trim().toUpperCase();
+      const matchedFaRow = faGrid[idx] || (rowGradeUpper ? faGrid.find((fr: any) => {
+        const fg = String(fr.receipt_grade_name || fr.challan_grade_name || fr.receipt_grade_code || fr.grade_name || '').trim().toUpperCase();
+        return fg && fg === rowGradeUpper;
+      }) : undefined);
+      const refRow = matchedFaRow || refGrid[idx];
+
+      if (refRow) {
         const refAgency = refRow.agency_name || refRow.agency || '';
         const refMarka = refRow.challan_marka_name || refRow.marka_name || refRow.marka || '';
         if (!copy.agency && refAgency) copy.agency = refAgency;
         if (!copy.marks && refMarka) copy.marks = refMarka;
+
+        if (!isTargetLoose) {
+          const faRcptQty = Number(refRow.quantity_rcpt ?? refRow.rcpt ?? 0);
+          const faChlnQty = Number(refRow.quantity_chln ?? refRow.chln ?? 0);
+          if (faRcptQty > 0) {
+            copy.quantity = faRcptQty;
+          } else if (!Number(copy.quantity) && faChlnQty > 0) {
+            copy.quantity = faChlnQty;
+          }
+        }
       }
       return copy;
     });
@@ -861,17 +879,17 @@ export function useInspectionLogic() {
       if (currentQtySum !== targetPackets) {
         const refRowQtys = refGrid.map((r: any) => Number(r.quantity_rcpt) || Number(r.rcpt) || Number(r.quantity_chln) || Number(r.chln) || 0);
         const refQtySum = refRowQtys.reduce((a, b) => a + b, 0);
-        if (refQtySum === targetPackets) {
+        if (refGrid.length === updated.length && refQtySum === targetPackets) {
           updated.forEach((r, idx) => {
             r.quantity = refRowQtys[idx];
           });
-        } else {
+        } else if (currentQtySum === 0) {
           let runningQty = 0;
           updated.forEach((r, idx) => {
             if (idx === updated.length - 1) {
               r.quantity = Math.max(0, Math.round(targetPackets - runningQty));
             } else {
-              const share = currentQtySum > 0 ? (Number(r.quantity) || 0) / currentQtySum : 1 / updated.length;
+              const share = 1 / updated.length;
               const allocatedQty = Math.round(targetPackets * share);
               r.quantity = allocatedQty;
               runningQty += allocatedQty;
@@ -1163,7 +1181,7 @@ export function useInspectionLogic() {
         return next;
       });
 
-      // 2. Extract detail items from fa.grid_details
+      // 2. Extract detail items from fa.grid_details (Receipt Grade Details)
       let rawGridItems: any[] = [];
       if (fa.grid_details) {
         if (Array.isArray(fa.grid_details)) {
@@ -1196,7 +1214,7 @@ export function useInspectionLogic() {
           foundTmr = Array.isArray(tmrDbRes.data) ? tmrDbRes.data[0] : tmrDbRes.data;
           const dbApmc = Number(foundTmr?.apmc_fees ?? foundTmr?.arival_apmc_fees ?? foundFa?.apmc_fees ?? foundFa?.arival_apmc_fees ?? 0);
           const dbFaArrDate = sanitizeDate(foundFa?.date || foundFa?.arrival_date || foundFa?.final_arrival_date);
-          const dbUnit = String(foundTmr?.unit_name || foundTmr?.unit || foundFa?.unit_name || foundFa?.unit || '').trim().toUpperCase();
+          const dbUnit = String(foundFa?.unit_name || foundFa?.unit || foundTmr?.unit_name || foundTmr?.unit || '').trim().toUpperCase();
           if (dbApmc > 0 || dbFaArrDate || (dbUnit && dbUnit !== 'LOOSE')) {
             setHeaderForm(prev => ({
               ...prev,
@@ -1207,20 +1225,21 @@ export function useInspectionLogic() {
           }
 
           if (rawGridItems.length === 0) {
-            if (foundTmr?.grid_details) {
-              const parsed = parseGridSafe(foundTmr.grid_details);
+            if (foundFa?.grid_details) {
+              const parsed = parseGridSafe(foundFa.grid_details);
               if (parsed.length > 0) rawGridItems = parsed;
             }
-            if (rawGridItems.length === 0 && foundFa?.grid_details) {
-              const parsed = parseGridSafe(foundFa.grid_details);
+            if (rawGridItems.length === 0 && fadRes.data && Array.isArray(fadRes.data) && fadRes.data.length > 0) {
+              rawGridItems = fadRes.data;
+            }
+            if (rawGridItems.length === 0 && foundTmr?.grid_details) {
+              const parsed = parseGridSafe(foundTmr.grid_details);
               if (parsed.length > 0) rawGridItems = parsed;
             }
             if (rawGridItems.length === 0 && midRes.data && Array.isArray(midRes.data) && midRes.data.length > 0) {
               rawGridItems = midRes.data;
             } else if (rawGridItems.length === 0 && millDetailRes.data && Array.isArray(millDetailRes.data) && millDetailRes.data.length > 0) {
               rawGridItems = millDetailRes.data;
-            } else if (rawGridItems.length === 0 && fadRes.data && Array.isArray(fadRes.data) && fadRes.data.length > 0) {
-              rawGridItems = fadRes.data;
             } else if (rawGridItems.length === 0 && tmdRes.data && Array.isArray(tmdRes.data) && tmdRes.data.length > 0) {
               rawGridItems = tmdRes.data;
             }
@@ -1271,8 +1290,8 @@ export function useInspectionLogic() {
 
           const areaName = (item.area_name || item.area || item.arrival_area_name || item.arrival_area || fa.arrival_area_name || fa.area || resolvedArea || "").toUpperCase();
 
-          const qtyChln = Number(item.quantity_chln || 0);
-          const qtyRcpt = Number(item.quantity_rcpt || 0);
+          const qtyChln = Number(item.quantity_chln ?? item.chln ?? 0);
+          const qtyRcpt = Number(item.quantity_rcpt ?? item.rcpt ?? 0);
           const qtyVal = qtyRcpt > 0 ? qtyRcpt : (qtyChln > 0 ? qtyChln : Number(item.quantity || item.bales || item.total_packets || item.qty || 0));
 
           const nettoVal = Number(
@@ -1474,22 +1493,6 @@ export function useInspectionLogic() {
         
       }
 
-      // 2. Auto-calculate Inspection Read Avg if Min or Max present or modified
-      /* const inspMin = Number(row.insp_read_min) || 0;
-      const inspMax = Number(row.insp_read_max) || 0;
-      if (['insp_read_min', 'insp_read_max'].includes(field as string)) {
-        if (inspMin > 0 && inspMax > 0) {
-          row.insp_read_avg = Number(((inspMin + inspMax) / 2).toFixed(2));
-        } else if (inspMin > 0 || inspMax > 0) {
-          row.insp_read_avg = inspMin || inspMax;
-        } else {
-          row.insp_read_avg = 0;
-        }
-        row.insp_moisture_min = inspMin;
-        row.insp_moisture_max = inspMax;
-        row.insp_moisture_avg = row.insp_read_avg;
-      } */
-
       // 3. Auto-calculate Moisture Actual % from Lorry and Inspection Readings
       const lAvg = Number(row.lorry_read_avg) || 0;
       const iAvg = Number(row.insp_read_avg) || 0;
@@ -1509,15 +1512,23 @@ export function useInspectionLogic() {
           actual_moisture: row.lorry_read_avg || 0
         }));
       } else if (field === 'moisture_act' || field === 'actual_moisture') {
-        const valNum = Number(value) || 0;
-        row.moisture_act = valNum;
-        row.actual_moisture = valNum;
-        row.settlement_moisture = valNum;
+        const valNum = value === "" ? "" : (Number(value) || 0);
+        row.moisture_act = valNum as any;
+        row.actual_moisture = valNum as any;
+        row.settlement_moisture = valNum as any;
       }
 
-      // 4. Auto-calculate Moisture Claim % based on Moisture Logic Rules
+      // 4. Moisture Claim %: Keep user input value if entered; only auto-calculate when moisture/area fields change
       const dateForRules = String(headerForm.mr_date || headerForm.arrival_date || new Date().toISOString().split('T')[0]);
-      if (field !== 'moisture_claim' && field !== 'claim_moisture') {
+      if (field === 'moisture_claim' || field === 'claim_moisture') {
+        const valNum = value === "" ? "" : (Number(value) || 0);
+        row.moisture_claim = valNum as any;
+        row.claim_moisture = valNum as any;
+        setHeaderForm(prev => ({
+          ...prev,
+          claim_moisture: Number(valNum) || 0
+        }));
+      } else if (['moisture_act', 'actual_moisture', 'lorry_read_min', 'lorry_read_max', 'lorry_read_avg', 'area'].includes(field as string)) {
         const autoClaim = calculateClaimMoisture(
           Number(row.moisture_act ?? row.actual_moisture ?? 0),
           dateForRules,
@@ -1530,13 +1541,7 @@ export function useInspectionLogic() {
           ...prev,
           claim_moisture: autoClaim || 0
         }));
-      } else {
-        const valNum = Number(value) || 0;
-        row.moisture_claim = valNum;
-        row.claim_moisture = valNum;
       }
-
-      
 
       // 5. Compute Reduced Weight & Final Receipt Weight (Claim)
       const computedWeights = computeDetailRowWeights(row);

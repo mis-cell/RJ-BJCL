@@ -1016,6 +1016,7 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
                   </th>
                   <th className="py-3 px-3 font-semibold border-r border-[#F7AFA8]/30">Supplier Name</th>
                   <th className="py-3 px-3 font-semibold border-r border-[#F7AFA8]/30">Broker Reference</th>
+                  <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">A.P.M.C Fees</th>
                   <th className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30">Lorry Number</th>
                   <th className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30">Unit</th>
                   <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">Qty</th>
@@ -1051,6 +1052,15 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
                       </td>
                       <td className="py-2 px-3 font-sans font-semibold text-slate-800 uppercase">{amad.supplier || '--'}</td>
                       <td className="py-2 px-3 font-sans text-slate-600 uppercase">{amad.broker || 'DIRECT'}</td>
+                      <td className="py-2 px-3 text-right font-bold text-slate-800">
+                        {(() => {
+                          const rawApmc = amad.apmc_fees ?? (amad as any).arival_apmc_fees;
+                          const numApmc = Number(rawApmc);
+                          return rawApmc !== undefined && rawApmc !== null && String(rawApmc).trim() !== '' && !isNaN(numApmc) && numApmc > 0
+                            ? `₹${numApmc.toLocaleString('en-IN')}`
+                            : '--';
+                        })()}
+                      </td>
                       <td className="py-2 px-3 text-center font-bold text-slate-800 uppercase">
                         {amad.lorry_number || (amad as any).lorry_no || (amad as any).vehicle_no || '--'}
                       </td>
@@ -1105,7 +1115,7 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
 
                 {filteredAmads.length === 0 && (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-slate-400 font-sans italic text-xs">
+                    <td colSpan={11} className="py-12 text-center text-slate-400 font-sans italic text-xs">
                       No matching Temporary M.R records found.
                     </td>
                   </tr>

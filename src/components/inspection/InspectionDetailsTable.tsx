@@ -105,13 +105,13 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-0 bg-[#1e3a8a] z-20 min-w-[50px] w-[50px]">Srl No.</th>
               <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[50px] bg-[#1e3a8a] z-20 min-w-[120px] w-[120px]">Arrival Grade</th>
               <th colSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[170px] bg-[#1d4ed8] z-20 min-w-[210px] w-[210px]">Stock Grade</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[380px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px] shadow-[3px_0_5px_-2px_rgba(0,0,0,0.3)]">Area</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[100px]">Agency</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[100px]">Marks</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[100px]">Crop Year</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[100px]">Lot</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[100px]">Quantity</th>
-              <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[100px]">Unit</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[380px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px]">Area</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[480px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px]">Agency</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[580px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px]">Marks</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[680px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px]">Crop Year</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[780px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px]">Lot</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[880px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px]">Quantity</th>
+              <th rowSpan={2} className="p-2 border-r border-white/20 text-center sticky left-[980px] bg-[#1e3a8a] z-20 min-w-[100px] w-[100px] shadow-[3px_0_5px_-2px_rgba(0,0,0,0.3)]">Unit</th>
               <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[130px]">Challan Gross Wt. MT.</th>
               <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[130px]">Receipt Gross Wt. MT.</th>
               <th rowSpan={2} className="p-2 border-r border-white/20 text-center min-w-[130px]">Gross Weight (Batch)</th>
@@ -234,13 +234,13 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
             <tr className="border-r border-emerald-600 p-3 text-center font-extrabold text-white">
               <td
                 colSpan={9}
-                className="p-3 text-right font-extrabold text-emerald-900 bg-slate-100 sticky left-0 z-10 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]"
+                className="p-3 text-right font-extrabold text-emerald-900 bg-slate-100 sticky left-0 z-10 min-w-[880px] w-[880px]"
               >
                 Summary Totals:
               </td>
               
               {/* Quantity */}
-              <td className="border-x border-emerald-300 bg-emerald-200 p-3 text-center font-extrabold text-emerald-950">
+              <td className="border-x border-emerald-300 bg-emerald-200 p-3 text-center font-extrabold text-emerald-950 sticky left-[880px] z-10 min-w-[100px] w-[100px]">
                 {detailRows
                   .reduce(
                     (total, item) =>
@@ -251,7 +251,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               </td>
 
               {/* Unit */}
-              <td className="p-3 text-center font-extrabold text-emerald-900 bg-slate-100">
+              <td className="p-3 text-center font-extrabold text-emerald-900 bg-slate-100 sticky left-[980px] z-10 min-w-[100px] w-[100px] shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]">
               </td>
 
               {/* Challan Gross Wt. MT */}

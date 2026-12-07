@@ -285,8 +285,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="0.01"
-            value={headerForm.actual_moisture || 0}
-            onChange={(e) => onHeaderChange("actual_moisture", Number(e.target.value))}
+            value={headerForm.actual_moisture !== undefined && headerForm.actual_moisture !== null && String(headerForm.actual_moisture) !== "" && Number(headerForm.actual_moisture) !== 0 ? headerForm.actual_moisture : ""}
+            onChange={(e) => onHeaderChange("actual_moisture", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-blue-700 bg-white focus:outline-none focus:border-blue-500"
           />
         </div>
@@ -296,8 +296,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="0.01"
-            value={headerForm.actual_dust || 0}
-            onChange={(e) => onHeaderChange("actual_dust", Number(e.target.value))}
+            value={headerForm.actual_dust !== undefined && headerForm.actual_dust !== null && String(headerForm.actual_dust) !== "" && Number(headerForm.actual_dust) !== 0 ? headerForm.actual_dust : ""}
+            onChange={(e) => onHeaderChange("actual_dust", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-amber-700 bg-white focus:outline-none focus:border-blue-500"
           />
         </div>
@@ -307,8 +307,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="0.01"
-            value={headerForm.actual_ncv || 0}
-            onChange={(e) => onHeaderChange("actual_ncv", Number(e.target.value))}
+            value={headerForm.actual_ncv !== undefined && headerForm.actual_ncv !== null && String(headerForm.actual_ncv) !== "" && Number(headerForm.actual_ncv) !== 0 ? headerForm.actual_ncv : ""}
+            onChange={(e) => onHeaderChange("actual_ncv", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-blue-500"
           />
         </div>
@@ -318,8 +318,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="1"
-            value={headerForm.detention_days || 0}
-            onChange={(e) => onHeaderChange("detention_days", Number(e.target.value))}
+            value={headerForm.detention_days !== undefined && headerForm.detention_days !== null && String(headerForm.detention_days) !== "" && Number(headerForm.detention_days) !== 0 ? headerForm.detention_days : ""}
+            onChange={(e) => onHeaderChange("detention_days", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-blue-500"
           />
         </div>
@@ -329,8 +329,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="0.01"
-            value={headerForm.claim_moisture || 0}
-            onChange={(e) => onHeaderChange("claim_moisture", Number(e.target.value))}
+            value={headerForm.claim_moisture !== undefined && headerForm.claim_moisture !== null && String(headerForm.claim_moisture) !== "" && Number(headerForm.claim_moisture) !== 0 ? headerForm.claim_moisture : ""}
+            onChange={(e) => onHeaderChange("claim_moisture", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-purple-700 bg-white focus:outline-none focus:border-purple-500"
           />
         </div>
@@ -340,8 +340,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="0.01"
-            value={headerForm.claim_dust || 0}
-            onChange={(e) => onHeaderChange("claim_dust", Number(e.target.value))}
+            value={headerForm.claim_dust !== undefined && headerForm.claim_dust !== null && String(headerForm.claim_dust) !== "" && Number(headerForm.claim_dust) !== 0 ? headerForm.claim_dust : ""}
+            onChange={(e) => onHeaderChange("claim_dust", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-purple-700 bg-white focus:outline-none focus:border-purple-500"
           />
         </div>
@@ -351,8 +351,8 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
           <input
             type="number"
             step="0.01"
-            value={headerForm.claim_ncv || 0}
-            onChange={(e) => onHeaderChange("claim_ncv", Number(e.target.value))}
+            value={headerForm.claim_ncv !== undefined && headerForm.claim_ncv !== null && String(headerForm.claim_ncv) !== "" && Number(headerForm.claim_ncv) !== 0 ? headerForm.claim_ncv : ""}
+            onChange={(e) => onHeaderChange("claim_ncv", e.target.value === "" ? "" : Number(e.target.value))}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-purple-700 bg-white focus:outline-none focus:border-purple-500"
           />
         </div>

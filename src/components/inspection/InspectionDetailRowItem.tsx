@@ -126,7 +126,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Area & Agency */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[380px] z-10 ${stickyBgClass} shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[380px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isAreaBlocked}
@@ -137,7 +137,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           className={getFieldInputStyle(isAreaBlocked)}
         />
       </td>
-      <td className="p-1.5 border-r border-slate-200">
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[480px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isAgencyBlocked}
@@ -150,7 +150,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Marks, Crop Year, Lot */}
-      <td className="p-1.5 border-r border-slate-200">
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[580px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isMarksBlocked}
@@ -161,7 +161,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           className={getFieldInputStyle(isMarksBlocked)}
         />
       </td>
-      <td className="p-1.5 border-r border-slate-200">
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[680px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isCropYearBlocked}
@@ -172,7 +172,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           className={getFieldInputStyle(isCropYearBlocked)}
         />
       </td>
-      <td className="p-1.5 border-r border-slate-200">
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[780px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isLotBlocked}
@@ -185,18 +185,18 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Quantity & Unit */}
-      <td className="p-1.5 border-r border-slate-200">
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[880px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
         <div className="flex flex-col gap-0.5">
           <input
             type="number"
             step="1"
             readOnly={isQuantityBlocked}
             tabIndex={isQuantityBlocked ? -1 : 0}
-            title={isQuantityBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-            value={row.quantity !== undefined && row.quantity !== null ? row.quantity : 0}
+            title={isQuantityBlocked ? "Auto-populated from Final Arrival Receipt Qty (Manual edit blocked)" : undefined}
+            value={row.quantity !== undefined && row.quantity !== null && Number(row.quantity) !== 0 ? row.quantity : ""}
             onChange={(e) => {
               if (isQuantityBlocked) return;
-              const val = Number(e.target.value);
+              const val = e.target.value === "" ? "" : Number(e.target.value);
               onDetailChange(index, "quantity", val);
             }}
             className={getFieldInputStyle(isQuantityBlocked, "font-bold font-mono text-right")}
@@ -206,7 +206,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           </span>
         </div>
       </td>
-      <td className="p-1.5 border-r border-slate-200">
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[980px] z-10 min-w-[100px] w-[100px] ${stickyBgClass} shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]`}>
         <div className="flex flex-col gap-0.5">
           <input
             type="text"
@@ -228,8 +228,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isChallanGrossWtBlocked}
           tabIndex={isChallanGrossWtBlocked ? -1 : 0}
           title={isChallanGrossWtBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={(Number(row.challan_gross_wt) || 0).toFixed(3)}
-          onChange={(e) => !isChallanGrossWtBlocked && onDetailChange(index, "challan_gross_wt", Number(e.target.value))}
+          value={Number(row.challan_gross_wt) > 0 ? Number(row.challan_gross_wt).toFixed(3) : ""}
+          onChange={(e) => !isChallanGrossWtBlocked && onDetailChange(index, "challan_gross_wt", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isChallanGrossWtBlocked, "font-mono font-bold")}
         />
       </td>
@@ -240,8 +240,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isReceiptGrossWtBlocked}
           tabIndex={isReceiptGrossWtBlocked ? -1 : 0}
           title={isReceiptGrossWtBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={(Number(row.receipt_gross_wt) || 0).toFixed(3)}
-          onChange={(e) => !isReceiptGrossWtBlocked && onDetailChange(index, "receipt_gross_wt", Number(e.target.value))}
+          value={Number(row.receipt_gross_wt) > 0 ? Number(row.receipt_gross_wt).toFixed(3) : ""}
+          onChange={(e) => !isReceiptGrossWtBlocked && onDetailChange(index, "receipt_gross_wt", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isReceiptGrossWtBlocked, "font-mono font-bold")}
         />
       </td>
@@ -252,8 +252,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isGrossWeightBatchBlocked}
           tabIndex={isGrossWeightBatchBlocked ? -1 : 0}
           title={isGrossWeightBatchBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={(Number(row.gross_weight_batch) || 0).toFixed(3)}
-          onChange={(e) => !isGrossWeightBatchBlocked && onDetailChange(index, "gross_weight_batch", Number(e.target.value))}
+          value={Number(row.gross_weight_batch) > 0 ? Number(row.gross_weight_batch).toFixed(3) : ""}
+          onChange={(e) => !isGrossWeightBatchBlocked && onDetailChange(index, "gross_weight_batch", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isGrossWeightBatchBlocked, "font-mono")}
         />
       </td>
@@ -264,8 +264,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isAddWeightBlocked}
           tabIndex={isAddWeightBlocked ? -1 : 0}
           title={isAddWeightBlocked ? "Auto-populated (Manual edit blocked)" : "Add Weight M.Ton"}
-          value={(Number(row.add_weight) || 0).toFixed(3)}
-          onChange={(e) => !isAddWeightBlocked && onDetailChange(index, "add_weight", Number(e.target.value))}
+          value={row.add_weight !== undefined && row.add_weight !== null && String(row.add_weight) !== "" && Number(row.add_weight) !== 0 ? row.add_weight : ""}
+          onChange={(e) => !isAddWeightBlocked && onDetailChange(index, "add_weight", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-emerald-300 rounded px-2 py-1 text-xs font-mono font-bold text-center bg-emerald-50/80 text-emerald-950 focus:ring-2 focus:ring-emerald-500 ${isAddWeightBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -276,8 +276,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isLessWeightBlocked}
           tabIndex={isLessWeightBlocked ? -1 : 0}
           title={isLessWeightBlocked ? "Auto-populated (Manual edit blocked)" : "Less Weight M.Ton"}
-          value={(Number(row.less_weight) || 0).toFixed(3)}
-          onChange={(e) => !isLessWeightBlocked && onDetailChange(index, "less_weight", Number(e.target.value))}
+          value={row.less_weight !== undefined && row.less_weight !== null && String(row.less_weight) !== "" && Number(row.less_weight) !== 0 ? row.less_weight : ""}
+          onChange={(e) => !isLessWeightBlocked && onDetailChange(index, "less_weight", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-rose-300 rounded px-2 py-1 text-xs font-mono font-bold text-center bg-rose-50/80 text-rose-950 focus:ring-2 focus:ring-rose-500 ${isLessWeightBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -288,8 +288,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isReducedWeightBlocked}
           tabIndex={isReducedWeightBlocked ? -1 : 0}
           title={isReducedWeightBlocked ? "Auto-populated (Manual edit blocked)" : "Reduced Weight M.Ton"}
-          value={(Number(row.reduced_weight) || 0).toFixed(3)}
-          onChange={(e) => !isReducedWeightBlocked && onDetailChange(index, "reduced_weight", Number(e.target.value))}
+          value={Number(row.reduced_weight) > 0 ? Number(row.reduced_weight).toFixed(3) : ""}
+          onChange={(e) => !isReducedWeightBlocked && onDetailChange(index, "reduced_weight", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-indigo-300 rounded px-2 py-1 text-xs font-mono font-bold text-center bg-indigo-50/80 text-indigo-950 focus:ring-2 focus:ring-indigo-500 ${isReducedWeightBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -302,8 +302,11 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isLorryReadMinBlocked}
           tabIndex={isLorryReadMinBlocked ? -1 : 0}
           title={isLorryReadMinBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.lorry_read_min !== undefined && row.lorry_read_min !== null && String(row.lorry_read_min) !== "" ? row.lorry_read_min : (row.lorry_moisture_min !== undefined && row.lorry_moisture_min !== null ? row.lorry_moisture_min : 0)}
-          onChange={(e) => !isLorryReadMinBlocked && onDetailChange(index, "lorry_read_min", Number(e.target.value))}
+          value={(() => {
+            const v = row.lorry_read_min !== undefined && row.lorry_read_min !== null && String(row.lorry_read_min) !== "" ? row.lorry_read_min : row.lorry_moisture_min;
+            return v !== undefined && v !== null && String(v) !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isLorryReadMinBlocked && onDetailChange(index, "lorry_read_min", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isLorryReadMinBlocked)}
         />
       </td>
@@ -314,8 +317,11 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isLorryReadMaxBlocked}
           tabIndex={isLorryReadMaxBlocked ? -1 : 0}
           title={isLorryReadMaxBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.lorry_read_max !== undefined && row.lorry_read_max !== null && String(row.lorry_read_max) !== "" ? row.lorry_read_max : (row.lorry_moisture_max !== undefined && row.lorry_moisture_max !== null ? row.lorry_moisture_max : 0)}
-          onChange={(e) => !isLorryReadMaxBlocked && onDetailChange(index, "lorry_read_max", Number(e.target.value))}
+          value={(() => {
+            const v = row.lorry_read_max !== undefined && row.lorry_read_max !== null && String(row.lorry_read_max) !== "" ? row.lorry_read_max : row.lorry_moisture_max;
+            return v !== undefined && v !== null && String(v) !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isLorryReadMaxBlocked && onDetailChange(index, "lorry_read_max", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isLorryReadMaxBlocked)}
         />
       </td>
@@ -325,9 +331,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           step="0.01"
           readOnly={false}
           title="Auto-calculated average (Locked)"
-          value={row.lorry_read_avg ?? 0}
-          //value={row.lorry_read_avg !== undefined && row.lorry_read_avg !== null && String(row.lorry_read_avg) !== "" && Number(row.lorry_read_avg) > 0 ? row.lorry_read_avg : (row.lorry_moisture_avg !== undefined && row.lorry_moisture_avg !== null && Number(row.lorry_moisture_avg) > 0 ? row.lorry_moisture_avg : ((Number(row.lorry_read_min) > 0 && Number(row.lorry_read_max) > 0) ? Number(((Number(row.lorry_read_min) + Number(row.lorry_read_max)) / 2).toFixed(2)) : (row.lorry_read_min || row.lorry_read_max || 0)))}
-          onChange={(e) => onDetailChange(index, "lorry_read_avg", Number(e.target.value))}
+          value={row.lorry_read_avg !== undefined && row.lorry_read_avg !== null && String(row.lorry_read_avg) !== "" && Number(row.lorry_read_avg) !== 0 ? row.lorry_read_avg : ""}
+          onChange={(e) => onDetailChange(index, "lorry_read_avg", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(false, "text-blue-900 font-black")}
         />
       </td>
@@ -340,8 +345,11 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isInspReadMinBlocked}
           tabIndex={isInspReadMinBlocked ? -1 : 0}
           title={isInspReadMinBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.insp_read_min !== undefined && row.insp_read_min !== null && String(row.insp_read_min) !== "" ? row.insp_read_min : (row.insp_moisture_min !== undefined && row.insp_moisture_min !== null ? row.insp_moisture_min : 0)}
-          onChange={(e) => !isInspReadMinBlocked && onDetailChange(index, "insp_read_min", Number(e.target.value))}
+          value={(() => {
+            const v = row.insp_read_min !== undefined && row.insp_read_min !== null && String(row.insp_read_min) !== "" ? row.insp_read_min : row.insp_moisture_min;
+            return v !== undefined && v !== null && String(v) !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isInspReadMinBlocked && onDetailChange(index, "insp_read_min", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isInspReadMinBlocked)}
         />
       </td>
@@ -352,8 +360,11 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isInspReadMaxBlocked}
           tabIndex={isInspReadMaxBlocked ? -1 : 0}
           title={isInspReadMaxBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.insp_read_max !== undefined && row.insp_read_max !== null && String(row.insp_read_max) !== "" ? row.insp_read_max : (row.insp_moisture_max !== undefined && row.insp_moisture_max !== null ? row.insp_moisture_max : 0)}
-          onChange={(e) => !isInspReadMaxBlocked && onDetailChange(index, "insp_read_max", Number(e.target.value))}
+          value={(() => {
+            const v = row.insp_read_max !== undefined && row.insp_read_max !== null && String(row.insp_read_max) !== "" ? row.insp_read_max : row.insp_moisture_max;
+            return v !== undefined && v !== null && String(v) !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isInspReadMaxBlocked && onDetailChange(index, "insp_read_max", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isInspReadMaxBlocked)}
         />
       </td>
@@ -363,9 +374,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           step="0.01"
           readOnly={false}
           title="Auto-calculated average (Locked)"
-          value={row.insp_read_avg ?? 0}
-          //value={row.insp_read_avg !== undefined && row.insp_read_avg !== null && String(row.insp_read_avg) !== "" && Number(row.insp_read_avg) > 0 ? row.insp_read_avg : (row.insp_moisture_avg !== undefined && row.insp_moisture_avg !== null && Number(row.insp_moisture_avg) > 0 ? row.insp_moisture_avg : ((Number(row.insp_read_min) > 0 && Number(row.insp_read_max) > 0) ? Number(((Number(row.insp_read_min) + Number(row.insp_read_max)) / 2).toFixed(2)) : (row.insp_read_min || row.insp_read_max || row.moisture_act || row.actual_moisture || (headerForm as any)?.actual_moisture || 0)))}
-          onChange={(e) => onDetailChange(index, "insp_read_avg", Number(e.target.value))}
+          value={row.insp_read_avg !== undefined && row.insp_read_avg !== null && String(row.insp_read_avg) !== "" && Number(row.insp_read_avg) !== 0 ? row.insp_read_avg : ""}
+          onChange={(e) => onDetailChange(index, "insp_read_avg", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(false, "text-blue-900 font-black")}
         />
       </td>
@@ -375,14 +385,12 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
         <input
           type="number"
           step="0.01"
-          placeholder="0.00"
-          value={
-            row.moisture_act !== undefined && row.moisture_act !== null && row.moisture_act !== ""
+          value={(() => {
+            const v = row.moisture_act !== undefined && row.moisture_act !== null && row.moisture_act !== ""
               ? row.moisture_act
-              : (row.actual_moisture !== undefined && row.actual_moisture !== null && row.actual_moisture !== ""
-                  ? row.actual_moisture
-                  : "")
-          }
+              : row.actual_moisture;
+            return v !== undefined && v !== null && String(v) !== "" && Number(v) !== 0 ? v : "";
+          })()}
           onChange={(e) => onDetailChange(index, "moisture_act", e.target.value === "" ? "" : Number(e.target.value))}
           className="w-full border border-blue-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-500 bg-white text-blue-950 font-bold text-center"
         />
@@ -391,14 +399,12 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
         <input
           type="number"
           step="0.01"
-          placeholder="0.00"
-          value={
-            row.moisture_claim !== undefined && row.moisture_claim !== null && row.moisture_claim !== ""
+          value={(() => {
+            const v = row.moisture_claim !== undefined && row.moisture_claim !== null && row.moisture_claim !== ""
               ? row.moisture_claim
-              : (row.claim_moisture !== undefined && row.claim_moisture !== null && row.claim_moisture !== ""
-                  ? row.claim_moisture
-                  : "")
-          }
+              : row.claim_moisture;
+            return v !== undefined && v !== null && String(v) !== "" && Number(v) !== 0 ? v : "";
+          })()}
           onChange={(e) => onDetailChange(index, "moisture_claim", e.target.value === "" ? "" : Number(e.target.value))}
           className="w-full border border-blue-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-500 bg-white text-indigo-950 font-bold text-center"
         />
@@ -412,16 +418,18 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isDustActBlocked}
           tabIndex={isDustActBlocked ? -1 : 0}
           title={isDustActBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={
-            row.dust_act !== undefined && row.dust_act !== null && row.dust_act !== "" && Number(row.dust_act) > 0
-              ? row.dust_act
-              : (row.actual_dust !== undefined && row.actual_dust !== null && row.actual_dust !== "" && Number(row.actual_dust) > 0
-                  ? row.actual_dust
-                  : ((headerForm as any)?.actual_dust !== undefined && Number((headerForm as any)?.actual_dust) > 0
-                      ? (headerForm as any).actual_dust
-                      : (Number(row.dust_act) || Number(row.actual_dust) || Number((headerForm as any)?.actual_dust) || 0)))
-          }
-          onChange={(e) => !isDustActBlocked && onDetailChange(index, "dust_act", Number(e.target.value))}
+          value={(() => {
+            const v =
+              row.dust_act !== undefined && row.dust_act !== null && row.dust_act !== "" && Number(row.dust_act) > 0
+                ? row.dust_act
+                : (row.actual_dust !== undefined && row.actual_dust !== null && row.actual_dust !== "" && Number(row.actual_dust) > 0
+                    ? row.actual_dust
+                    : ((headerForm as any)?.actual_dust !== undefined && Number((headerForm as any)?.actual_dust) > 0
+                        ? (headerForm as any).actual_dust
+                        : ""));
+            return v !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isDustActBlocked && onDetailChange(index, "dust_act", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isDustActBlocked, "text-amber-900 font-bold")}
         />
       </td>
@@ -432,16 +440,18 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isDustClaimBlocked}
           tabIndex={isDustClaimBlocked ? -1 : 0}
           title={isDustClaimBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={
-            row.dust_claim !== undefined && row.dust_claim !== null && row.dust_claim !== "" && Number(row.dust_claim) > 0
-              ? row.dust_claim
-              : (row.claim_dust !== undefined && row.claim_dust !== null && row.claim_dust !== "" && Number(row.claim_dust) > 0
-                  ? row.claim_dust
-                  : ((headerForm as any)?.claim_dust !== undefined && Number((headerForm as any)?.claim_dust) > 0
-                      ? (headerForm as any).claim_dust
-                      : (Number(row.dust_claim) || Number(row.claim_dust) || Number((headerForm as any)?.claim_dust) || 0)))
-          }
-          onChange={(e) => !isDustClaimBlocked && onDetailChange(index, "dust_claim", Number(e.target.value))}
+          value={(() => {
+            const v =
+              row.dust_claim !== undefined && row.dust_claim !== null && row.dust_claim !== "" && Number(row.dust_claim) > 0
+                ? row.dust_claim
+                : (row.claim_dust !== undefined && row.claim_dust !== null && row.claim_dust !== "" && Number(row.claim_dust) > 0
+                    ? row.claim_dust
+                    : ((headerForm as any)?.claim_dust !== undefined && Number((headerForm as any)?.claim_dust) > 0
+                        ? (headerForm as any).claim_dust
+                        : ""));
+            return v !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isDustClaimBlocked && onDetailChange(index, "dust_claim", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isDustClaimBlocked, "text-purple-900 font-bold")}
         />
       </td>
@@ -454,16 +464,18 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isNcvActBlocked}
           tabIndex={isNcvActBlocked ? -1 : 0}
           title={isNcvActBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={
-            row.ncv_act !== undefined && row.ncv_act !== null && row.ncv_act !== "" && Number(row.ncv_act) > 0
-              ? row.ncv_act
-              : (row.actual_ncv !== undefined && row.actual_ncv !== null && row.actual_ncv !== "" && Number(row.actual_ncv) > 0
-                  ? row.actual_ncv
-                  : ((headerForm as any)?.actual_ncv !== undefined && Number((headerForm as any)?.actual_ncv) > 0
-                      ? (headerForm as any).actual_ncv
-                      : (Number(row.ncv_act) || Number(row.actual_ncv) || Number((headerForm as any)?.actual_ncv) || 0)))
-          }
-          onChange={(e) => !isNcvActBlocked && onDetailChange(index, "ncv_act", Number(e.target.value))}
+          value={(() => {
+            const v =
+              row.ncv_act !== undefined && row.ncv_act !== null && row.ncv_act !== "" && Number(row.ncv_act) > 0
+                ? row.ncv_act
+                : (row.actual_ncv !== undefined && row.actual_ncv !== null && row.actual_ncv !== "" && Number(row.actual_ncv) > 0
+                    ? row.actual_ncv
+                    : ((headerForm as any)?.actual_ncv !== undefined && Number((headerForm as any)?.actual_ncv) > 0
+                        ? (headerForm as any).actual_ncv
+                        : ""));
+            return v !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isNcvActBlocked && onDetailChange(index, "ncv_act", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isNcvActBlocked, "text-emerald-900 font-bold")}
         />
       </td>
@@ -474,16 +486,18 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isNcvClaimBlocked}
           tabIndex={isNcvClaimBlocked ? -1 : 0}
           title={isNcvClaimBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={
-            row.ncv_claim !== undefined && row.ncv_claim !== null && row.ncv_claim !== "" && Number(row.ncv_claim) > 0
-              ? row.ncv_claim
-              : (row.claim_ncv !== undefined && row.claim_ncv !== null && row.claim_ncv !== "" && Number(row.claim_ncv) > 0
-                  ? row.claim_ncv
-                  : ((headerForm as any)?.claim_ncv !== undefined && Number((headerForm as any)?.claim_ncv) > 0
-                      ? (headerForm as any).claim_ncv
-                      : (Number(row.ncv_claim) || Number(row.claim_ncv) || Number((headerForm as any)?.claim_ncv) || 0)))
-          }
-          onChange={(e) => !isNcvClaimBlocked && onDetailChange(index, "ncv_claim", Number(e.target.value))}
+          value={(() => {
+            const v =
+              row.ncv_claim !== undefined && row.ncv_claim !== null && row.ncv_claim !== "" && Number(row.ncv_claim) > 0
+                ? row.ncv_claim
+                : (row.claim_ncv !== undefined && row.claim_ncv !== null && row.claim_ncv !== "" && Number(row.claim_ncv) > 0
+                    ? row.claim_ncv
+                    : ((headerForm as any)?.claim_ncv !== undefined && Number((headerForm as any)?.claim_ncv) > 0
+                        ? (headerForm as any).claim_ncv
+                        : ""));
+            return v !== "" && Number(v) !== 0 ? v : "";
+          })()}
+          onChange={(e) => !isNcvClaimBlocked && onDetailChange(index, "ncv_claim", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isNcvClaimBlocked, "text-purple-900 font-bold")}
         />
       </td>
@@ -496,8 +510,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isGradeDownActBlocked}
           tabIndex={isGradeDownActBlocked ? -1 : 0}
           title={isGradeDownActBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.grade_down_act || 0}
-          onChange={(e) => !isGradeDownActBlocked && onDetailChange(index, "grade_down_act", Number(e.target.value))}
+          value={row.grade_down_act !== undefined && row.grade_down_act !== null && String(row.grade_down_act) !== "" && Number(row.grade_down_act) !== 0 ? row.grade_down_act : ""}
+          onChange={(e) => !isGradeDownActBlocked && onDetailChange(index, "grade_down_act", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isGradeDownActBlocked)}
         />
       </td>
@@ -508,8 +522,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isGradeDownClaimBlocked}
           tabIndex={isGradeDownClaimBlocked ? -1 : 0}
           title={isGradeDownClaimBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.grade_down_claim || 0}
-          onChange={(e) => !isGradeDownClaimBlocked && onDetailChange(index, "grade_down_claim", Number(e.target.value))}
+          value={row.grade_down_claim !== undefined && row.grade_down_claim !== null && String(row.grade_down_claim) !== "" && Number(row.grade_down_claim) !== 0 ? row.grade_down_claim : ""}
+          onChange={(e) => !isGradeDownClaimBlocked && onDetailChange(index, "grade_down_claim", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isGradeDownClaimBlocked)}
         />
       </td>
@@ -555,9 +569,10 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
                 ? Number(row.final_receipt_wt) 
                 : baseWt;
             }
-            return (Number(val) || 0).toFixed(3);
+            const numVal = Number(val) || 0;
+            return numVal > 0 ? numVal.toFixed(3) : "";
           })()}
-          onChange={(e) => !isFinalReceiptWtBlocked && onDetailChange(index, "final_receipt_wt", Math.round(Number(e.target.value) * 1000) / 1000)}
+          onChange={(e) => !isFinalReceiptWtBlocked && onDetailChange(index, "final_receipt_wt", e.target.value === "" ? "" : Math.round(Number(e.target.value) * 1000) / 1000)}
           className={getFieldInputStyle(isFinalReceiptWtBlocked, "font-mono font-black text-indigo-950 bg-indigo-50/60 text-center")}
         />
       </td>
@@ -570,8 +585,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isSettlementMoistureBlocked}
           tabIndex={isSettlementMoistureBlocked ? -1 : 0}
           title={isSettlementMoistureBlocked ? "Auto-populated (Manual edit blocked)" : "Mill Settlement % Moisture (Auto-pulled from Act. Moisture)"}
-          value={row.settlement_moisture !== undefined && row.settlement_moisture !== null && Number(row.settlement_moisture) > 0 ? row.settlement_moisture : (row.settlement_moisture || 0)}
-          onChange={(e) => !isSettlementMoistureBlocked && onDetailChange(index, "settlement_moisture", Number(e.target.value))}
+          value={row.settlement_moisture !== undefined && row.settlement_moisture !== null && String(row.settlement_moisture) !== "" && Number(row.settlement_moisture) !== 0 ? row.settlement_moisture : ""}
+          onChange={(e) => !isSettlementMoistureBlocked && onDetailChange(index, "settlement_moisture", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-emerald-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-emerald-500 bg-emerald-50/70 text-emerald-950 font-black text-center ${isSettlementMoistureBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -582,8 +597,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isSettlementGradeDownBlocked}
           tabIndex={isSettlementGradeDownBlocked ? -1 : 0}
           title={isSettlementGradeDownBlocked ? "Auto-populated (Manual edit blocked)" : "Mill Settlement % Gr. Down (Auto-pulled from Act. Grade Down)"}
-          value={row.settlement_grade_down !== undefined && row.settlement_grade_down !== null && Number(row.settlement_grade_down) > 0 ? row.settlement_grade_down : (row.settlement_grade_down || 0)}
-          onChange={(e) => !isSettlementGradeDownBlocked && onDetailChange(index, "settlement_grade_down", Number(e.target.value))}
+          value={row.settlement_grade_down !== undefined && row.settlement_grade_down !== null && String(row.settlement_grade_down) !== "" && Number(row.settlement_grade_down) !== 0 ? row.settlement_grade_down : ""}
+          onChange={(e) => !isSettlementGradeDownBlocked && onDetailChange(index, "settlement_grade_down", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-emerald-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-emerald-500 bg-emerald-50/70 text-emerald-950 font-black text-center ${isSettlementGradeDownBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -594,8 +609,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isSettlementDustBlocked}
           tabIndex={isSettlementDustBlocked ? -1 : 0}
           title={isSettlementDustBlocked ? "Auto-populated (Manual edit blocked)" : "Mill Settlement % Dust (Auto-pulled from Act. Dust)"}
-          value={row.settlement_dust !== undefined && row.settlement_dust !== null && Number(row.settlement_dust) > 0 ? row.settlement_dust : (row.settlement_dust || 0)}
-          onChange={(e) => !isSettlementDustBlocked && onDetailChange(index, "settlement_dust", Number(e.target.value))}
+          value={row.settlement_dust !== undefined && row.settlement_dust !== null && String(row.settlement_dust) !== "" && Number(row.settlement_dust) !== 0 ? row.settlement_dust : ""}
+          onChange={(e) => !isSettlementDustBlocked && onDetailChange(index, "settlement_dust", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-emerald-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-emerald-500 bg-emerald-50/70 text-emerald-950 font-black text-center ${isSettlementDustBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -606,8 +621,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isSettlementNcvBlocked}
           tabIndex={isSettlementNcvBlocked ? -1 : 0}
           title={isSettlementNcvBlocked ? "Auto-populated (Manual edit blocked)" : "Mill Settlement % NCV (Auto-pulled from Act. NCV)"}
-          value={row.settlement_ncv !== undefined && row.settlement_ncv !== null && Number(row.settlement_ncv) > 0 ? row.settlement_ncv : (row.settlement_ncv || 0)}
-          onChange={(e) => !isSettlementNcvBlocked && onDetailChange(index, "settlement_ncv", Number(e.target.value))}
+          value={row.settlement_ncv !== undefined && row.settlement_ncv !== null && String(row.settlement_ncv) !== "" && Number(row.settlement_ncv) !== 0 ? row.settlement_ncv : ""}
+          onChange={(e) => !isSettlementNcvBlocked && onDetailChange(index, "settlement_ncv", e.target.value === "" ? "" : Number(e.target.value))}
           className={`w-full border border-emerald-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-emerald-500 bg-emerald-50/70 text-emerald-950 font-black text-center ${isSettlementNcvBlocked ? "cursor-not-allowed opacity-80" : ""}`}
         />
       </td>
@@ -620,8 +635,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isRopesWeightBlocked}
           tabIndex={isRopesWeightBlocked ? -1 : 0}
           title={isRopesWeightBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.ropes_weight || 0}
-          onChange={(e) => !isRopesWeightBlocked && onDetailChange(index, "ropes_weight", Number(e.target.value))}
+          value={row.ropes_weight !== undefined && row.ropes_weight !== null && String(row.ropes_weight) !== "" && Number(row.ropes_weight) !== 0 ? row.ropes_weight : ""}
+          onChange={(e) => !isRopesWeightBlocked && onDetailChange(index, "ropes_weight", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isRopesWeightBlocked)}
         />
       </td>
@@ -632,8 +647,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isRopesTotWtGrdBlocked}
           tabIndex={isRopesTotWtGrdBlocked ? -1 : 0}
           title={isRopesTotWtGrdBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.ropes_tot_wt_grd || 0}
-          onChange={(e) => !isRopesTotWtGrdBlocked && onDetailChange(index, "ropes_tot_wt_grd", Number(e.target.value))}
+          value={row.ropes_tot_wt_grd !== undefined && row.ropes_tot_wt_grd !== null && String(row.ropes_tot_wt_grd) !== "" && Number(row.ropes_tot_wt_grd) !== 0 ? row.ropes_tot_wt_grd : ""}
+          onChange={(e) => !isRopesTotWtGrdBlocked && onDetailChange(index, "ropes_tot_wt_grd", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isRopesTotWtGrdBlocked)}
         />
       </td>
@@ -657,8 +672,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isChottaWeightBlocked}
           tabIndex={isChottaWeightBlocked ? -1 : 0}
           title={isChottaWeightBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.chotta_weight || 0}
-          onChange={(e) => !isChottaWeightBlocked && onDetailChange(index, "chotta_weight", Number(e.target.value))}
+          value={row.chotta_weight !== undefined && row.chotta_weight !== null && String(row.chotta_weight) !== "" && Number(row.chotta_weight) !== 0 ? row.chotta_weight : ""}
+          onChange={(e) => !isChottaWeightBlocked && onDetailChange(index, "chotta_weight", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isChottaWeightBlocked)}
         />
       </td>
@@ -669,8 +684,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           readOnly={isChottaTotWtGrdBlocked}
           tabIndex={isChottaTotWtGrdBlocked ? -1 : 0}
           title={isChottaTotWtGrdBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
-          value={row.chotta_tot_wt_grd || 0}
-          onChange={(e) => !isChottaTotWtGrdBlocked && onDetailChange(index, "chotta_tot_wt_grd", Number(e.target.value))}
+          value={row.chotta_tot_wt_grd !== undefined && row.chotta_tot_wt_grd !== null && String(row.chotta_tot_wt_grd) !== "" && Number(row.chotta_tot_wt_grd) !== 0 ? row.chotta_tot_wt_grd : ""}
+          onChange={(e) => !isChottaTotWtGrdBlocked && onDetailChange(index, "chotta_tot_wt_grd", e.target.value === "" ? "" : Number(e.target.value))}
           className={getFieldInputStyle(isChottaTotWtGrdBlocked)}
         />
       </td>
