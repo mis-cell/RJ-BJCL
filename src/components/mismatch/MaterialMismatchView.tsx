@@ -4,11 +4,19 @@ import {
   CheckCircle2, 
   Search, 
   Check, 
-  Lock 
+  Lock,
+  ArrowRight,
+  X
 } from 'lucide-react';
 import { cn, canApproveMismatch } from '../../lib/utils';
 import { PaginationControls } from '../PaginationControls';
-import { MaterialMismatchItem } from './mismatchTypes';
+import { FieldMismatchSelection, MaterialMismatchItem, MismatchSourceSide } from './mismatchTypes';
+
+interface PendingConfirmPayload {
+  item: MaterialMismatchItem;
+  remarks: string;
+  selections: FieldMismatchSelection;
+}
 
 interface MaterialMismatchViewProps {
   loading: boolean;
@@ -31,6 +39,13 @@ interface MaterialMismatchViewProps {
   remarksMap: Record<string, string>;
   setRemarksMap: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   handleResolve: (itemId: string, itemPoNo: string, itemMrNo?: string) => void;
+  selectionMap: Record<string, FieldMismatchSelection>;
+  onSelectSource: (itemId: string, field: 'supplier' | 'broker', side: MismatchSourceSide) => void;
+  rowValidationErrors: Record<string, string>;
+  resolvingId: string | null;
+  pendingConfirm: PendingConfirmPayload | null;
+  onCancelConfirm: () => void;
+  onConfirmApprove: () => void;
   pendingTillCutoffCount?: number;
   cutoffDate?: string;
   isBulkApproving?: boolean;
@@ -58,6 +73,13 @@ export const MaterialMismatchView: React.FC<MaterialMismatchViewProps> = ({
   remarksMap,
   setRemarksMap,
   handleResolve,
+  selectionMap,
+  onSelectSource,
+  rowValidationErrors,
+  resolvingId,
+  pendingConfirm,
+  onCancelConfirm,
+  onConfirmApprove,
   pendingTillCutoffCount = 0,
   cutoffDate = '2026-10-31',
   isBulkApproving = false,
@@ -349,13 +371,91 @@ export const MaterialMismatchView: React.FC<MaterialMismatchViewProps> = ({
                       {/* Field Discrepancy Breakdown */}
                       {item.mismatchDetailsList && item.mismatchDetailsList.length > 0 && (
                         <div className="bg-slate-50 border border-slate-200 rounded p-1.5 space-y-1 text-[10px]">
-                          {item.mismatchDetailsList.map((d, dIdx) => (
-                            <div key={dIdx} className="flex items-center justify-between text-slate-700">
-                              <span className="font-bold text-slate-800">{d.field}:</span>
-                              <span className="text-slate-500 line-through mr-1">{d.poValue}</span>
-                              <span className="font-extrabold text-rose-700">➔ {d.inspValue}</span>
-                            </div>
-                          ))}
+                          {item.mismatchDetailsList.map((d, dIdx) => {
+                            const isSelectableField =
+                              item.status === 'pending' &&
+                              (d.field === 'Supplier' || d.field === 'Broker');
+
+                            if (!isSelectableField) {
+                              return (
+                                <div key={dIdx} className="flex items-center justify-between text-slate-700">
+                                  <span className="font-bold text-slate-800">{d.field}:</span>
+                                  <span className="text-slate-500 line-through mr-1">{d.poValue}</span>
+                                  <span className="font-extrabold text-rose-700">➔ {d.inspValue}</span>
+                                </div>
+                              );
+                            }
+
+                            const fieldKey = d.field === 'Supplier' ? 'supplier' : 'broker';
+                            const selectedSide = selectionMap[item.id]?.[fieldKey];
+
+                            return (
+                              <div key={dIdx} className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-slate-700">
+                                <span className="font-bold text-slate-800 shrink-0">{d.field}:</span>
+                                <div className="flex flex-wrap items-center justify-end gap-1 flex-1 min-w-0">
+                                  <label
+                                    title="Select Sauda Check Point value (syncs to Temporary Arrival, Final Arrival & Mill Inspection)"
+                                    className={cn(
+                                      "inline-flex items-center gap-1 cursor-pointer select-none rounded px-1 py-0.2 transition-colors",
+                                      selectedSide === 'sauda'
+                                        ? "bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold"
+                                        : "hover:bg-slate-100"
+                                    )}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`${d.field} Sauda Check Point: ${d.poValue}`}
+                                      checked={selectedSide === 'sauda'}
+                                      disabled={resolvingId === item.id}
+                                      onChange={() => onSelectSource(item.id, fieldKey, 'sauda')}
+                                      className="h-3 w-3 rounded border-slate-400 accent-emerald-700 cursor-pointer shrink-0"
+                                    />
+                                    <span
+                                      className={cn(
+                                        selectedSide === 'sauda'
+                                          ? "text-emerald-900 font-extrabold no-underline"
+                                          : "text-slate-500 line-through"
+                                      )}
+                                    >
+                                      {d.poValue}
+                                    </span>
+                                  </label>
+
+                                  <span className="text-slate-400 text-[9px] font-bold shrink-0">➔</span>
+
+                                  <label
+                                    title="Select Arrival / Inspection value (syncs back to Sauda Check Point)"
+                                    className={cn(
+                                      "inline-flex items-center gap-1 cursor-pointer select-none rounded px-1 py-0.2 transition-colors",
+                                      selectedSide === 'arrival_inspection'
+                                        ? "bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold"
+                                        : "hover:bg-rose-50"
+                                    )}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`${d.field} Arrival/Inspection: ${d.inspValue}`}
+                                      checked={selectedSide === 'arrival_inspection'}
+                                      disabled={resolvingId === item.id}
+                                      onChange={() => onSelectSource(item.id, fieldKey, 'arrival_inspection')}
+                                      className="h-3 w-3 rounded border-slate-400 accent-emerald-700 cursor-pointer shrink-0"
+                                    />
+                                    <span
+                                      className={cn(
+                                        selectedSide === 'arrival_inspection'
+                                          ? "text-emerald-900 font-extrabold no-underline"
+                                          : selectedSide === 'sauda'
+                                            ? "text-slate-400 line-through"
+                                            : "font-extrabold text-rose-700"
+                                      )}
+                                    >
+                                      {d.inspValue}
+                                    </span>
+                                  </label>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </td>
@@ -388,7 +488,7 @@ export const MaterialMismatchView: React.FC<MaterialMismatchViewProps> = ({
                         canApproveMismatch() ? (
                           <div className="space-y-2">
                             <textarea
-                              id="enter_approval_remarks_882"
+                              id={`enter_approval_remarks_${item.id}`}
                               name="enter_approval_remarks"
                               aria-label="Enter approval remarks..."
                               rows={2}
@@ -397,12 +497,20 @@ export const MaterialMismatchView: React.FC<MaterialMismatchViewProps> = ({
                               onChange={(e) => setRemarksMap(prev => ({ ...prev, [item.id]: e.target.value }))}
                               className="w-full text-xs p-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-emerald-600 focus:border-emerald-600 bg-white"
                             />
+                            {rowValidationErrors[item.id] && (
+                              <div className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded px-2 py-1 flex items-center gap-1">
+                                <AlertTriangle className="h-3 w-3 shrink-0" />
+                                <span>{rowValidationErrors[item.id]}</span>
+                              </div>
+                            )}
                             <button
+                              type="button"
+                              disabled={resolvingId !== null}
                               onClick={() => handleResolve(item.id, item.poNo, item.mrNo)}
-                              className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-black uppercase px-3 py-1.5 rounded text-[10.5px] tracking-wider transition flex items-center justify-center gap-1.5 shadow-xs"
+                              className="w-full bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-black uppercase px-3 py-1.5 rounded text-[10.5px] tracking-wider transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                             >
                               <Check className="h-4 w-4" />
-                              <span>Approve Mismatch</span>
+                              <span>{resolvingId === item.id ? 'Approving & Syncing...' : 'Approve Mismatch'}</span>
                             </button>
                           </div>
                         ) : (
@@ -439,6 +547,116 @@ export const MaterialMismatchView: React.FC<MaterialMismatchViewProps> = ({
           />
         </div>
       </div>
+
+      {/* Confirmation Modal before updating database records */}
+      {pendingConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mm-confirm-title"
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-300 rounded-lg shadow-xl max-w-lg w-full overflow-hidden">
+            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <h3 id="mm-confirm-title" className="text-xs font-extrabold uppercase tracking-wider">
+                  Confirm Material Mismatch Approval
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={resolvingId !== null}
+                onClick={onCancelConfirm}
+                className="text-slate-300 hover:text-white p-0.5 rounded"
+                aria-label="Close confirmation dialog"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 text-xs text-slate-700">
+              <div className="bg-slate-50 border border-slate-200 rounded p-2.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
+                <div><span className="font-bold text-slate-500">P.O.:</span> <span className="font-extrabold text-slate-900">{pendingConfirm.item.poNo}</span></div>
+                {pendingConfirm.item.mrNo && (
+                  <div><span className="font-bold text-slate-500">M.R.:</span> <span className="font-extrabold text-indigo-900">{pendingConfirm.item.mrNo}</span></div>
+                )}
+                {pendingConfirm.item.saudaNo && pendingConfirm.item.saudaNo !== 'N/A' && (
+                  <div><span className="font-bold text-slate-500">Sauda:</span> <span className="font-extrabold text-slate-900">{pendingConfirm.item.saudaNo}</span></div>
+                )}
+              </div>
+
+              {(pendingConfirm.selections.supplier || pendingConfirm.selections.broker) && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                    Selected Value &amp; Synchronization Direction
+                  </div>
+                  {(['Supplier', 'Broker'] as const).map((label) => {
+                    const detail = pendingConfirm.item.mismatchDetailsList.find((d) => d.field === label);
+                    const fieldKey = label === 'Supplier' ? 'supplier' : 'broker';
+                    const side = pendingConfirm.selections[fieldKey];
+                    if (!detail || !side) return null;
+                    const chosenVal = side === 'sauda' ? detail.poValue : detail.inspValue;
+                    const directionText = side === 'sauda'
+                      ? 'Sauda Check Point → Temporary Arrival / Final Arrival / Mill Inspection'
+                      : 'Arrival / Inspection → Sauda Check Point';
+                    return (
+                      <div key={label} className="border border-emerald-200 bg-emerald-50/70 rounded p-2 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-extrabold text-slate-900">{label}:</span>
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 font-extrabold">
+                            {chosenVal}
+                          </span>
+                        </div>
+                        <div className="text-[10.5px] text-emerald-900 font-semibold flex items-center gap-1">
+                          <ArrowRight className="h-3 w-3 shrink-0" />
+                          <span>{directionText}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {pendingConfirm.item.mismatchDetailsList.some((d) => d.field !== 'Supplier' && d.field !== 'Broker') && (
+                <div className="bg-amber-50 border border-amber-200 rounded p-2 text-[11px] text-amber-900">
+                  Other mismatched fields (
+                  {pendingConfirm.item.mismatchDetailsList
+                    .filter((d) => d.field !== 'Supplier' && d.field !== 'Broker')
+                    .map((d) => d.field)
+                    .join(', ')}
+                  ) will follow standard mismatch approval without overwriting master values.
+                </div>
+              )}
+
+              <div className="bg-slate-50 border border-slate-200 rounded p-2 text-[11px]">
+                <span className="font-bold text-slate-600">Approval Remarks:</span>{' '}
+                <span className="text-slate-900 font-medium">"{pendingConfirm.remarks}"</span>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={resolvingId !== null}
+                onClick={onCancelConfirm}
+                className="px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resolvingId !== null}
+                onClick={onConfirmApprove}
+                className="px-4 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold uppercase tracking-wider disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>{resolvingId ? 'Updating Database...' : 'Confirm & Approve'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

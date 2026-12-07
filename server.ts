@@ -8,6 +8,7 @@ import nodemailer from "nodemailer";
 import imaps from 'imap-simple';
 import { simpleParser } from 'mailparser';
 import {
+  pool,
   serverLocalDb,
   executeSelect,
   executeInsert,
@@ -39,6 +40,7 @@ import {
   extractInspectionMrNo,
   normalizeFinalMrNo,
 } from "./src/lib/mrNumberUtils.ts";
+import { normalizeCompanyName } from "./src/lib/poMatch.ts";
 
 // Pure Local PostgreSQL database instance (No Supabase connection or dependency)
 const supabase = serverLocalDb;
@@ -2906,6 +2908,836 @@ async function startServer() {
       });
     }
   });
+
+  // Atomic Supplier & Broker Bidirectional Mismatch Approval Endpoint
+  app.post(
+    ["/api/material-mismatch/approve", "/Jute-Purchase-Automation/api/material-mismatch/approve"],
+    async (req, res) => {
+      const body = req.body || {};
+      const rawPoNo = String(body.poNo || "").trim();
+      const rawMrNo = String(body.mrNo || "").trim();
+      const rawArrivalNo = String(body.arrivalNo || "").trim();
+      const rawSaudaNo = String(body.saudaNo || "").trim();
+      const rawItemId = String(body.itemId || "").trim();
+      const customRemarks = String(body.remarks || "").trim() || "Approved and cleared by Administrator";
+      const selections = (body.selections && typeof body.selections === "object") ? body.selections : {};
+      const mismatchedFields: string[] = Array.isArray(body.mismatchedFields) ? body.mismatchedFields.map(String) : [];
+
+      const cleanPoNo = rawPoNo.toUpperCase();
+      const cleanMrNo = rawMrNo.toUpperCase();
+      const cleanArrivalNo = rawArrivalNo.toUpperCase();
+
+      if (!cleanPoNo) {
+        return res.status(400).json({ success: false, error: "Missing required PO number." });
+      }
+
+      // 1. Validate selection inputs strictly (only 'sauda' | 'arrival_inspection' allowed, never agency/marka)
+      const supplierSelRaw = selections.supplier;
+      const brokerSelRaw = selections.broker;
+      if (supplierSelRaw !== undefined && supplierSelRaw !== null && supplierSelRaw !== 'sauda' && supplierSelRaw !== 'arrival_inspection') {
+        return res.status(400).json({ success: false, error: "Invalid Supplier source selection." });
+      }
+      if (brokerSelRaw !== undefined && brokerSelRaw !== null && brokerSelRaw !== 'sauda' && brokerSelRaw !== 'arrival_inspection') {
+        return res.status(400).json({ success: false, error: "Invalid Broker source selection." });
+      }
+      const supplierSelection: 'sauda' | 'arrival_inspection' | undefined = supplierSelRaw || undefined;
+      const brokerSelection: 'sauda' | 'arrival_inspection' | undefined = brokerSelRaw || undefined;
+
+      // 2. Server-side Authentication & Role/Level Authorization Check
+      const isPrivilegeAuthorized = (roleVal?: string, levelVal?: string, userVal?: string): boolean => {
+        const r = String(roleVal || "").trim().toUpperCase();
+        const l = String(levelVal || "").trim().toUpperCase();
+        const u = String(userVal || "").trim().toUpperCase();
+        return (
+          r === "ADMIN" ||
+          r === "ADMINISTRATOR" ||
+          u === "ADMIN" ||
+          l === "L3" ||
+          l === "L4" ||
+          l === "L5" ||
+          l === "MAX" ||
+          l === "ADMIN" ||
+          l === "ADMINISTRATOR"
+        );
+      };
+
+      const reqSession: ServerSessionRecord | undefined = (req as any).userSession;
+      let actorUsername = "";
+      let actorLevel = "";
+
+      if (reqSession && reqSession.expiresAt > Date.now()) {
+        if (!isPrivilegeAuthorized(reqSession.role, reqSession.level, reqSession.username)) {
+          return res.status(403).json({ success: false, error: "Forbidden: L3/L5 or Administrator authorization required to approve mismatches." });
+        }
+        actorUsername = reqSession.username || reqSession.userId;
+        actorLevel = (reqSession.level || reqSession.role || "ADMIN").toUpperCase();
+      } else {
+        // Fallback verification against user_master when session RAM cache was cleared by a server restart
+        const candidateUser = String(req.headers["x-session-user"] || body.approvedByUserId || body.approvedBy || "").trim();
+        if (!candidateUser) {
+          return res.status(401).json({ success: false, error: "Authentication required to approve mismatches." });
+        }
+
+        try {
+          const userRes = await pool.query(
+            `SELECT "user_id", "username", "role", "level", "status"
+             FROM "user_master"
+             WHERE LOWER(COALESCE("username", '')) = LOWER($1) OR LOWER(COALESCE("user_id", '')) = LOWER($1)
+             LIMIT 1`,
+            [candidateUser]
+          );
+
+          const dbUser = userRes.rows?.[0];
+          if (dbUser) {
+            if (dbUser.status && String(dbUser.status).toLowerCase() !== "active") {
+              return res.status(403).json({ success: false, error: "User account is inactive." });
+            }
+            if (!isPrivilegeAuthorized(dbUser.role, dbUser.level, dbUser.username)) {
+              return res.status(403).json({ success: false, error: "Forbidden: L3/L5 or Administrator authorization required to approve mismatches." });
+            }
+            actorUsername = String(dbUser.username || dbUser.user_id).trim();
+            actorLevel = String(dbUser.level || dbUser.role || "ADMIN").trim().toUpperCase();
+          } else if (candidateUser.toUpperCase() === "ADMIN" && String(req.headers["x-session-token"] || "").startsWith("bjl_sess_")) {
+            actorUsername = "ADMIN";
+            actorLevel = "ADMIN";
+          } else {
+            return res.status(401).json({ success: false, error: "Session expired or invalid user. Please sign in again." });
+          }
+        } catch (authErr: any) {
+          return res.status(500).json({ success: false, error: `Authorization check failed: ${authErr?.message || "Database error"}` });
+        }
+      }
+
+      // 3. Concurrency / Duplicate Submission Lock
+      const lockKey = `MM_APPROVE:${normalizePoExact(cleanPoNo)}:${normalizeFinalMrNo(cleanMrNo) || rawItemId || cleanPoNo}`;
+      const lockToken = `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      if (!acquireFinancialLock(lockKey, lockToken, 10000)) {
+        return res.status(409).json({ success: false, error: "An approval operation is already in progress for this record." });
+      }
+
+      const client = await pool.connect();
+      let txStarted = false;
+
+      try {
+        await client.query("BEGIN");
+        txStarted = true;
+
+        const schemaColsCache = new Map<string, Set<string>>();
+        const getTableCols = async (tableName: string): Promise<Set<string>> => {
+          if (schemaColsCache.has(tableName)) return schemaColsCache.get(tableName)!;
+          const colRes = await client.query(
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`,
+            [tableName]
+          );
+          const cols = new Set<string>((colRes.rows || []).map((r: any) => String(r.column_name)));
+          schemaColsCache.set(tableName, cols);
+          return cols;
+        };
+
+        const updateRowsByPk = async (
+          tableName: string,
+          pkCol: string,
+          pkVal: any,
+          patch: Record<string, any>
+        ): Promise<number> => {
+          const cols = await getTableCols(tableName);
+          if (cols.size === 0 || !cols.has(pkCol) || pkVal === null || pkVal === undefined) return 0;
+          const entries = Object.entries(patch).filter(([k, v]) => cols.has(k) && v !== undefined);
+          if (entries.length === 0) return 0;
+          const setClauses = entries.map(([col], idx) => `"${col.replace(/"/g, "")}" = $${idx + 1}`);
+          const values = entries.map(([, val]) => val);
+          values.push(pkVal);
+          const sql = `UPDATE "${tableName.replace(/"/g, "")}" SET ${setClauses.join(", ")} WHERE "${pkCol.replace(/"/g, "")}" = $${values.length}`;
+          const updRes = await client.query(sql, values);
+          return updRes.rowCount || 0;
+        };
+
+        const insertTableRow = async (tableName: string, payload: Record<string, any>): Promise<number> => {
+          const cols = await getTableCols(tableName);
+          if (cols.size === 0) return 0;
+          const entries = Object.entries(payload).filter(([k, v]) => cols.has(k) && v !== undefined);
+          if (entries.length === 0) return 0;
+          const colNames = entries.map(([k]) => `"${k.replace(/"/g, "")}"`);
+          const placeholders = entries.map((_, idx) => `$${idx + 1}`);
+          const values = entries.map(([, v]) => v);
+          const sql = `INSERT INTO "${tableName.replace(/"/g, "")}" (${colNames.join(", ")}) VALUES (${placeholders.join(", ")})`;
+          const insRes = await client.query(sql, values);
+          return insRes.rowCount || 0;
+        };
+
+        const cleanDisplayVal = (val: any): string => {
+          if (val === null || val === undefined) return "";
+          const s = String(val).trim();
+          if (!s || s.toUpperCase() === "N/A" || s.toUpperCase() === "NULL") return "";
+          return s;
+        };
+
+        const poVariants = Array.from(
+          new Set(
+            [...buildExactPoQueryVariants(cleanPoNo), cleanPoNo, rawPoNo]
+              .map((v) => String(v || "").trim().toUpperCase())
+              .filter(Boolean)
+          )
+        );
+        const mrVariants = cleanMrNo
+          ? Array.from(
+              new Set(
+                [cleanMrNo, normalizeFinalMrNo(cleanMrNo), rawMrNo]
+                  .map((v) => String(v || "").trim().toUpperCase())
+                  .filter(Boolean)
+              )
+            )
+          : [];
+
+        // A. Lock & Load Sauda Check Point record
+        const scpCols = await getTableCols("sauda_check_point");
+        if (scpCols.size === 0) {
+          await client.query("ROLLBACK");
+          return res.status(500).json({ success: false, error: "sauda_check_point table is unavailable." });
+        }
+
+        const scpKeyFilters: string[] = [];
+        if (scpCols.has("po_no")) scpKeyFilters.push(`UPPER(TRIM(COALESCE("po_no", ''))) = ANY($1::text[])`);
+        if (scpCols.has("contract_po_no")) scpKeyFilters.push(`UPPER(TRIM(COALESCE("contract_po_no", ''))) = ANY($1::text[])`);
+        if (scpCols.has("ptf_no")) scpKeyFilters.push(`UPPER(TRIM(COALESCE("ptf_no", ''))) = ANY($1::text[])`);
+
+        const scpQuery = `SELECT * FROM "sauda_check_point" WHERE ${scpKeyFilters.join(" OR ")} ORDER BY "created_at" DESC NULLS LAST LIMIT 1 FOR UPDATE`;
+        const scpRes = await client.query(scpQuery, [poVariants]);
+        const scpRow = scpRes.rows?.[0];
+        if (!scpRow) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ success: false, error: `Sauda Check Point record not found for P.O. ${cleanPoNo}.` });
+        }
+
+        const scpPkCol = scpCols.has("po_id") ? "po_id" : (scpCols.has("id") ? "id" : "po_no");
+        const scpPkVal = scpRow[scpPkCol];
+        const resolvedSaudaNo = cleanDisplayVal(scpRow.po_contract || scpRow.contract_po_no || scpRow.sauda_no || rawSaudaNo || cleanPoNo) || "N/A";
+
+        // B. Lock & Load Mill Inspection rows (material_inspection & mill_inspection_master)
+        const matInspCols = await getTableCols("material_inspection");
+        const millInspCols = await getTableCols("mill_inspection_master");
+        let matInspRows: any[] = [];
+        let millInspRows: any[] = [];
+
+        if (mrVariants.length > 0) {
+          if (matInspCols.has("mr_no")) {
+            const r = await client.query(
+              `SELECT * FROM "material_inspection" WHERE UPPER(TRIM(COALESCE("mr_no", ''))) = ANY($1::text[]) FOR UPDATE`,
+              [mrVariants]
+            );
+            matInspRows = r.rows || [];
+          }
+          if (millInspCols.has("mr_no")) {
+            const r = await client.query(
+              `SELECT * FROM "mill_inspection_master" WHERE UPPER(TRIM(COALESCE("mr_no", ''))) = ANY($1::text[]) FOR UPDATE`,
+              [mrVariants]
+            );
+            millInspRows = r.rows || [];
+          }
+        }
+
+        // C. Lock & Load Final Arrival rows
+        const faCols = await getTableCols("final_arrival");
+        let finalArrivalRows: any[] = [];
+        if (faCols.size > 0 && mrVariants.length > 0) {
+          const faFilters: string[] = [];
+          if (faCols.has("final_arrival_no")) faFilters.push(`UPPER(TRIM(COALESCE("final_arrival_no", ''))) = ANY($1::text[])`);
+          if (faCols.has("mr_no")) faFilters.push(`UPPER(TRIM(COALESCE("mr_no", ''))) = ANY($1::text[])`);
+          if (faFilters.length > 0) {
+            const r = await client.query(
+              `SELECT * FROM "final_arrival" WHERE ${faFilters.join(" OR ")} FOR UPDATE`,
+              [mrVariants]
+            );
+            finalArrivalRows = r.rows || [];
+          }
+        }
+
+        // D. Lock & Load linked Temporary Arrival rows (strictly by linked arrival/amad number or exact lorry+PO fallback)
+        const tmrCols = await getTableCols("temporary_material_received");
+        let tempArrivalRows: any[] = [];
+        const linkedArrivalTokens = Array.from(
+          new Set(
+            [
+              ...finalArrivalRows.map((r) => r.temporary_arrival_no || r.amad_no),
+              ...matInspRows.map((r) => r.arrival_no),
+              ...millInspRows.map((r) => r.arrival_no),
+              cleanArrivalNo,
+            ]
+              .map((v) => String(v || "").trim().toUpperCase())
+              .filter((v) => v && v !== "N/A")
+          )
+        );
+
+        if (tmrCols.size > 0) {
+          if (linkedArrivalTokens.length > 0) {
+            const tmrFilters: string[] = [];
+            if (tmrCols.has("temporary_arrival_no")) tmrFilters.push(`UPPER(TRIM(COALESCE("temporary_arrival_no", ''))) = ANY($1::text[])`);
+            if (tmrCols.has("amad_no")) tmrFilters.push(`UPPER(TRIM(COALESCE("amad_no", ''))) = ANY($1::text[])`);
+            if (tmrCols.has("arrival_no")) tmrFilters.push(`UPPER(TRIM(COALESCE("arrival_no", ''))) = ANY($1::text[])`);
+            if (tmrCols.has("mr_no") && mrVariants.length > 0) tmrFilters.push(`UPPER(TRIM(COALESCE("mr_no", ''))) = ANY($2::text[])`);
+            if (tmrFilters.length > 0) {
+              const params = tmrCols.has("mr_no") && mrVariants.length > 0 ? [linkedArrivalTokens, mrVariants] : [linkedArrivalTokens];
+              const queryArgs = tmrFilters.some((f) => f.includes("$2")) ? params : [linkedArrivalTokens];
+              const r = await client.query(
+                `SELECT * FROM "temporary_material_received" WHERE ${tmrFilters.join(" OR ")} FOR UPDATE`,
+                queryArgs
+              );
+              tempArrivalRows = r.rows || [];
+            }
+          } else {
+            const linkedLorries = Array.from(
+              new Set(
+                [
+                  ...matInspRows.map((r) => r.lorry_number || r.lorry_no),
+                  ...millInspRows.map((r) => r.lorry_number || r.lorry_no),
+                  ...finalArrivalRows.map((r) => r.lorry_no || r.lorry_number),
+                ]
+                  .map((v) => String(v || "").trim().toUpperCase())
+                  .filter((v) => v && v !== "N/A")
+              )
+            );
+            if (linkedLorries.length > 0 && tmrCols.has("po_no") && tmrCols.has("lorry_number")) {
+              const r = await client.query(
+                `SELECT * FROM "temporary_material_received"
+                 WHERE UPPER(TRIM(COALESCE("po_no", ''))) = ANY($1::text[])
+                   AND UPPER(TRIM(COALESCE("lorry_number", ''))) = ANY($2::text[])
+                 FOR UPDATE`,
+                [poVariants, linkedLorries]
+              );
+              tempArrivalRows = r.rows || [];
+            }
+          }
+        }
+
+        // E. Determine authoritative Left (Sauda Check Point) & Right (Arrival / Inspection) Supplier & Broker values
+        const primaryInspRow = matInspRows[0] || millInspRows[0] || finalArrivalRows[0] || tempArrivalRows[0] || null;
+        const leftSupplierRaw = cleanDisplayVal(scpRow.supplier_name || scpRow.supplier || scpRow.party_name);
+        const rightSupplierRaw = cleanDisplayVal(
+          matInspRows[0]?.supplier_name ||
+          matInspRows[0]?.supplier ||
+          millInspRows[0]?.supplier_name ||
+          millInspRows[0]?.supplier ||
+          finalArrivalRows[0]?.supplier ||
+          tempArrivalRows[0]?.supplier ||
+          body.rightValues?.supplier
+        );
+
+        const leftBrokerRaw = cleanDisplayVal(scpRow.broker_name || scpRow.broker);
+        const rightBrokerRaw = cleanDisplayVal(
+          matInspRows[0]?.broker_name ||
+          matInspRows[0]?.broker ||
+          millInspRows[0]?.broker_name ||
+          millInspRows[0]?.broker ||
+          finalArrivalRows[0]?.broker ||
+          tempArrivalRows[0]?.broker ||
+          body.rightValues?.broker
+        );
+
+        const isSupplierMismatchedInDb = Boolean(
+          leftSupplierRaw &&
+          rightSupplierRaw &&
+          normalizeCompanyName(leftSupplierRaw) !== normalizeCompanyName(rightSupplierRaw)
+        );
+        const isBrokerMismatchedInDb = Boolean(
+          leftBrokerRaw &&
+          rightBrokerRaw &&
+          normalizeCompanyName(leftBrokerRaw) !== normalizeCompanyName(rightBrokerRaw)
+        );
+
+        const supplierMismatchRequested = mismatchedFields.some((f) => f.toLowerCase().includes("supplier") && !f.toLowerCase().includes("challan"));
+        const brokerMismatchRequested = mismatchedFields.some((f) => f.toLowerCase().includes("broker"));
+
+        const hasSupplierMismatch = isSupplierMismatchedInDb || supplierMismatchRequested;
+        const hasBrokerMismatch = isBrokerMismatchedInDb || brokerMismatchRequested;
+
+        // Require explicit source selection for every active Supplier or Broker mismatch
+        if (hasSupplierMismatch && !supplierSelection) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            success: false,
+            error: "Please select either the Sauda Check Point or Arrival/Inspection value for the Supplier mismatch before approving.",
+          });
+        }
+        if (hasBrokerMismatch && !brokerSelection) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            success: false,
+            error: "Please select either the Sauda Check Point or Arrival/Inspection value for the Broker mismatch before approving.",
+          });
+        }
+
+        // Prevent duplicate approval if already resolved in DB and no pending Supplier/Broker mismatch remains
+        const mmCols = await getTableCols("material_mismatch");
+        let existingMmRow: any = null;
+        if (mmCols.size > 0) {
+          const mmRes = await client.query(
+            `SELECT * FROM "material_mismatch" WHERE UPPER(TRIM(COALESCE("po_no", ''))) = ANY($1::text[]) FOR UPDATE`,
+            [poVariants]
+          );
+          const itemIdUpper = rawItemId.toUpperCase();
+          existingMmRow = (mmRes.rows || []).find((r: any) => {
+            const rInsp = String(r.inspection_no || "").trim().toUpperCase();
+            const rArr = String(r.arrival_no || "").trim().toUpperCase();
+            const rId = String(r.mismatch_id || "").trim().toUpperCase();
+            if (cleanMrNo) {
+              return rInsp === cleanMrNo || rArr === cleanMrNo || rId === itemIdUpper || rInsp === itemIdUpper;
+            }
+            return (itemIdUpper && (rId === itemIdUpper || rInsp === itemIdUpper));
+          }) || null;
+
+          if (existingMmRow) {
+            const st = String(existingMmRow.status || "").trim().toLowerCase();
+            if ((st === "resolved" || st === "approved" || st === "cleared") && !isSupplierMismatchedInDb && !isBrokerMismatchedInDb) {
+              await client.query("ROLLBACK");
+              return res.status(409).json({
+                success: false,
+                error: "This mismatch record has already been approved and resolved.",
+              });
+            }
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const nowDateYmd = nowIso.split("T")[0];
+        const updatedTables: Array<{ table: string; recordId: string; field: string; previousValue: string; approvedValue: string; selectedSource: string }> = [];
+        const createdAuditEntries: any[] = [];
+
+        const recordFieldAudit = async (params: {
+          fieldName: "Supplier" | "Broker";
+          previousValue: string;
+          approvedValue: string;
+          selectedSourceLabel: "Sauda Check Point" | "Arrival / Inspection";
+          updatedTable: string;
+          recordPk: string;
+        }) => {
+          const prevClean = cleanDisplayVal(params.previousValue) || "Empty";
+          const nextClean = cleanDisplayVal(params.approvedValue);
+          if (!nextClean || prevClean === nextClean) return;
+
+          updatedTables.push({
+            table: params.updatedTable,
+            recordId: params.recordPk,
+            field: params.fieldName,
+            previousValue: prevClean,
+            approvedValue: nextClean,
+            selectedSource: params.selectedSourceLabel,
+          });
+
+          const auditId = `audit_mm_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+          const formattedRecordId = `Sauda: ${resolvedSaudaNo} | MR: ${cleanMrNo || cleanPoNo} | ${params.updatedTable} (${params.recordPk})`;
+          const auditRemarks = `Sauda Number: ${resolvedSaudaNo} | M.R. Number: ${cleanMrNo || "N/A"} | Selected Data Source: ${params.selectedSourceLabel} | Updated Table & Record ID: ${params.updatedTable} (${params.recordPk}) | Approved By: ${actorUsername} (${actorLevel}) | Approval Date & Time: ${nowIso} | Approval Remarks: ${customRemarks}`;
+
+          const auditPayload = {
+            id: auditId,
+            timestamp: nowIso,
+            created_at: nowIso,
+            module: "Material Mismatch Board",
+            entity_name: `${params.fieldName} Mismatch Sync (${params.updatedTable})`,
+            record_id: formattedRecordId,
+            action: "UPDATE",
+            field_name: params.fieldName.toLowerCase(),
+            field_label: params.fieldName,
+            old_value: prevClean,
+            new_value: nextClean,
+            user_name: actorUsername,
+            user_role: actorLevel,
+            remarks: auditRemarks,
+          };
+
+          await insertTableRow("app_audit_logs", auditPayload);
+          createdAuditEntries.push(auditPayload);
+        };
+
+        let finalSupplierVal = leftSupplierRaw || rightSupplierRaw || "";
+        let finalBrokerVal = leftBrokerRaw || rightBrokerRaw || "";
+
+        // F. Execute Bidirectional Supplier Sync (ONLY supplier / supplier_name fields)
+        if (hasSupplierMismatch && supplierSelection) {
+          if (supplierSelection === "sauda") {
+            const chosenSupplier = leftSupplierRaw;
+            if (!chosenSupplier) {
+              await client.query("ROLLBACK");
+              return res.status(400).json({ success: false, error: "Selected Sauda Check Point Supplier value is empty." });
+            }
+            finalSupplierVal = chosenSupplier;
+
+            // Update Temporary Arrival (temporary_material_received)
+            for (const tmrRow of tempArrivalRows) {
+              const prevTmrSupp = cleanDisplayVal(tmrRow.supplier_name || tmrRow.supplier);
+              if (prevTmrSupp !== chosenSupplier) {
+                const pkCol = tmrCols.has("amad_id") ? "amad_id" : (tmrCols.has("id") ? "id" : "temporary_arrival_no");
+                const pkVal = tmrRow[pkCol];
+                const cnt = await updateRowsByPk("temporary_material_received", pkCol, pkVal, {
+                  supplier: chosenSupplier,
+                  supplier_name: chosenSupplier,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Supplier",
+                    previousValue: prevTmrSupp,
+                    approvedValue: chosenSupplier,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "temporary_material_received",
+                    recordPk: String(tmrRow.temporary_arrival_no || pkVal),
+                  });
+                }
+              }
+            }
+
+            // Update Final Arrival (final_arrival)
+            for (const faRow of finalArrivalRows) {
+              const prevFaSupp = cleanDisplayVal(faRow.supplier_name || faRow.supplier);
+              if (prevFaSupp !== chosenSupplier) {
+                const pkCol = faCols.has("final_arrival_id") ? "final_arrival_id" : (faCols.has("id") ? "id" : "final_arrival_no");
+                const pkVal = faRow[pkCol];
+                const cnt = await updateRowsByPk("final_arrival", pkCol, pkVal, {
+                  supplier: chosenSupplier,
+                  supplier_name: chosenSupplier,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Supplier",
+                    previousValue: prevFaSupp,
+                    approvedValue: chosenSupplier,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "final_arrival",
+                    recordPk: String(faRow.final_arrival_no || pkVal),
+                  });
+                }
+              }
+            }
+
+            // Update Mill Inspection (material_inspection)
+            for (const miRow of matInspRows) {
+              const prevMiSupp = cleanDisplayVal(miRow.supplier_name || miRow.supplier);
+              if (prevMiSupp !== chosenSupplier || cleanDisplayVal(miRow.supplier) !== chosenSupplier) {
+                const cnt = await updateRowsByPk("material_inspection", "mr_no", miRow.mr_no, {
+                  supplier: chosenSupplier,
+                  supplier_name: chosenSupplier,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Supplier",
+                    previousValue: prevMiSupp,
+                    approvedValue: chosenSupplier,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "material_inspection",
+                    recordPk: String(miRow.mr_no),
+                  });
+                }
+              }
+            }
+
+            // Update Mill Inspection Master (mill_inspection_master)
+            for (const mimRow of millInspRows) {
+              const prevMimSupp = cleanDisplayVal(mimRow.supplier_name || mimRow.supplier);
+              if (prevMimSupp !== chosenSupplier || cleanDisplayVal(mimRow.supplier) !== chosenSupplier) {
+                const cnt = await updateRowsByPk("mill_inspection_master", "mr_no", mimRow.mr_no, {
+                  supplier: chosenSupplier,
+                  supplier_name: chosenSupplier,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Supplier",
+                    previousValue: prevMimSupp,
+                    approvedValue: chosenSupplier,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "mill_inspection_master",
+                    recordPk: String(mimRow.mr_no),
+                  });
+                }
+              }
+            }
+          } else {
+            // supplierSelection === 'arrival_inspection'
+            const chosenSupplier = rightSupplierRaw;
+            if (!chosenSupplier) {
+              await client.query("ROLLBACK");
+              return res.status(400).json({ success: false, error: "Selected Arrival / Inspection Supplier value is empty." });
+            }
+            finalSupplierVal = chosenSupplier;
+
+            if (leftSupplierRaw !== chosenSupplier) {
+              const cnt = await updateRowsByPk("sauda_check_point", scpPkCol, scpPkVal, {
+                supplier: chosenSupplier,
+                supplier_name: chosenSupplier,
+              });
+              if (cnt > 0) {
+                await recordFieldAudit({
+                  fieldName: "Supplier",
+                  previousValue: leftSupplierRaw,
+                  approvedValue: chosenSupplier,
+                  selectedSourceLabel: "Arrival / Inspection",
+                  updatedTable: "sauda_check_point",
+                  recordPk: String(scpRow.po_no || scpPkVal),
+                });
+              }
+            }
+          }
+        }
+
+        // G. Execute Bidirectional Broker Sync (ONLY broker / broker_name fields, independent of Supplier)
+        if (hasBrokerMismatch && brokerSelection) {
+          if (brokerSelection === "sauda") {
+            const chosenBroker = leftBrokerRaw;
+            if (!chosenBroker) {
+              await client.query("ROLLBACK");
+              return res.status(400).json({ success: false, error: "Selected Sauda Check Point Broker value is empty." });
+            }
+            finalBrokerVal = chosenBroker;
+
+            for (const tmrRow of tempArrivalRows) {
+              const prevTmrBrok = cleanDisplayVal(tmrRow.broker_name || tmrRow.broker);
+              if (prevTmrBrok !== chosenBroker) {
+                const pkCol = tmrCols.has("amad_id") ? "amad_id" : (tmrCols.has("id") ? "id" : "temporary_arrival_no");
+                const pkVal = tmrRow[pkCol];
+                const cnt = await updateRowsByPk("temporary_material_received", pkCol, pkVal, {
+                  broker: chosenBroker,
+                  broker_name: chosenBroker,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Broker",
+                    previousValue: prevTmrBrok,
+                    approvedValue: chosenBroker,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "temporary_material_received",
+                    recordPk: String(tmrRow.temporary_arrival_no || pkVal),
+                  });
+                }
+              }
+            }
+
+            for (const faRow of finalArrivalRows) {
+              const prevFaBrok = cleanDisplayVal(faRow.broker_name || faRow.broker);
+              if (prevFaBrok !== chosenBroker) {
+                const pkCol = faCols.has("final_arrival_id") ? "final_arrival_id" : (faCols.has("id") ? "id" : "final_arrival_no");
+                const pkVal = faRow[pkCol];
+                const cnt = await updateRowsByPk("final_arrival", pkCol, pkVal, {
+                  broker: chosenBroker,
+                  broker_name: chosenBroker,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Broker",
+                    previousValue: prevFaBrok,
+                    approvedValue: chosenBroker,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "final_arrival",
+                    recordPk: String(faRow.final_arrival_no || pkVal),
+                  });
+                }
+              }
+            }
+
+            for (const miRow of matInspRows) {
+              const prevMiBrok = cleanDisplayVal(miRow.broker_name || miRow.broker);
+              if (prevMiBrok !== chosenBroker || cleanDisplayVal(miRow.broker) !== chosenBroker) {
+                const cnt = await updateRowsByPk("material_inspection", "mr_no", miRow.mr_no, {
+                  broker: chosenBroker,
+                  broker_name: chosenBroker,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Broker",
+                    previousValue: prevMiBrok,
+                    approvedValue: chosenBroker,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "material_inspection",
+                    recordPk: String(miRow.mr_no),
+                  });
+                }
+              }
+            }
+
+            for (const mimRow of millInspRows) {
+              const prevMimBrok = cleanDisplayVal(mimRow.broker_name || mimRow.broker);
+              if (prevMimBrok !== chosenBroker || cleanDisplayVal(mimRow.broker) !== chosenBroker) {
+                const cnt = await updateRowsByPk("mill_inspection_master", "mr_no", mimRow.mr_no, {
+                  broker: chosenBroker,
+                  broker_name: chosenBroker,
+                });
+                if (cnt > 0) {
+                  await recordFieldAudit({
+                    fieldName: "Broker",
+                    previousValue: prevMimBrok,
+                    approvedValue: chosenBroker,
+                    selectedSourceLabel: "Sauda Check Point",
+                    updatedTable: "mill_inspection_master",
+                    recordPk: String(mimRow.mr_no),
+                  });
+                }
+              }
+            }
+          } else {
+            // brokerSelection === 'arrival_inspection'
+            const chosenBroker = rightBrokerRaw;
+            if (!chosenBroker) {
+              await client.query("ROLLBACK");
+              return res.status(400).json({ success: false, error: "Selected Arrival / Inspection Broker value is empty." });
+            }
+            finalBrokerVal = chosenBroker;
+
+            if (leftBrokerRaw !== chosenBroker) {
+              const cnt = await updateRowsByPk("sauda_check_point", scpPkCol, scpPkVal, {
+                broker: chosenBroker,
+                broker_name: chosenBroker,
+              });
+              if (cnt > 0) {
+                await recordFieldAudit({
+                  fieldName: "Broker",
+                  previousValue: leftBrokerRaw,
+                  approvedValue: chosenBroker,
+                  selectedSourceLabel: "Arrival / Inspection",
+                  updatedTable: "sauda_check_point",
+                  recordPk: String(scpRow.po_no || scpPkVal),
+                });
+              }
+            }
+          }
+        }
+
+        // H. Persist Resolution Record in material_mismatch (preserving Agency/Marka untouched)
+        const itemIdResolved = rawItemId || (cleanMrNo ? `MIS-${cleanPoNo}-${cleanMrNo}` : `MIS-${cleanPoNo}`);
+        const itemSummary = body.itemSummary || {};
+        const mismatchLabelText = mismatchedFields.length > 0 ? mismatchedFields.join(", ") : "Material Mismatch";
+
+        const mmRecordPayload: Record<string, any> = {
+          po_no: cleanPoNo,
+          arrival_no: cleanMrNo || (itemSummary.lorryNumber && itemSummary.lorryNumber !== "N/A" ? String(itemSummary.lorryNumber) : "N/A"),
+          inspection_no: cleanMrNo || itemIdResolved,
+          area: String(itemSummary.area || scpRow.area || "DAISEE"),
+          grade: String(itemSummary.grade || "N/A"),
+          field: mismatchLabelText,
+          expected_value: String(itemSummary.issueDescription || "PO Specifications"),
+          actual_value: String(itemSummary.issueDescription || "Material Inspection Variance"),
+          status: "resolved",
+          remarks: `[APPROVED by ${actorUsername} (${actorLevel}) on ${nowDateYmd}]: ${customRemarks}`,
+          mismatch_id: itemIdResolved,
+          approved_by: actorUsername,
+          approved_at: nowIso,
+          approval_level: actorLevel,
+          supplier: finalSupplierVal || itemSummary.supplierName || null,
+          broker: finalBrokerVal || itemSummary.brokerName || null,
+          agency: itemSummary.agency || null,
+          ptf_mode: itemSummary.ptfMode || scpRow.po_type || null,
+          challan_supplier: itemSummary.challanSupplier || scpRow.challan_supplier || null,
+          rate_per_mt: itemSummary.ratePerMt || null,
+          lorry_number: itemSummary.lorryNumber || primaryInspRow?.lorry_number || null,
+          issue_description: itemSummary.issueDescription || null,
+          mismatched_fields: mismatchLabelText,
+          severity: itemSummary.severity || "medium",
+        };
+
+        if (mmCols.size > 0) {
+          if (existingMmRow?.id) {
+            await updateRowsByPk("material_mismatch", "id", existingMmRow.id, mmRecordPayload);
+          } else {
+            await insertTableRow("material_mismatch", mmRecordPayload);
+          }
+        }
+
+        // I. Update Parent Clearance Flags strictly when no other pending MRs remain on this PO
+        const hasOtherPendingMrs = Boolean(body.otherPendingMrsOnSamePo);
+        if (!hasOtherPendingMrs) {
+          const parentClearPatch = {
+            mismatch_cleared: true,
+            pass_status: "pass",
+            mismatch_remarks: customRemarks,
+            approved_by: actorUsername,
+            approved_at: nowIso,
+            approval_level: actorLevel,
+          };
+          await updateRowsByPk("sauda_check_point", scpPkCol, scpPkVal, parentClearPatch);
+
+          const pmCols = await getTableCols("purchase_master");
+          if (pmCols.has("po_no")) {
+            const pmSet = Object.entries(parentClearPatch).filter(([k]) => pmCols.has(k));
+            if (pmSet.length > 0) {
+              const clauses = pmSet.map(([k], idx) => `"${k}" = $${idx + 1}`);
+              const vals: any[] = pmSet.map(([, v]) => v);
+              vals.push(poVariants);
+              await client.query(
+                `UPDATE "purchase_master" SET ${clauses.join(", ")} WHERE UPPER(TRIM(COALESCE("po_no", ''))) = ANY($${vals.length}::text[])`,
+                vals
+              );
+            }
+          }
+
+          const saudaCols = await getTableCols("sauda_master");
+          if (saudaCols.has("sauda_no") && resolvedSaudaNo && resolvedSaudaNo !== "N/A") {
+            const saudaVariants = Array.from(new Set(buildExactPoQueryVariants(resolvedSaudaNo).map((v) => v.toUpperCase()).filter(Boolean)));
+            if (saudaVariants.length > 0) {
+              const smPatch = {
+                mismatch_cleared: true,
+                mismatch_remarks: customRemarks,
+                approved_by: actorUsername,
+                approved_at: nowIso,
+                approval_level: actorLevel,
+              };
+              const smSet = Object.entries(smPatch).filter(([k]) => saudaCols.has(k));
+              if (smSet.length > 0) {
+                const clauses = smSet.map(([k], idx) => `"${k}" = $${idx + 1}`);
+                const vals: any[] = smSet.map(([, v]) => v);
+                vals.push(saudaVariants);
+                await client.query(
+                  `UPDATE "sauda_master" SET ${clauses.join(", ")} WHERE UPPER(TRIM(COALESCE("sauda_no", ''))) = ANY($${vals.length}::text[])`,
+                  vals
+                );
+              }
+            }
+          }
+        }
+
+        // J. Insert summary entry into user_activity_logs within the same transaction
+        const activitySummary = updatedTables.length > 0
+          ? updatedTables.map((u) => `${u.field}: "${u.previousValue}" -> "${u.approvedValue}" [${u.selectedSource} -> ${u.table}:${u.recordId}]`).join("; ")
+          : `Mismatch approved for PO ${cleanPoNo}${cleanMrNo ? ` / MR ${cleanMrNo}` : ""}`;
+
+        await insertTableRow("user_activity_logs", {
+          username: actorUsername,
+          activity_type: "MISMATCH_APPROVAL_UPDATE",
+          module_name: "Material Mismatch Board",
+          action_details: `Sauda ${resolvedSaudaNo} | MR ${cleanMrNo || "N/A"} | ${activitySummary} | Remarks: ${customRemarks}`,
+          ip_address: "Local",
+          created_at: nowIso,
+        });
+
+        await client.query("COMMIT");
+        txStarted = false;
+
+        return res.json({
+          success: true,
+          itemId: itemIdResolved,
+          poNo: cleanPoNo,
+          mrNo: cleanMrNo || undefined,
+          saudaNo: resolvedSaudaNo,
+          approvedBy: actorUsername,
+          approvalLevel: actorLevel,
+          approvedAt: nowIso,
+          remarks: customRemarks,
+          updatedTables,
+          auditEntries: createdAuditEntries,
+          refreshedValues: {
+            supplier: finalSupplierVal,
+            broker: finalBrokerVal,
+          },
+        });
+      } catch (err: any) {
+        if (txStarted) {
+          await client.query("ROLLBACK").catch(() => {});
+        }
+        console.error("[Material Mismatch Approve] Atomic transaction failed:", err);
+        return res.status(500).json({
+          success: false,
+          error: `Material mismatch approval rolled back due to error: ${err?.message || "Database error"}`,
+        });
+      } finally {
+        client.release();
+        releaseFinancialLock(lockKey, lockToken);
+      }
+    }
+  );
 
   // Fast Bulk Approval for Material Mismatch Board MRs dated <= cutoffDate (e.g. 2026-10-31)
   app.post(

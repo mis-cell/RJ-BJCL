@@ -32,10 +32,18 @@ export const GRADE_SATTA_VARIANCE_LIMITS: Record<string, number> = {
   'DEFAULT': 0
 };
 
+export type MismatchSourceSide = 'sauda' | 'arrival_inspection';
+
+export interface FieldMismatchSelection {
+  supplier?: MismatchSourceSide;
+  broker?: MismatchSourceSide;
+}
+
 export interface MaterialMismatchItem {
   id: string;
   poNo: string;
   mrNo?: string;
+  arrivalNo?: string;
   mrDate?: string;
   saudaNo: string;
   supplierName: string;

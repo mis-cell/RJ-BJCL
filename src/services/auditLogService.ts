@@ -273,6 +273,21 @@ export async function logChange(params: {
 }
 
 /**
+ * Syncs server-created audit log entries into local cache and notifies listeners immediately.
+ */
+export function recordLocalAuditEntries(entries: AppAuditLogEntry[]): void {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+  const localLogs = getLocalAuditLogs();
+  const existingIds = new Set(localLogs.map((l) => l.id));
+  const fresh = entries.filter((e) => e && e.id && !existingIds.has(e.id));
+  if (fresh.length === 0) return;
+  saveLocalAuditLogs([...fresh, ...localLogs]);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('app-audit-logged', { detail: fresh[0] }));
+  }
+}
+
+/**
  * Log a batch of changes (e.g., when a form is submitted with multiple updated fields)
  */
 export async function logBatchChanges(entries: Array<{

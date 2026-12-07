@@ -16,7 +16,7 @@ import {
   ArrowLeft,
   X
 } from 'lucide-react';
-import { cn, canApproveMismatch } from '../lib/utils';
+import { cn, canApproveMismatch, getApiUrl } from '../lib/utils';
 import { dbModule } from '../services/dbModule';
 import { supabase } from '../lib/supabase';
 import { compareSaudaMillInspection, PoMatchKnownCodes } from '../lib/poMatch';
@@ -34,12 +34,15 @@ import {
 import LegacyLayout from '../components/LegacyLayout';
 import { getCurrentUserContext } from '../lib/permissions';
 import { resolveSattaRate } from '../services/sattaRateService';
+import { recordLocalAuditEntries } from '../services/auditLogService';
 import {
   safeStr,
   GRADE_SATTA_VARIANCE_LIMITS,
   MaterialMismatchItem,
   SattaMismatchItem,
-  SattaGroupedItem
+  SattaGroupedItem,
+  FieldMismatchSelection,
+  MismatchSourceSide,
 } from '../components/mismatch/mismatchTypes';
 import { MaterialMismatchView } from '../components/mismatch/MaterialMismatchView';
 import { SattaMismatchView } from '../components/mismatch/SattaMismatchView';
@@ -59,6 +62,14 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
   const [searchQuery, setSearchQuery] = useState('');
   const [mismatchList, setMismatchList] = useState<MaterialMismatchItem[]>([]);
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
+  const [selectionMap, setSelectionMap] = useState<Record<string, FieldMismatchSelection>>({});
+  const [rowValidationErrors, setRowValidationErrors] = useState<Record<string, string>>({});
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    item: MaterialMismatchItem;
+    remarks: string;
+    selections: FieldMismatchSelection;
+  } | null>(null);
   const [isBulkApproving, setIsBulkApproving] = useState(false);
   const hasAutoApprovedCutoffRef = useRef(false);
   const ONE_TIME_APPROVAL_CUTOFF_DATE = '2026-10-31';
@@ -126,6 +137,7 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
   }, [searchQuery, filterStatus, selectedSupplier, selectedBroker, sattaFilterStatus, sattaSourceFilter]);
 
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const parseDateToComparable = (dateStr: string) => {
     if (!dateStr) return '';
@@ -410,6 +422,7 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
             id: `MIS-${scpPoNo}-${mrNo}`,
             poNo: scpPoNo,
             mrNo: mrNo,
+            arrivalNo: insp.arrival_no || undefined,
             mrDate: String(insp.mr_date || insp.date || insp.created_at || '').split('T')[0] || undefined,
             saudaNo: po.po_contract || po.contract_po_no || po.sauda_no || 'N/A',
             supplierName: safeStr(po.supplier || po.supplier_name, 'N/A'),
@@ -885,6 +898,8 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
       'satta_mismatch',
       'sauda_check_point',
       'sauda_check_point_details',
+      'temporary_material_received',
+      'final_arrival',
       'material_inspection',
       'material_inspection_details',
       'mill_inspection_master',
@@ -895,285 +910,224 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
     ]
   });
 
-  const handleResolve = async (itemId: string, itemPoNo: string, itemMrNo?: string) => {
-    const rawRemarks = remarksMap[itemId] || '';
-    const remarks = rawRemarks.trim() || 'Approved and cleared by Administrator';
+  const handleSelectMismatchSource = (
+    itemId: string,
+    field: 'supplier' | 'broker',
+    side: MismatchSourceSide
+  ) => {
+    setSelectionMap((prev) => {
+      const currentItemSel = prev[itemId] || {};
+      const nextSide = currentItemSel[field] === side ? undefined : side;
+      return {
+        ...prev,
+        [itemId]: {
+          ...currentItemSel,
+          [field]: nextSide,
+        },
+      };
+    });
+    setRowValidationErrors((prev) => {
+      if (!prev[itemId]) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+  };
 
-    const ctx = getCurrentUserContext();
-    const username = ctx.username || ctx.userName || 'Administrator';
-    const approvalLevel = (ctx.userLevel || ctx.userRole || 'ADMIN').toUpperCase();
-    const nowIso = new Date().toISOString();
+  const handleResolve = (itemId: string, itemPoNo: string, itemMrNo?: string) => {
+    if (resolvingId !== null) return;
 
-    const targetItem = mismatchList.find(i => i.id === itemId || (itemMrNo ? (i.poNo === itemPoNo && i.mrNo === itemMrNo) : i.poNo === itemPoNo));
-    const resolvedMrNo = (itemMrNo || targetItem?.mrNo || '').trim().toUpperCase();
+    const targetItem = mismatchList.find(
+      (i) =>
+        i.id === itemId ||
+        (itemMrNo ? i.poNo === itemPoNo && i.mrNo === itemMrNo : i.poNo === itemPoNo)
+    );
+    if (!targetItem) return;
 
-    const exactPoVariants = buildExactPoQueryVariants(itemPoNo);
-    const exactSaudaVariants = targetItem?.saudaNo && targetItem.saudaNo !== 'N/A'
-      ? buildExactPoQueryVariants(targetItem.saudaNo)
-      : exactPoVariants;
-
-    // Check if any OTHER MR on the exact same PO still has a pending mismatch
-    const hasOtherPendingMrsOnSamePo = mismatchList.some(
-      (m) =>
-        m.status === 'pending' &&
-        arePoNumbersExactMatch(m.poNo, itemPoNo) &&
-        m.id !== itemId &&
-        (!resolvedMrNo || (m.mrNo || '').trim().toUpperCase() !== resolvedMrNo)
+    const hasSupplierMismatch = (targetItem.mismatchDetailsList || []).some(
+      (d) => d.field === 'Supplier'
+    );
+    const hasBrokerMismatch = (targetItem.mismatchDetailsList || []).some(
+      (d) => d.field === 'Broker'
     );
 
-    // 1. Base record (compatible with standard PostgreSQL table schema)
-    const baseMaterialRecord: Record<string, any> = {
-      po_no: itemPoNo,
-      arrival_no: resolvedMrNo || (targetItem?.lorryNumber && targetItem.lorryNumber !== 'N/A' ? targetItem.lorryNumber : 'N/A'),
-      inspection_no: resolvedMrNo || itemId,
-      area: targetItem?.area || 'DAISEE',
-      grade: targetItem?.grade || 'N/A',
-      field: Array.isArray(targetItem?.mismatchedFields) ? targetItem.mismatchedFields.join(', ') : (targetItem?.mismatchedFields || 'Material Mismatch'),
-      expected_value: targetItem?.issueDescription || 'PO Specifications',
-      actual_value: targetItem?.issueDescription || 'Material Inspection Variance',
-      status: 'resolved',
-      remarks: `[APPROVED by ${username} (${approvalLevel}) on ${nowIso.split('T')[0]}]: ${remarks.trim()}`,
-    };
-
-    // 2. Extended record (if database has extra columns)
-    const extendedMaterialRecord: Record<string, any> = {
-      ...baseMaterialRecord,
-      mismatch_id: itemId,
-      approved_by: username,
-      approved_at: nowIso,
-      approval_level: approvalLevel,
-      supplier: targetItem?.supplierName || null,
-      broker: targetItem?.brokerName || null,
-      agency: targetItem?.agency || null,
-      ptf_mode: targetItem?.ptfMode || null,
-      challan_supplier: targetItem?.challanSupplier || null,
-      rate_per_mt: targetItem?.ratePerMt || null,
-      lorry_number: targetItem?.lorryNumber || null,
-      issue_description: targetItem?.issueDescription || null,
-      mismatched_fields: Array.isArray(targetItem?.mismatchedFields) ? targetItem.mismatchedFields.join(', ') : (targetItem?.mismatchedFields || null),
-      severity: targetItem?.severity || 'medium',
-    };
-
-    let savedMaterialToDb = false;
-    if (supabase) {
-      try {
-        // Look up exact MR-specific row first using exact PO variants so approving one MR never overwrites another MR or another PO
-        const { data: existingRows } = await supabase
-          .from('material_mismatch')
-          .select('*')
-          .in('po_no', exactPoVariants.length > 0 ? exactPoVariants : [itemPoNo]);
-
-        const matchedExisting = (existingRows || []).find((r: any) => {
-          const rInsp = String(r.inspection_no || '').trim().toUpperCase();
-          const rArr = String(r.arrival_no || '').trim().toUpperCase();
-          const rId = String(r.mismatch_id || '').trim().toUpperCase();
-          if (resolvedMrNo) {
-            return rInsp === resolvedMrNo || rArr === resolvedMrNo || rId === itemId.toUpperCase() || rInsp === itemId.toUpperCase();
-          }
-          return rId === itemId.toUpperCase() || rInsp === itemId.toUpperCase();
-        });
-
-        if (matchedExisting) {
-          const rowId = matchedExisting.id;
-          const { error: updErr } = await supabase.from('material_mismatch').update(extendedMaterialRecord).eq('id', rowId);
-          if (updErr) {
-            const { error: baseUpdErr } = await supabase.from('material_mismatch').update(baseMaterialRecord).eq('id', rowId);
-            if (!baseUpdErr) savedMaterialToDb = true;
-          } else {
-            savedMaterialToDb = true;
-          }
-        } else {
-          const { error: insErr } = await supabase.from('material_mismatch').insert(extendedMaterialRecord);
-          if (insErr) {
-            const { error: baseInsErr } = await supabase.from('material_mismatch').insert(baseMaterialRecord);
-            if (!baseInsErr) savedMaterialToDb = true;
-          } else {
-            savedMaterialToDb = true;
-          }
-        }
-      } catch (e) {
-        console.warn("material_mismatch write warning:", e);
-      }
-
-      // Update parent tables STRICTLY by exact PO match AND ONLY when zero other pending MRs remain on this PO.
-      // Never use wildcard %token% updates (which previously caused PO 0701 to clear 07010-07015).
-      if (!hasOtherPendingMrsOnSamePo && exactPoVariants.length > 0) {
-        try {
-          await supabase.from('sauda_check_point').update({
-            mismatch_cleared: true,
-            pass_status: 'pass',
-            mismatch_remarks: remarks.trim(),
-            approved_by: username,
-            approved_at: nowIso,
-            approval_level: approvalLevel,
-          }).in('po_no', exactPoVariants);
-        } catch (e) {}
-
-        try {
-          await supabase.from('purchase_master').update({
-            mismatch_cleared: true,
-            pass_status: 'pass',
-            mismatch_remarks: remarks.trim(),
-            approved_by: username,
-            approved_at: nowIso,
-            approval_level: approvalLevel,
-          }).in('po_no', exactPoVariants);
-        } catch (e) {}
-
-        if (exactSaudaVariants.length > 0) {
-          try {
-            await supabase.from('sauda_master').update({
-              mismatch_cleared: true,
-              mismatch_remarks: remarks.trim(),
-              approved_by: username,
-              approved_at: nowIso,
-              approval_level: approvalLevel,
-            }).in('sauda_no', exactSaudaVariants);
-          } catch (e) {}
-        }
-      }
-
-      // Sync ONLY Broker, Supplier, and Challan Supplier from Sauda Check Point ->
-      // Temporary Arrival, Final Arrival, and Mill Inspection (strict exact PO match)
-      try {
-        const cleanPo = String(itemPoNo || '').trim();
-        const noPtfPo = cleanPo.replace(/^#+/, '').replace(/\(PTF\)/gi, '').trim();
-        const exactPoCandidates = Array.from(new Set([
-          cleanPo,
-          noPtfPo,
-          noPtfPo ? `#${noPtfPo}` : '',
-          noPtfPo ? `${noPtfPo}(PTF)` : ''
-        ].filter(Boolean)));
-
-        let scpRecord: any = null;
-        for (const cand of exactPoCandidates) {
-          const { data: scpFound } = await supabase
-            .from('sauda_check_point')
-            .select('*')
-            .ilike('po_no', cand)
-            .limit(1);
-          if (Array.isArray(scpFound) && scpFound.length > 0) {
-            scpRecord = scpFound[0];
-            break;
-          }
-          const { data: scpContractFound } = await supabase
-            .from('sauda_check_point')
-            .select('*')
-            .ilike('contract_po_no', cand)
-            .limit(1);
-          if (Array.isArray(scpContractFound) && scpContractFound.length > 0) {
-            scpRecord = scpContractFound[0];
-            break;
-          }
-        }
-
-        const cleanPartyVal = (val: any) => {
-          const s = safeStr(val, '').trim();
-          return s && s.toUpperCase() !== 'N/A' ? s : '';
-        };
-
-        const scpBroker = cleanPartyVal(scpRecord?.broker_name || scpRecord?.broker || targetItem?.brokerName);
-        const scpSupplier = cleanPartyVal(scpRecord?.supplier_name || scpRecord?.supplier || scpRecord?.party_name || targetItem?.supplierName);
-        const scpChallanSupplier = cleanPartyVal(
-          scpRecord
-            ? (scpRecord.challan_supplier_name || scpRecord.challan_supplier || scpRecord.challan_party || scpSupplier)
-            : (targetItem?.challanSupplier || scpSupplier)
-        );
-
-        const arrivalPartyPatch: Record<string, any> = {};
-        if (scpBroker) arrivalPartyPatch.broker = scpBroker;
-        if (scpSupplier) arrivalPartyPatch.supplier = scpSupplier;
-        if (scpChallanSupplier) arrivalPartyPatch.challan_supplier = scpChallanSupplier;
-
-        const millInspPartyPatch: Record<string, any> = {};
-        if (scpBroker) {
-          millInspPartyPatch.broker = scpBroker;
-          millInspPartyPatch.broker_name = scpBroker;
-        }
-        if (scpSupplier) {
-          millInspPartyPatch.supplier = scpSupplier;
-          millInspPartyPatch.supplier_name = scpSupplier;
-        }
-        if (scpChallanSupplier) {
-          millInspPartyPatch.challan_supplier = scpChallanSupplier;
-        }
-
-        if (Object.keys(arrivalPartyPatch).length > 0) {
-          for (const cand of exactPoCandidates) {
-            // 1. Temporary Arrival Section (temporary_material_received)
-            await supabase
-              .from('temporary_material_received')
-              .update(arrivalPartyPatch)
-              .eq('po_no', cand)
-              .then(() => {}, () => {});
-
-            // 2. Final Arrival Section (final_arrival)
-            await supabase
-              .from('final_arrival')
-              .update(arrivalPartyPatch)
-              .eq('po_no', cand)
-              .then(() => {}, () => {});
-          }
-        }
-
-        if (Object.keys(millInspPartyPatch).length > 0) {
-          for (const cand of exactPoCandidates) {
-            // 3. Mill Inspection Section (material_inspection & mill_inspection_master)
-            await supabase
-              .from('material_inspection')
-              .update(millInspPartyPatch)
-              .eq('po_no', cand)
-              .then(() => {}, () => {});
-            await supabase
-              .from('material_inspection')
-              .update(millInspPartyPatch)
-              .eq('mill_po_no', cand)
-              .then(() => {}, () => {});
-            await supabase
-              .from('mill_inspection_master')
-              .update(millInspPartyPatch)
-              .eq('po_no', cand)
-              .then(() => {}, () => {});
-            await supabase
-              .from('mill_inspection_master')
-              .update(millInspPartyPatch)
-              .eq('mill_po_no', cand)
-              .then(() => {}, () => {});
-          }
-        }
-      } catch (syncErr) {
-        console.warn("Sauda Check Point party sync warning on mismatch approval:", syncErr);
-      }
+    const currentSelections = selectionMap[targetItem.id] || {};
+    const missingFields: string[] = [];
+    if (hasSupplierMismatch && !currentSelections.supplier) {
+      missingFields.push('Supplier');
+    }
+    if (hasBrokerMismatch && !currentSelections.broker) {
+      missingFields.push('Broker');
     }
 
-    if (!savedMaterialToDb) {
-      await dbModule.upsert('material_mismatch', { ...extendedMaterialRecord, mismatch_id: itemId }, 'mismatch_id').catch(() => {});
+    if (missingFields.length > 0) {
+      setRowValidationErrors((prev) => ({
+        ...prev,
+        [targetItem.id]: `Please select either Sauda Check Point or Arrival/Inspection for: ${missingFields.join(' & ')}.`,
+      }));
+      return;
     }
 
-    // Optimistically update local state immediately so user sees it resolved on screen
-    setMismatchList(prev => prev.map(m => {
-      if (m.id === itemId || (resolvedMrNo ? (m.poNo === itemPoNo && m.mrNo === resolvedMrNo) : m.poNo === itemPoNo)) {
-        return {
-          ...m,
-          status: 'resolved',
-          resolutionNotes: remarks.trim(),
-          resolvedBy: username,
-          resolvedAt: nowIso.split('T')[0],
-          approvalLevel: approvalLevel,
-        };
+    setRowValidationErrors((prev) => {
+      if (!prev[targetItem.id]) return prev;
+      const next = { ...prev };
+      delete next[targetItem.id];
+      return next;
+    });
+
+    const rawRemarks = remarksMap[targetItem.id] || '';
+    const remarks = rawRemarks.trim() || 'Approved and cleared by Administrator';
+
+    setPendingConfirm({
+      item: targetItem,
+      remarks,
+      selections: currentSelections,
+    });
+  };
+
+  const handleConfirmApprove = async () => {
+    if (!pendingConfirm || resolvingId !== null) return;
+
+    const { item: targetItem, remarks, selections } = pendingConfirm;
+    const itemId = targetItem.id;
+    const itemPoNo = targetItem.poNo;
+    const resolvedMrNo = (targetItem.mrNo || '').trim().toUpperCase();
+
+    setResolvingId(itemId);
+    setErrorToast(null);
+
+    try {
+      const ctx = getCurrentUserContext();
+      const username = ctx.username || ctx.userName || 'Administrator';
+      const userId = ctx.userId || username;
+      const approvalLevel = (ctx.userLevel || ctx.userRole || 'ADMIN').toUpperCase();
+
+      let sessionToken = '';
+      try {
+        sessionToken = localStorage.getItem('bally_session_token') || '';
+        if (!sessionToken) {
+          const rawSess = localStorage.getItem('bally_auth_session');
+          if (rawSess) sessionToken = JSON.parse(rawSess)?.token || '';
+        }
+      } catch (_e) {}
+
+      const hasOtherPendingMrsOnSamePo = mismatchList.some(
+        (m) =>
+          m.status === 'pending' &&
+          arePoNumbersExactMatch(m.poNo, itemPoNo) &&
+          m.id !== itemId &&
+          (!resolvedMrNo || (m.mrNo || '').trim().toUpperCase() !== resolvedMrNo)
+      );
+
+      const supplierDetail = (targetItem.mismatchDetailsList || []).find((d) => d.field === 'Supplier');
+      const brokerDetail = (targetItem.mismatchDetailsList || []).find((d) => d.field === 'Broker');
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-session-user': userId || username,
+      };
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+        headers['x-session-token'] = sessionToken;
       }
-      return m;
-    }));
 
-    // Dispatch global live update events
-    window.dispatchEvent(new CustomEvent('mismatch_resolved', { detail: { poNo: itemPoNo, mrNo: resolvedMrNo || undefined } }));
-    window.dispatchEvent(new CustomEvent('app-data-updated', { detail: { table: 'material_mismatch', tables: ['material_mismatch', 'sauda_check_point', 'purchase_master'] } }));
+      const resp = await fetch(getApiUrl('/api/material-mismatch/approve'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          itemId,
+          poNo: itemPoNo,
+          mrNo: resolvedMrNo || undefined,
+          arrivalNo: targetItem.arrivalNo,
+          saudaNo: targetItem.saudaNo,
+          remarks,
+          selections,
+          mismatchedFields: (targetItem.mismatchDetailsList || []).map((d) => d.field),
+          otherPendingMrsOnSamePo: hasOtherPendingMrsOnSamePo,
+          approvedBy: username,
+          approvedByUserId: userId,
+          approvalLevel,
+          rightValues: {
+            supplier: supplierDetail?.inspValue,
+            broker: brokerDetail?.inspValue,
+          },
+          itemSummary: {
+            area: targetItem.area,
+            grade: targetItem.grade,
+            agency: targetItem.agency,
+            ptfMode: targetItem.ptfMode,
+            challanSupplier: targetItem.challanSupplier,
+            ratePerMt: targetItem.ratePerMt,
+            lorryNumber: targetItem.lorryNumber,
+            issueDescription: targetItem.issueDescription,
+            supplierName: targetItem.supplierName,
+            brokerName: targetItem.brokerName,
+            severity: targetItem.severity,
+          },
+        }),
+      });
 
-    // Refetch fresh data from database
-    await loadMismatches();
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.success) {
+        const msg = data?.error || `Approval failed with status ${resp.status}. All database changes were rolled back.`;
+        setErrorToast(msg);
+        setPendingConfirm(null);
+        return;
+      }
 
-    setSuccessToast(`Purchase Order [${itemPoNo}]${resolvedMrNo ? ` (MR: ${resolvedMrNo})` : ''} Material Mismatch approved and cleared by ${approvalLevel} level user.`);
-    setTimeout(() => setSuccessToast(null), 4000);
+      if (Array.isArray(data.auditEntries) && data.auditEntries.length > 0) {
+        recordLocalAuditEntries(data.auditEntries);
+      }
+
+      setSelectionMap((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
+      setRemarksMap((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
+      setPendingConfirm(null);
+
+      window.dispatchEvent(new CustomEvent('mismatch_resolved', { detail: { poNo: itemPoNo, mrNo: resolvedMrNo || undefined } }));
+      window.dispatchEvent(
+        new CustomEvent('app-data-updated', {
+          detail: {
+            table: 'material_mismatch',
+            tables: [
+              'material_mismatch',
+              'sauda_check_point',
+              'temporary_material_received',
+              'final_arrival',
+              'material_inspection',
+              'mill_inspection_master',
+              'purchase_master',
+              'sauda_master',
+              'app_audit_logs',
+            ],
+          },
+        })
+      );
+
+      // Revalidate and refresh fresh records from database
+      await loadMismatches();
+
+      const syncedLabels = Array.isArray(data.updatedTables) && data.updatedTables.length > 0
+        ? ` Synced ${Array.from(new Set(data.updatedTables.map((u: any) => u.field))).join(' & ')} across ${Array.from(new Set(data.updatedTables.map((u: any) => u.table))).length} table(s).`
+        : '';
+
+      setSuccessToast(
+        `Purchase Order [${itemPoNo}]${resolvedMrNo ? ` (MR: ${resolvedMrNo})` : ''} Material Mismatch approved by ${data.approvalLevel || approvalLevel}.${syncedLabels}`
+      );
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (err: any) {
+      setErrorToast(err?.message || 'Unable to complete approval. No database changes were saved.');
+      setPendingConfirm(null);
+    } finally {
+      setResolvingId(null);
+    }
   };
 
   const normalizeItemDateYmd = (rawDate?: string): string => {
@@ -1977,6 +1931,22 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
             <span>{successToast}</span>
           </div>
         )}
+        {errorToast && (
+          <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg flex items-center justify-between gap-2 text-xs font-bold text-rose-800 shadow-xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>{errorToast}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorToast(null)}
+              className="text-rose-500 hover:text-rose-800 p-0.5 rounded"
+              aria-label="Dismiss error"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Main Content Area */}
         {variant === 'material' ? (
@@ -2001,6 +1971,13 @@ export default function MismatchCase({ onClose, variant = 'satta' }: { onClose?:
             remarksMap={remarksMap}
             setRemarksMap={setRemarksMap}
             handleResolve={handleResolve}
+            selectionMap={selectionMap}
+            onSelectSource={handleSelectMismatchSource}
+            rowValidationErrors={rowValidationErrors}
+            resolvingId={resolvingId}
+            pendingConfirm={pendingConfirm}
+            onCancelConfirm={() => { if (!resolvingId) setPendingConfirm(null); }}
+            onConfirmApprove={handleConfirmApprove}
             pendingTillCutoffCount={pendingTillCutoffItems.length}
             cutoffDate={ONE_TIME_APPROVAL_CUTOFF_DATE}
             isBulkApproving={isBulkApproving}
