@@ -97,98 +97,37 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
           width: 7px;
           height: 11px;
         }
-        .inspection-details-table th {
-          padding: 8px 5px !important;
-          font-size: 12px !important;
-          line-height: 1.25 !important;
-        }
-        .inspection-details-table td {
-          padding: 6px 4px !important;
-          font-size: 12px !important;
-        }
       `}</style>
       <div className="table-scroll overflow-auto max-h-[calc(100vh-180px)] border-t border-slate-200">
-        <table className="inspection-details-table table-fixed w-[4505px] text-xs border-separate border-spacing-0" onKeyDown={handleKeyDown}>
-          <colgroup>
-            {/* Frozen columns: Srl No. through Unit (total = 730px) */}
-            <col className="w-[42px]" />
-            <col className="w-[86px]" />
-            <col className="w-[58px]" />
-            <col className="w-[86px]" />
-            <col className="w-[64px]" />
-            <col className="w-[68px]" />
-            <col className="w-[64px]" />
-            <col className="w-[68px]" />
-            <col className="w-[54px]" />
-            <col className="w-[74px]" />
-            <col className="w-[66px]" />
-            {/* Scrollable columns after Unit (3775px) */}
-            <col className="w-[130px]" />
-            <col className="w-[130px]" />
-            <col className="w-[130px]" />
-            <col className="w-[120px]" />
-            <col className="w-[120px]" />
-            <col className="w-[130px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[140px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[100px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[100px]" />
-            <col className="w-[90px]" />
-            <col className="w-[130px]" />
-            <col className="w-[125px]" />
-            <col className="w-[140px]" />
-            <col className="w-[140px]" />
-            <col className="w-[70px]" />
-          </colgroup>
+        <table className="min-w-[4300px] w-full text-xs border-separate border-spacing-0" onKeyDown={handleKeyDown}>
           <thead>
             <tr className="bg-[#1e3a8a] text-white text-[12px] font-bold">
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-0 bg-[#1e3a8a] z-30">Srl No.</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[42px] bg-[#1e3a8a] z-30">Arrival Grade</th>
-              <th colSpan={2} className="border-r border-b border-white/20 text-center sticky left-[128px] bg-[#1e3a8a] z-30">Stock Grade</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[272px] bg-[#1e3a8a] z-30">Area</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[336px] bg-[#1e3a8a] z-30">Agency</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[404px] bg-[#1e3a8a] z-30">Marks</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[468px] bg-[#1e3a8a] z-30">Crop Year</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[536px] bg-[#1e3a8a] z-30">Lot</th>
-              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[590px] bg-[#1e3a8a] z-30">Quantity</th>
-              <th rowSpan={2} className="border-r-2 border-r-[#E85A5A] border-b border-white/30 text-center sticky left-[664px] bg-[#1e3a8a] z-30 shadow-[4px_0_8px_-2px_rgba(15,23,42,0.18)]">Unit</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Challan Gross Wt. MT.</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Receipt Gross Wt. MT.</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Gross Weight (Batch)</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-gradient-to-b from-[#065f46] to-[#D94B5A] text-white font-extrabold shadow-inner">
+              <th rowSpan={2} style={{ left: 0, width: 50, minWidth: 50, maxWidth: 50 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Srl No.</th>
+              <th rowSpan={2} style={{ left: 50, width: 120, minWidth: 120, maxWidth: 120 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Arrival Grade</th>
+              <th colSpan={2} style={{ left: 170, width: 210, minWidth: 210, maxWidth: 210 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Stock Grade</th>
+              <th rowSpan={2} style={{ left: 380, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Area</th>
+              <th rowSpan={2} style={{ left: 480, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Agency</th>
+              <th rowSpan={2} style={{ left: 580, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Marks</th>
+              <th rowSpan={2} style={{ left: 680, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Crop Year</th>
+              <th rowSpan={2} style={{ left: 780, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Lot</th>
+              <th rowSpan={2} style={{ left: 880, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Quantity</th>
+              <th rowSpan={2} style={{ left: 980, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.3)]">Unit</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px]">Challan Gross Wt. MT.</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px]">Receipt Gross Wt. MT.</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px]">Gross Weight (Batch)</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[120px] bg-gradient-to-b from-[#065f46] to-[#D94B5A] text-white font-extrabold shadow-inner">
                 <div className="flex flex-col items-center justify-center gap-0.5">
                   <span>Add Weight</span>
                   <span className="text-[9px] font-semibold text-emerald-200">M.Ton</span>
                 </div>
               </th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-gradient-to-b from-[#991b1b] to-[#b91c1c] text-white font-extrabold shadow-inner">
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[120px] bg-gradient-to-b from-[#991b1b] to-[#b91c1c] text-white font-extrabold shadow-inner">
                 <div className="flex flex-col items-center justify-center gap-0.5">
                   <span>Less Weight</span>
                   <span className="text-[9px] font-semibold text-rose-200">M.Ton</span>
                 </div>
               </th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-gradient-to-b from-[#3730a3] to-[#4338ca] text-white font-extrabold shadow-inner">
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px] bg-gradient-to-b from-[#3730a3] to-[#4338ca] text-white font-extrabold shadow-inner">
                 <div className="flex flex-col items-center justify-center gap-0.5">
                   <span>Reduced Weight</span>
                   <span className="text-[9px] font-semibold text-indigo-200">M.Ton</span>
@@ -208,8 +147,8 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               <th colSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-[#1d4ed8]">Dust %</th>
               <th colSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-[#1e40af]">NCV %</th>
               <th colSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-[#1d4ed8]">Grade Down %</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Tolerable</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Final Receipt Wt. (Claim)</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[90px]">Tolerable</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[140px]">Final Receipt Wt. (Claim)</th>
               <th colSpan={4} className="p-2 border-r border-b border-emerald-400 text-center bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-black shadow-inner">
                 <div className="flex items-center justify-center gap-1">
                   <Sparkles className="w-3 h-3 text-amber-300 fill-amber-300" />
@@ -218,7 +157,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               </th>
               <th colSpan={3} className="p-2 border-r border-b border-white/20 text-center bg-[#1d4ed8]">Ropes</th>
               <th colSpan={3} className="p-2 border-r border-b border-white/20 text-center bg-[#1e40af]">Chotta &amp; Habi Jabi</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-gradient-to-b from-[#1d4ed8] to-[#1e3a8a] text-amber-300">
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px] bg-gradient-to-b from-[#1d4ed8] to-[#1e3a8a] text-amber-300">
                 <div className="flex flex-col items-center justify-center gap-0.5">
                   <span className="font-black flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
@@ -227,43 +166,43 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
                   <span className="text-[9px] font-semibold text-blue-100 opacity-90">(Show Qty in MT)</span>
                 </div>
               </th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center bg-gradient-to-b from-[#1e40af] to-[#1e3a8a] text-white font-extrabold shadow-inner">
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[125px] bg-gradient-to-b from-[#1e40af] to-[#1e3a8a] text-white font-extrabold shadow-inner">
                 <div className="flex flex-col items-center justify-center gap-0.5">
                   <span>Amount</span>
                   <span className="text-[9px] font-semibold text-amber-300 font-mono">₹ Total</span>
                 </div>
               </th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Remarks</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">JCI Remarks</th>
-              <th rowSpan={2} className="p-2 border-b border-white/20 text-center">Actions</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[140px]">Remarks</th>
+              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[140px]">JCI Remarks</th>
+              <th rowSpan={2} className="p-2 border-b border-white/20 text-center min-w-[70px]">Actions</th>
             </tr>
             <tr className="bg-[#243b68] text-white text-[11px]">
-              <th className="border-r border-b border-white/20 text-center sticky left-[128px] bg-[#243b68] z-30">Code</th>
-              <th className="border-r border-b border-white/20 text-center sticky left-[186px] bg-[#243b68] z-30">Name</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Min</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Max</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Avg</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Min</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Max</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Avg</th>
-              <th className="p-1.5 border-r border-b border-blue-500 text-center bg-blue-900 text-blue-100 font-black" title="Auto-pulled highest value between Lorry Avg and Insp Avg">Act.</th>
-              <th className="p-1.5 border-r border-b border-blue-500 text-center bg-blue-900 text-blue-100 font-black" title="Auto-pulled highest value between Lorry Avg and Insp Avg">Claim</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Act.</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Claim</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Act.</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Claim</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Act.</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Claim</th>
-              <th className="p-1.5 border-r border-b border-emerald-500 text-center bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from Moisture % Act.">Moisture</th>
-              <th className="p-1.5 border-r border-b border-emerald-500 text-center bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from Grade Down % Act.">Gr. Down</th>
-              <th className="p-1.5 border-r border-b border-emerald-500 text-center bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from Dust % Act.">Dust</th>
-              <th className="p-1.5 border-r border-b border-emerald-500 text-center bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from NCV % Act.">NCV</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Weight (Kg)</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Tot. Wt. Grd%</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Grade</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Weight (Kg)</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Tot. Wt. Grd%</th>
-              <th className="p-1.5 border-r border-b border-white/10 text-center">Grade</th>
+              <th style={{ left: 170, width: 90, minWidth: 90, maxWidth: 90 }} className="p-1.5 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Code</th>
+              <th style={{ left: 260, width: 120, minWidth: 120, maxWidth: 120 }} className="p-1.5 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Name</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Min</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Max</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Avg</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Min</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Max</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Avg</th>
+              <th className="p-1.5 border-r border-b border-blue-500 text-center min-w-[90px] bg-blue-900 text-blue-100 font-black" title="Auto-pulled highest value between Lorry Avg and Insp Avg">Act.</th>
+              <th className="p-1.5 border-r border-b border-blue-500 text-center min-w-[90px] bg-blue-900 text-blue-100 font-black" title="Auto-pulled highest value between Lorry Avg and Insp Avg">Claim</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Act.</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Claim</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Act.</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Claim</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Act.</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Claim</th>
+              <th className="p-1.5 border-r border-b border-emerald-500 text-center min-w-[90px] bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from Moisture % Act.">Moisture</th>
+              <th className="p-1.5 border-r border-b border-emerald-500 text-center min-w-[90px] bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from Grade Down % Act.">Gr. Down</th>
+              <th className="p-1.5 border-r border-b border-emerald-500 text-center min-w-[90px] bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from Dust % Act.">Dust</th>
+              <th className="p-1.5 border-r border-b border-emerald-500 text-center min-w-[90px] bg-emerald-800 text-emerald-100 font-black" title="Auto-pulled from NCV % Act.">NCV</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Weight (Kg)</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[100px]">Tot. Wt. Grd%</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Grade</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Weight (Kg)</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[100px]">Tot. Wt. Grd%</th>
+              <th className="p-1.5 border-r border-b border-white/10 text-center min-w-[90px]">Grade</th>
             </tr>
           </thead>
           <tbody className="[&_td]:border-b [&_td]:border-slate-200">
@@ -295,13 +234,17 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
             <tr className="border-r border-emerald-600 p-3 text-center font-extrabold text-white">
               <td
                 colSpan={9}
-                className="text-right font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200 sticky left-0 z-20"
+                style={{ left: 0, width: 880, minWidth: 880, maxWidth: 880 }}
+                className="p-3 text-right font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200 sticky z-20"
               >
                 Summary Totals:
               </td>
               
               {/* Quantity */}
-              <td className="border-x border-emerald-300 bg-emerald-200 text-center font-extrabold text-emerald-950 sticky left-[590px] z-20">
+              <td
+                style={{ left: 880, width: 100, minWidth: 100, maxWidth: 100 }}
+                className="border-x border-emerald-300 bg-emerald-200 p-3 text-center font-extrabold text-emerald-950 sticky z-20"
+              >
                 {detailRows
                   .reduce(
                     (total, item) =>
@@ -312,7 +255,10 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               </td>
 
               {/* Unit */}
-              <td className="text-center font-extrabold text-emerald-900 bg-slate-100 border-r-2 border-r-[#E85A5A] sticky left-[664px] z-20 shadow-[4px_0_8px_-2px_rgba(15,23,42,0.18)]">
+              <td
+                style={{ left: 980, width: 100, minWidth: 100, maxWidth: 100 }}
+                className="p-3 text-center font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-300 sticky z-20 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]"
+              >
               </td>
 
               {/* Challan Gross Wt. MT */}
