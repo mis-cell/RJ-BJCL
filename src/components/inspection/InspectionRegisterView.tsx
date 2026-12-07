@@ -235,6 +235,7 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
                 <th className="p-3">P.O. No.</th>
                 <th className="p-3">Supplier</th>
                 <th className="p-3">Broker</th>
+                <th className="p-3">Lorry Number</th>
                 <th className="p-3 text-right">Moisture %</th>
                 <th className="p-3 text-right">Deduction (₹)</th>
                 <th
@@ -256,13 +257,13 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="text-center py-10 text-slate-400 font-medium">
+                  <td colSpan={11} className="text-center py-10 text-slate-400 font-medium">
                     Loading inspection records...
                   </td>
                 </tr>
               ) : paginatedRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="text-center py-10 text-slate-400 font-medium">
+                  <td colSpan={11} className="text-center py-10 text-slate-400 font-medium">
                     No inspection records found.
                   </td>
                 </tr>
@@ -319,6 +320,7 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
                     </td>
                     <td className={`p-3 font-bold uppercase truncate max-w-[160px] ${isReturnRow ? "text-red-950" : ""}`}>{r.supplier_name || "-"}</td>
                     <td className={`p-3 uppercase truncate max-w-[140px] ${isReturnRow ? "text-red-900 font-semibold" : "text-slate-600"}`}>{r.broker_name || "-"}</td>
+                    <td className={`p-3 font-mono uppercase whitespace-nowrap ${isReturnRow ? "text-red-900 font-semibold" : "text-slate-700"}`}>{r.lorry_number || recAny.lorry_no || "-"}</td>
                     <td className={`p-3 text-right font-mono font-bold ${isReturnRow ? "text-red-900" : "text-emerald-800"}`}>{Math.round(r.claim_moisture) ? `${Math.round(r.claim_moisture)}%` : "-"}</td>
                     <td className={`p-3 text-right font-mono ${isReturnRow ? "text-red-900 font-bold" : "text-amber-800"}`}>{formatIndianCurrency(r.deduction_amount || 0)}</td>
                     <td className="p-3 text-center">

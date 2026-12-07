@@ -548,7 +548,7 @@ export function useInspectionLogic() {
           if (!existing.po_date && (fa.po_date || fa.date)) existing.po_date = fa.po_date || fa.date;
           if (!existing.supplier_name && (fa.supplier || fa.challan_supplier)) existing.supplier_name = fa.supplier || fa.challan_supplier;
           if (!existing.broker_name && fa.broker) existing.broker_name = fa.broker;
-          if (!existing.lorry_number && fa.lorry_number) existing.lorry_number = fa.lorry_number;
+          if (!existing.lorry_number && (fa.lorry_number || fa.lorry_no)) existing.lorry_number = fa.lorry_number || fa.lorry_no;
           if (!existing.arrival_no && fa.final_arrival_no) existing.arrival_no = fa.final_arrival_no;
           const faArrDate = sanitizeDate(fa.date || fa.arrival_date || fa.final_arrival_date);
           if (faArrDate) {
