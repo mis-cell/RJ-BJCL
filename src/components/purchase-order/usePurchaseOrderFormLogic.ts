@@ -712,7 +712,7 @@ export function usePurchaseOrderFormLogic({
       contract_date: todayStr,
       rate_detail: '',
       delivery_schedule: '',
-      terms_condition: '',
+      terms_condition: 'Penalty Rs 5/- perday',
       remarks: 'Area, Agency Grade, Grade differential can change as per market.',
       po_identification: 'Direct Advance Payment',
       b_rate: defaultBRate,
