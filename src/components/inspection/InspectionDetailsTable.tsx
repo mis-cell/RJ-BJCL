@@ -113,7 +113,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
           onKeyDown={handleKeyDown}
         >
           <colgroup>
-            {/* Frozen Columns: Srl No. through Unit (11 columns = 1080px) */}
+            {/* Frozen Columns: Srl No. through Area (5 columns = 480px) */}
             <col style={{ width: 50 }} />
             <col style={{ width: 120 }} />
             <col style={{ width: 90 }} />
@@ -177,13 +177,13 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               <th rowSpan={2} style={{ left: 0, width: 50, minWidth: 50, maxWidth: 50 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Srl No.</th>
               <th rowSpan={2} style={{ left: 50, width: 120, minWidth: 120, maxWidth: 120 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Arrival Grade</th>
               <th colSpan={2} style={{ left: 170, width: 210, minWidth: 210, maxWidth: 210 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Stock Grade</th>
-              <th rowSpan={2} style={{ left: 380, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Area</th>
-              <th rowSpan={2} style={{ left: 480, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Agency</th>
-              <th rowSpan={2} style={{ left: 580, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Marks</th>
-              <th rowSpan={2} style={{ left: 680, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Crop Year</th>
-              <th rowSpan={2} style={{ left: 780, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Lot</th>
-              <th rowSpan={2} style={{ left: 880, width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30">Quantity</th>
-              <th rowSpan={2} style={{ left: 980, width: 100, minWidth: 100, maxWidth: 100, boxShadow: "4px 0 6px -2px rgba(0, 0, 0, 0.22)" }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.3)]">Unit</th>
+              <th rowSpan={2} style={{ left: 380, width: 100, minWidth: 100, maxWidth: 100, boxShadow: "4px 0 6px -2px rgba(0, 0, 0, 0.22)" }} className="p-2 border-r border-b border-white/20 text-center sticky bg-[#1e3a8a] z-30 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.3)]">Area</th>
+              <th rowSpan={2} style={{ width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center">Agency</th>
+              <th rowSpan={2} style={{ width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center">Marks</th>
+              <th rowSpan={2} style={{ width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center">Crop Year</th>
+              <th rowSpan={2} style={{ width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center">Lot</th>
+              <th rowSpan={2} style={{ width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center">Quantity</th>
+              <th rowSpan={2} style={{ width: 100, minWidth: 100, maxWidth: 100 }} className="p-2 border-r border-b border-white/20 text-center">Unit</th>
               <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px]">Challan Gross Wt. MT.</th>
               <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px]">Receipt Gross Wt. MT.</th>
               <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center min-w-[130px]">Gross Weight (Batch)</th>
@@ -305,17 +305,21 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
             {/* Final Receipt Total Row */}
             <tr className="border-r border-emerald-600 p-3 text-center font-extrabold text-white">
               <td
-                colSpan={9}
-                style={{ left: 0, width: 880, minWidth: 880, maxWidth: 880, paddingRight: 14 }}
-                className="p-3 text-right font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200 sticky z-20"
+                colSpan={5}
+                style={{ left: 0, width: 480, minWidth: 480, maxWidth: 480, boxShadow: "4px 0 6px -2px rgba(0, 0, 0, 0.14)" }}
+                className="p-3 bg-slate-100 border-r border-slate-300 sticky z-20 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]"
+              />
+              <td
+                colSpan={4}
+                style={{ paddingRight: 14 }}
+                className="p-3 text-right font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200"
               >
                 Summary Totals:
               </td>
               
               {/* Quantity */}
               <td
-                style={{ left: 880, width: 100, minWidth: 100, maxWidth: 100 }}
-                className="border-x border-emerald-300 bg-emerald-200 p-3 text-center font-extrabold text-emerald-950 sticky z-20"
+                className="border-x border-emerald-300 bg-emerald-200 p-3 text-center font-extrabold text-emerald-950"
               >
                 {detailRows
                   .reduce(
@@ -328,8 +332,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
 
               {/* Unit */}
               <td
-                style={{ left: 980, width: 100, minWidth: 100, maxWidth: 100, boxShadow: "4px 0 6px -2px rgba(0, 0, 0, 0.14)" }}
-                className="p-3 text-center font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-300 sticky z-20 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]"
+                className="p-3 text-center font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200"
               >
               </td>
 
