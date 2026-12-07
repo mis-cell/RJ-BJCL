@@ -97,23 +97,32 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
           width: 7px;
           height: 11px;
         }
+        .inspection-details-table th {
+          padding: 8px 5px !important;
+          font-size: 12px !important;
+          line-height: 1.25 !important;
+        }
+        .inspection-details-table td {
+          padding: 6px 4px !important;
+          font-size: 12px !important;
+        }
       `}</style>
       <div className="table-scroll overflow-auto max-h-[calc(100vh-180px)] border-t border-slate-200">
-        <table className="table-fixed w-[4855px] text-xs border-separate border-spacing-0" onKeyDown={handleKeyDown}>
+        <table className="inspection-details-table table-fixed w-[4505px] text-xs border-separate border-spacing-0" onKeyDown={handleKeyDown}>
           <colgroup>
-            {/* Frozen columns: Srl No. through Unit (total = 1080px) */}
-            <col className="w-[50px]" />
-            <col className="w-[120px]" />
-            <col className="w-[90px]" />
-            <col className="w-[120px]" />
-            <col className="w-[100px]" />
-            <col className="w-[100px]" />
-            <col className="w-[100px]" />
-            <col className="w-[100px]" />
-            <col className="w-[100px]" />
-            <col className="w-[100px]" />
-            <col className="w-[100px]" />
-            {/* Scrollable columns after Unit */}
+            {/* Frozen columns: Srl No. through Unit (total = 730px) */}
+            <col className="w-[42px]" />
+            <col className="w-[86px]" />
+            <col className="w-[58px]" />
+            <col className="w-[86px]" />
+            <col className="w-[64px]" />
+            <col className="w-[68px]" />
+            <col className="w-[64px]" />
+            <col className="w-[68px]" />
+            <col className="w-[54px]" />
+            <col className="w-[74px]" />
+            <col className="w-[66px]" />
+            {/* Scrollable columns after Unit (3775px) */}
             <col className="w-[130px]" />
             <col className="w-[130px]" />
             <col className="w-[130px]" />
@@ -154,16 +163,16 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
           </colgroup>
           <thead>
             <tr className="bg-[#1e3a8a] text-white text-[12px] font-bold">
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-0 bg-[#1e3a8a] z-20">Srl No.</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[50px] bg-[#1e3a8a] z-20">Arrival Grade</th>
-              <th colSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[170px] bg-[#1e3a8a] z-20">Stock Grade</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[380px] bg-[#1e3a8a] z-20">Area</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[480px] bg-[#1e3a8a] z-20">Agency</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[580px] bg-[#1e3a8a] z-20">Marks</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[680px] bg-[#1e3a8a] z-20">Crop Year</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[780px] bg-[#1e3a8a] z-20">Lot</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center sticky left-[880px] bg-[#1e3a8a] z-20">Quantity</th>
-              <th rowSpan={2} className="p-2 border-r border-b border-white/30 text-center sticky left-[980px] bg-[#1e3a8a] z-20 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.3)]">Unit</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-0 bg-[#1e3a8a] z-30">Srl No.</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[42px] bg-[#1e3a8a] z-30">Arrival Grade</th>
+              <th colSpan={2} className="border-r border-b border-white/20 text-center sticky left-[128px] bg-[#1e3a8a] z-30">Stock Grade</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[272px] bg-[#1e3a8a] z-30">Area</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[336px] bg-[#1e3a8a] z-30">Agency</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[404px] bg-[#1e3a8a] z-30">Marks</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[468px] bg-[#1e3a8a] z-30">Crop Year</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[536px] bg-[#1e3a8a] z-30">Lot</th>
+              <th rowSpan={2} className="border-r border-b border-white/20 text-center sticky left-[590px] bg-[#1e3a8a] z-30">Quantity</th>
+              <th rowSpan={2} className="border-r-2 border-r-[#E85A5A] border-b border-white/30 text-center sticky left-[664px] bg-[#1e3a8a] z-30 shadow-[4px_0_8px_-2px_rgba(15,23,42,0.18)]">Unit</th>
               <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Challan Gross Wt. MT.</th>
               <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Receipt Gross Wt. MT.</th>
               <th rowSpan={2} className="p-2 border-r border-b border-white/20 text-center">Gross Weight (Batch)</th>
@@ -229,8 +238,8 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               <th rowSpan={2} className="p-2 border-b border-white/20 text-center">Actions</th>
             </tr>
             <tr className="bg-[#243b68] text-white text-[11px]">
-              <th className="p-1.5 border-r border-b border-white/20 text-center sticky left-[170px] bg-[#243b68] z-20">Code</th>
-              <th className="p-1.5 border-r border-b border-white/20 text-center sticky left-[260px] bg-[#243b68] z-20">Name</th>
+              <th className="border-r border-b border-white/20 text-center sticky left-[128px] bg-[#243b68] z-30">Code</th>
+              <th className="border-r border-b border-white/20 text-center sticky left-[186px] bg-[#243b68] z-30">Name</th>
               <th className="p-1.5 border-r border-b border-white/10 text-center">Min</th>
               <th className="p-1.5 border-r border-b border-white/10 text-center">Max</th>
               <th className="p-1.5 border-r border-b border-white/10 text-center">Avg</th>
@@ -286,13 +295,13 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
             <tr className="border-r border-emerald-600 p-3 text-center font-extrabold text-white">
               <td
                 colSpan={9}
-                className="p-3 text-right font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200 sticky left-0 z-10"
+                className="text-right font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-200 sticky left-0 z-20"
               >
                 Summary Totals:
               </td>
               
               {/* Quantity */}
-              <td className="border-x border-emerald-300 bg-emerald-200 p-3 text-center font-extrabold text-emerald-950 sticky left-[880px] z-10">
+              <td className="border-x border-emerald-300 bg-emerald-200 text-center font-extrabold text-emerald-950 sticky left-[590px] z-20">
                 {detailRows
                   .reduce(
                     (total, item) =>
@@ -303,7 +312,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
               </td>
 
               {/* Unit */}
-              <td className="p-3 text-center font-extrabold text-emerald-900 bg-slate-100 border-r border-slate-300 sticky left-[980px] z-10 shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]">
+              <td className="text-center font-extrabold text-emerald-900 bg-slate-100 border-r-2 border-r-[#E85A5A] sticky left-[664px] z-20 shadow-[4px_0_8px_-2px_rgba(15,23,42,0.18)]">
               </td>
 
               {/* Challan Gross Wt. MT */}
@@ -389,6 +398,9 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
                   )
                   .toFixed(3)}
               </td>
+
+              {/* Trailing spacer columns for Settlement, Ropes, Chotta, Premium, Amount, Remarks, JCI Remarks, Actions */}
+              <td colSpan={15} className="bg-slate-100"></td>
             </tr>
           </tbody>
         </table>

@@ -77,8 +77,8 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
   return (
     <tr className={`border-b border-slate-200 ${index % 2 === 0 ? "bg-white" : "bg-slate-50/60"} ${row.expanded ? "bg-blue-50/50" : ""}`}>
       {/* Srl No */}
-      <td className={`p-2 border-r border-slate-200 text-center font-extrabold text-slate-700 sticky left-0 z-10 ${stickyBgClass}`}>
-        <div className="flex items-center justify-center gap-1">
+      <td className={`border-r border-slate-200 text-center font-extrabold text-slate-700 sticky left-0 z-20 ${stickyBgClass}`}>
+        <div className="flex items-center justify-center gap-0.5">
           <span>{index + 1}</span>
           {row.is_auto && (
             <span title="Auto-filled from Arrival / PO">
@@ -89,7 +89,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Arrival Grade */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[50px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[42px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isArrivalGradeBlocked}
@@ -97,12 +97,12 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isArrivalGradeBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.arrival_grade || ""}
           onChange={(e) => !isArrivalGradeBlocked && onDetailChange(index, "arrival_grade", e.target.value)}
-          className={getFieldInputStyle(isArrivalGradeBlocked)}
+          className={getFieldInputStyle(isArrivalGradeBlocked, "!px-1.5")}
         />
       </td>
 
       {/* Stock Grade Code & Name */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[170px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[128px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isStockGradeCodeBlocked}
@@ -110,10 +110,10 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isStockGradeCodeBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.stock_grade_code || ""}
           onChange={(e) => !isStockGradeCodeBlocked && onDetailChange(index, "stock_grade_code", e.target.value)}
-          className={getFieldInputStyle(isStockGradeCodeBlocked)}
+          className={getFieldInputStyle(isStockGradeCodeBlocked, "!px-1")}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[260px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[186px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isStockGradeNameBlocked}
@@ -121,12 +121,12 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isStockGradeNameBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.stock_grade_name || ""}
           onChange={(e) => !isStockGradeNameBlocked && onDetailChange(index, "stock_grade_name", e.target.value)}
-          className={getFieldInputStyle(isStockGradeNameBlocked)}
+          className={getFieldInputStyle(isStockGradeNameBlocked, "!px-1.5")}
         />
       </td>
 
       {/* Area & Agency */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[380px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[272px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isAreaBlocked}
@@ -134,10 +134,10 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isAreaBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.area || ""}
           onChange={(e) => !isAreaBlocked && onDetailChange(index, "area", e.target.value)}
-          className={getFieldInputStyle(isAreaBlocked)}
+          className={getFieldInputStyle(isAreaBlocked, "!px-1")}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[480px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[336px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isAgencyBlocked}
@@ -145,12 +145,12 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isAgencyBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.agency || ""}
           onChange={(e) => !isAgencyBlocked && onDetailChange(index, "agency", e.target.value)}
-          className={getFieldInputStyle(isAgencyBlocked)}
+          className={getFieldInputStyle(isAgencyBlocked, "!px-1")}
         />
       </td>
 
       {/* Marks, Crop Year, Lot */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[580px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[404px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isMarksBlocked}
@@ -158,10 +158,10 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isMarksBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.marks || ""}
           onChange={(e) => !isMarksBlocked && onDetailChange(index, "marks", e.target.value)}
-          className={getFieldInputStyle(isMarksBlocked)}
+          className={getFieldInputStyle(isMarksBlocked, "!px-1")}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[680px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[468px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isCropYearBlocked}
@@ -169,10 +169,10 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isCropYearBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.crop_year || ""}
           onChange={(e) => !isCropYearBlocked && onDetailChange(index, "crop_year", e.target.value)}
-          className={getFieldInputStyle(isCropYearBlocked)}
+          className={getFieldInputStyle(isCropYearBlocked, "!px-1")}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[780px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[536px] z-20 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isLotBlocked}
@@ -180,12 +180,12 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           title={isLotBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
           value={row.lot || ""}
           onChange={(e) => !isLotBlocked && onDetailChange(index, "lot", e.target.value)}
-          className={getFieldInputStyle(isLotBlocked)}
+          className={getFieldInputStyle(isLotBlocked, "!px-1")}
         />
       </td>
 
       {/* Quantity & Unit */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[880px] z-10 ${stickyBgClass}`}>
+      <td className={`border-r border-slate-200 sticky left-[590px] z-20 ${stickyBgClass}`}>
         <div className="flex flex-col gap-0.5">
           <input
             type="number"
@@ -199,14 +199,14 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
               const val = e.target.value === "" ? "" : Number(e.target.value);
               onDetailChange(index, "quantity", val);
             }}
-            className={getFieldInputStyle(isQuantityBlocked, "font-bold font-mono text-right")}
+            className={getFieldInputStyle(isQuantityBlocked, "font-bold font-mono text-right !px-1")}
           />
-          <span className="text-[9px] text-slate-500 font-medium">
+          <span className="text-[9px] text-slate-500 font-medium whitespace-nowrap">
             ≈ {calculateQtyInMt(row).toFixed(3)} MT
           </span>
         </div>
       </td>
-      <td className={`p-1.5 border-r border-slate-300 sticky left-[980px] z-10 ${stickyBgClass} shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]`}>
+      <td className={`border-r-2 border-r-[#E85A5A] sticky left-[664px] z-20 ${stickyBgClass} shadow-[4px_0_8px_-2px_rgba(15,23,42,0.18)]`}>
         <div className="flex flex-col gap-0.5">
           <input
             type="text"
@@ -215,7 +215,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
             title={isUnitBlocked ? "Auto-populated (Manual edit blocked)" : undefined}
             value={row.unit || (headerForm as any).unit_name || "BALES"}
             onChange={(e) => !isUnitBlocked && onDetailChange(index, "unit", e.target.value.toUpperCase())}
-            className={getFieldInputStyle(isUnitBlocked, "text-center uppercase font-bold")}
+            className={getFieldInputStyle(isUnitBlocked, "text-center uppercase font-bold !px-1")}
           />
         </div>
       </td>
