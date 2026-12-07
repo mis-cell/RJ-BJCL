@@ -120,7 +120,7 @@ export function FinalArrivalDataTable({
                 <th className="px-3 border-r border-[#D94B5A] font-bold text-center w-20 whitespace-nowrap">Unit</th>
                 <th className="px-3 border-r border-[#D94B5A] font-bold text-right w-20 whitespace-nowrap">Qty</th>
                 <th className="px-3 border-r border-[#D94B5A] font-bold text-right w-24 text-amber-200 whitespace-nowrap">Weight</th>
-                <th className="px-3 font-bold text-center w-24 whitespace-nowrap">Actions</th>
+                <th className="px-2.5 font-bold text-center w-[160px] min-w-[160px] whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 font-mono text-xs">
@@ -321,66 +321,59 @@ export function FinalArrivalDataTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="text-center px-1.5" onClick={(e) => e.stopPropagation()}>
+                    <td className="text-center px-2.5 py-1 whitespace-nowrap align-middle w-[160px] min-w-[160px]" onClick={(e) => e.stopPropagation()}>
                       {isVoid ? (
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex items-center justify-center gap-1.5 flex-nowrap">
                           <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold text-[10px] uppercase border border-red-200">VOID</span>
                           {canEditOrDelete() && (
                             <button
+                              type="button"
                               onClick={(e) => { e.stopPropagation(); onDeleteRecord(r.final_arrival_id, r.final_arrival_no); }}
-                              className="p-1 text-red-600 hover:text-red-800 hover:bg-black/10 rounded transition-colors cursor-pointer"
+                              className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50/80 text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 hover:shadow-xs transition-all cursor-pointer"
                               title="Delete Permanently"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-[17px] h-[17px]" />
                             </button>
                           )}
                         </div>
                       ) : (
-                        <div className="flex justify-center gap-1.5">
-                          <button 
-                            onClick={() => onViewSlip(r)} 
-                            className={cn(
-                              "p-1 hover:bg-black/15 rounded transition-colors cursor-pointer",
-                              isSelected ? "text-red-200 hover:text-white" : "text-red-600 hover:text-red-800"
-                            )}
+                        <div className="flex items-center justify-center gap-1.5 flex-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => onViewSlip(r)}
+                            className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-rose-200 bg-rose-50/80 text-rose-600 hover:bg-rose-600 hover:text-white hover:border-rose-600 hover:shadow-xs transition-all cursor-pointer"
                             title="Open Detail Voucher Slip"
                           >
-                            <FileText className="w-3.5 h-3.5" />
+                            <FileText className="w-[17px] h-[17px]" />
                           </button>
-                          <button 
-                            onClick={() => onPrintSlip(r)} 
-                            className={cn(
-                              "p-1 hover:bg-black/15 rounded transition-colors cursor-pointer",
-                              isSelected ? "text-indigo-200 hover:text-white" : "text-indigo-600 hover:text-indigo-800"
-                            )}
+                          <button
+                            type="button"
+                            onClick={() => onPrintSlip(r)}
+                            className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-indigo-200 bg-indigo-50/80 text-indigo-600 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-xs transition-all cursor-pointer"
                             title="Print Arrival Slip"
                           >
-                            <Printer className="w-3.5 h-3.5" />
+                            <Printer className="w-[17px] h-[17px]" />
                           </button>
                           {canEditOrDelete() && (
                             <>
-                              <button 
+                              <button
+                                type="button"
                                 onClick={() => {
                                   if (!enforceEditOrDeletePermission("Edit")) return;
                                   onEditRecord(r);
-                                }} 
-                                className={cn(
-                                  "p-1 hover:bg-black/15 rounded transition-colors cursor-pointer",
-                                  isSelected ? "text-blue-200 hover:text-white" : "text-blue-600 hover:text-blue-800"
-                                )}
+                                }}
+                                className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-blue-200 bg-blue-50/80 text-blue-600 hover:bg-blue-600 hover:text-white hover:border-blue-600 hover:shadow-xs transition-all cursor-pointer"
                                 title="Edit Record"
                               >
-                                <Edit className="w-3.5 h-3.5" />
+                                <Edit className="w-[17px] h-[17px]" />
                               </button>
-                              <button 
-                                onClick={() => onDeleteRecord(r.final_arrival_id, r.final_arrival_no)} 
-                                className={cn(
-                                  "p-1 hover:bg-black/15 rounded transition-colors cursor-pointer",
-                                  isSelected ? "text-gray-200 hover:text-white" : "text-red-600 hover:text-red-800"
-                                )}
+                              <button
+                                type="button"
+                                onClick={() => onDeleteRecord(r.final_arrival_id, r.final_arrival_no)}
+                                className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50/80 text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 hover:shadow-xs transition-all cursor-pointer"
                                 title="Cancel Record"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-[17px] h-[17px]" />
                               </button>
                             </>
                           )}

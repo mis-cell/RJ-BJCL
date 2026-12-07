@@ -126,7 +126,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Area & Agency */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[380px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[380px] z-10 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isAreaBlocked}
@@ -137,7 +137,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           className={getFieldInputStyle(isAreaBlocked)}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[480px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[480px] z-10 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isAgencyBlocked}
@@ -150,7 +150,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Marks, Crop Year, Lot */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[580px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[580px] z-10 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isMarksBlocked}
@@ -161,7 +161,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           className={getFieldInputStyle(isMarksBlocked)}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[680px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[680px] z-10 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isCropYearBlocked}
@@ -172,7 +172,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           className={getFieldInputStyle(isCropYearBlocked)}
         />
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[780px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[780px] z-10 ${stickyBgClass}`}>
         <input
           type="text"
           readOnly={isLotBlocked}
@@ -185,7 +185,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
       </td>
 
       {/* Quantity & Unit */}
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[880px] z-10 min-w-[100px] w-[100px] ${stickyBgClass}`}>
+      <td className={`p-1.5 border-r border-slate-200 sticky left-[880px] z-10 ${stickyBgClass}`}>
         <div className="flex flex-col gap-0.5">
           <input
             type="number"
@@ -206,7 +206,7 @@ export const InspectionDetailRowItem: React.FC<InspectionDetailRowItemProps> = m
           </span>
         </div>
       </td>
-      <td className={`p-1.5 border-r border-slate-200 sticky left-[980px] z-10 min-w-[100px] w-[100px] ${stickyBgClass} shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]`}>
+      <td className={`p-1.5 border-r border-slate-300 sticky left-[980px] z-10 ${stickyBgClass} shadow-[3px_0_5px_-2px_rgba(0,0,0,0.12)]`}>
         <div className="flex flex-col gap-0.5">
           <input
             type="text"
