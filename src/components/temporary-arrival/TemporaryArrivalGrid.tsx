@@ -274,7 +274,7 @@ export const TemporaryArrivalGrid: React.FC<TemporaryArrivalGridProps> = ({
                     type="number"
                     step="1"
                     placeholder=""
-                    value={detail.quantity_chln !== undefined && detail.quantity_chln !== null ? detail.quantity_chln : ''}
+                    value={detail.quantity_chln !== undefined && detail.quantity_chln !== null ? detail.quantity_chln : 0}
                     onChange={(e) => {
                       const val = e.target.value;
                       onDetailChange(idx, 'quantity_chln', val === '' ? 0 : Number(val));
@@ -289,7 +289,7 @@ export const TemporaryArrivalGrid: React.FC<TemporaryArrivalGridProps> = ({
                     type="number"
                     step="1"
                     placeholder=""
-                    value={detail.quantity_rcpt !== undefined && detail.quantity_rcpt !== null ? detail.quantity_rcpt : ''}
+                    value={detail.quantity_rcpt !== undefined && detail.quantity_rcpt !== null ? detail.quantity_rcpt : 0}
                     onChange={(e) => {
                       const val = e.target.value;
                       onDetailChange(idx, 'quantity_rcpt', val === '' ? 0 : Number(val));
