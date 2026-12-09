@@ -62,7 +62,7 @@ export const InspectionDeductionsTable: React.FC<InspectionDeductionsTableProps>
           <button
             type="button"
             onClick={onAddDeductionRow}
-            className="flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 bg-yellow-400 hover:bg-yellow-500 text-black border-2 border-yellow-700 rounded-md text-xs font-bold shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Deduction</span>
