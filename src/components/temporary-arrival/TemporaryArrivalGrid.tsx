@@ -48,7 +48,7 @@ export const TemporaryArrivalGrid: React.FC<TemporaryArrivalGridProps> = ({
           <button
             type="button"
             onClick={onAddRow}
-            className="bg-yellow-400 hover:bg-[#D94B5A] text-white font-bold px-2.5 py-0.5 text-[10px] rounded flex items-center gap-1 cursor-pointer active:scale-95 shadow-xs border border-yellow-300/40"
+            className="bg-yellow-400 hover:bg-[#D94B5A] text-black font-bold px-2.5 py-0.5 text-[10px] rounded flex items-center gap-1 cursor-pointer active:scale-95 shadow-xs border border-yellow-300/40"
           >
             + Add Row
           </button>
