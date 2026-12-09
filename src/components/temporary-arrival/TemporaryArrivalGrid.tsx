@@ -88,7 +88,7 @@ export const TemporaryArrivalGrid: React.FC<TemporaryArrivalGridProps> = ({
               <tr key={idx} className="hover:bg-slate-50 transition-colors h-7 text-[10.5px]">
                 {/* Srl */}
                 <td className="p-1 text-center font-bold text-gray-900 border border-gray-300 bg-slate-100 w-10">
-                  {detail.srl_no}
+                  {idx === 0 ? '1' : detail.srl_no}
                 </td>
 
                 {/* Receipt Grade Code */}
