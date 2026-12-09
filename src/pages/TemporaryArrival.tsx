@@ -75,8 +75,8 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
         challan_marka_code: '',
         challan_marka_name: '',
         netto_pnto: 0,
-        quantity_chln: 0,
-        quantity_rcpt: 0,
+        quantity_chln: '',
+        quantity_rcpt: '',
         phota: '',
         remarks: ''
       }
