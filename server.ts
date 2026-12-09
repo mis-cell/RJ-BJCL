@@ -1,6 +1,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import aiGatewayRouter from "./src/lib/ai-gateway.ts";
@@ -3023,15 +3024,44 @@ async function startServer() {
         txStarted = true;
 
         const schemaColsCache = new Map<string, Set<string>>();
-        const getTableCols = async (tableName: string): Promise<Set<string>> => {
-          if (schemaColsCache.has(tableName)) return schemaColsCache.get(tableName)!;
+        const schemaMetaCache = new Map<
+          string,
+          Map<string, { dataType: string; udtName: string; hasDefault: boolean; isIdentity: boolean; isNullable: boolean }>
+        >();
+
+        const getTableColMeta = async (tableName: string) => {
+          if (schemaMetaCache.has(tableName)) return schemaMetaCache.get(tableName)!;
           const colRes = await client.query(
-            `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`,
+            `SELECT column_name, data_type, udt_name, column_default, is_identity, is_nullable
+             FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = $1`,
             [tableName]
           );
-          const cols = new Set<string>((colRes.rows || []).map((r: any) => String(r.column_name)));
+          const meta = new Map<
+            string,
+            { dataType: string; udtName: string; hasDefault: boolean; isIdentity: boolean; isNullable: boolean }
+          >();
+          const cols = new Set<string>();
+          for (const r of colRes.rows || []) {
+            const colName = String(r.column_name);
+            cols.add(colName);
+            meta.set(colName, {
+              dataType: String(r.data_type || "").toLowerCase(),
+              udtName: String(r.udt_name || "").toLowerCase(),
+              hasDefault: r.column_default !== null && String(r.column_default).trim() !== "",
+              isIdentity: String(r.is_identity || "").toUpperCase() === "YES",
+              isNullable: String(r.is_nullable || "").toUpperCase() === "YES",
+            });
+          }
+          schemaMetaCache.set(tableName, meta);
           schemaColsCache.set(tableName, cols);
-          return cols;
+          return meta;
+        };
+
+        const getTableCols = async (tableName: string): Promise<Set<string>> => {
+          if (schemaColsCache.has(tableName)) return schemaColsCache.get(tableName)!;
+          await getTableColMeta(tableName);
+          return schemaColsCache.get(tableName) || new Set<string>();
         };
 
         const updateRowsByPk = async (
@@ -3053,14 +3083,50 @@ async function startServer() {
         };
 
         const insertTableRow = async (tableName: string, payload: Record<string, any>): Promise<number> => {
-          const cols = await getTableCols(tableName);
-          if (cols.size === 0) return 0;
-          const entries = Object.entries(payload).filter(([k, v]) => cols.has(k) && v !== undefined);
+          const meta = await getTableColMeta(tableName);
+          if (meta.size === 0) return 0;
+          const safeTable = tableName.replace(/"/g, "");
+          const enrichedPayload: Record<string, any> = { ...payload };
+
+          for (const autoPkCol of ["log_id", "id"]) {
+            const pkMeta = meta.get(autoPkCol);
+            if (!pkMeta) continue;
+            const currentVal = enrichedPayload[autoPkCol];
+            const isMissing = currentVal === undefined || currentVal === null || String(currentVal).trim() === "";
+            if (!isMissing || pkMeta.hasDefault || pkMeta.isIdentity || pkMeta.isNullable) continue;
+
+            if (pkMeta.udtName === "uuid" || pkMeta.dataType === "uuid") {
+              enrichedPayload[autoPkCol] = crypto.randomUUID();
+            } else if (
+              ["int8", "int4", "int2", "bigint", "integer", "smallint", "numeric"].includes(pkMeta.udtName) ||
+              ["bigint", "integer", "smallint", "numeric"].includes(pkMeta.dataType)
+            ) {
+              const seqRes = await client.query(
+                `SELECT pg_get_serial_sequence(quote_ident('public') || '.' || quote_ident($1), $2) AS seq_name`,
+                [safeTable, autoPkCol]
+              );
+              const seqName = seqRes.rows?.[0]?.seq_name;
+              if (seqName) {
+                const nextRes = await client.query(`SELECT nextval($1) AS next_id`, [seqName]);
+                enrichedPayload[autoPkCol] = Number(nextRes.rows?.[0]?.next_id || Date.now());
+              } else {
+                await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`${safeTable}:${autoPkCol}`]);
+                const maxRes = await client.query(
+                  `SELECT COALESCE(MAX("${autoPkCol}"), 0) + 1 AS next_id FROM "${safeTable}"`
+                );
+                enrichedPayload[autoPkCol] = Number(maxRes.rows?.[0]?.next_id || 1);
+              }
+            } else {
+              enrichedPayload[autoPkCol] = `${safeTable}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            }
+          }
+
+          const entries = Object.entries(enrichedPayload).filter(([k, v]) => meta.has(k) && v !== undefined);
           if (entries.length === 0) return 0;
           const colNames = entries.map(([k]) => `"${k.replace(/"/g, "")}"`);
           const placeholders = entries.map((_, idx) => `$${idx + 1}`);
           const values = entries.map(([, v]) => v);
-          const sql = `INSERT INTO "${tableName.replace(/"/g, "")}" (${colNames.join(", ")}) VALUES (${placeholders.join(", ")})`;
+          const sql = `INSERT INTO "${safeTable}" (${colNames.join(", ")}) VALUES (${placeholders.join(", ")})`;
           const insRes = await client.query(sql, values);
           return insRes.rowCount || 0;
         };

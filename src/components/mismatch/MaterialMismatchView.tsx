@@ -560,7 +560,7 @@ export const MaterialMismatchView: React.FC<MaterialMismatchViewProps> = ({
             <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                <h3 id="mm-confirm-title" className="text-xs font-extrabold uppercase tracking-wider">
+                <h3 id="mm-confirm-title" className="text-xs font-extrabold uppercase tracking-wider text-white">
                   Confirm Material Mismatch Approval
                 </h3>
               </div>
