@@ -1171,6 +1171,8 @@ export function usePurchaseOrderData({
   // Live Auto Refresh hook
   useLiveAutoRefresh(fetchPosAndMasters, [isArchiveView, isTempPo], {
     tables: [
+      'sauda_master',
+      'sauda_quality_details',
       'purchase_master',
       'purchase_detail_master',
       'sauda_check_point',

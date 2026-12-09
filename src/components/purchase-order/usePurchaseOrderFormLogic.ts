@@ -1384,18 +1384,22 @@ export function usePurchaseOrderFormLogic({
       .replace(/20\d{2}20\d{2}/g, '')
       .replace(/\/\d{2}-\d{2}$/g, '')
       .replace(/^\d{2}-\d{2}\//g, '')
-      .replace(/[^0-9]/g, '');
+      .replace(/[^0-9A-Z]/g, '');
     return withoutYear.replace(/^0+/, '');
   };
 
   const usedPoLookup = useMemo(() => {
     const usedSaudaIds = new Set<string>();
     const usedContractRefs = new Set<string>();
-    const usedContractDigits = new Set<string>();
+    const usedContractDigitEntries: Array<{ digits: string; session: string }> = [];
 
     for (let i = 0; i < poList.length; i++) {
       const p = poList[i];
       if (!p) continue;
+      if (String(p.status || '').trim().toLowerCase() === 'cancelled' || p.is_cancelled === true) {
+        continue;
+      }
+
       const pSaudaId = String(p.sauda_id || p.sauda_id_ref || '').trim().toUpperCase();
       if (pSaudaId) usedSaudaIds.add(pSaudaId);
 
@@ -1403,28 +1407,33 @@ export function usePurchaseOrderFormLogic({
       const pContract = String(p.contract_po_no || '').trim().toUpperCase();
       const pSaudaNo = String(p.sauda_no || p.po_contract || p.contract_no || '').trim().toUpperCase();
       const pPtf = String(p.ptf_no || '').trim().toUpperCase();
+      const pSession = String(p.session || p.financial_year || '').trim().toUpperCase();
+      const isPtfEntry = p.is_ptf === true || pPo.includes('PTF') || Boolean(pPtf && !pSaudaId && !pContract);
 
       if (pPo) usedContractRefs.add(pPo);
-      if (pContract) {
-        usedContractRefs.add(pContract);
-        const d = getCleanSaudaDigits(pContract);
-        if (d) usedContractDigits.add(d);
-      }
-      if (pSaudaNo) {
-        usedContractRefs.add(pSaudaNo);
-        const d = getCleanSaudaDigits(pSaudaNo);
-        if (d) usedContractDigits.add(d);
-      }
+      if (pContract) usedContractRefs.add(pContract);
+      if (pSaudaNo) usedContractRefs.add(pSaudaNo);
       if (pPtf) usedContractRefs.add(pPtf);
+
+      if (!isPtfEntry) {
+        if (pContract && !pContract.includes('PTF')) {
+          const d = getCleanSaudaDigits(pContract);
+          if (d && d.length >= 2) usedContractDigitEntries.push({ digits: d, session: pSession });
+        }
+        if (pSaudaNo && !pSaudaNo.includes('PTF')) {
+          const d = getCleanSaudaDigits(pSaudaNo);
+          if (d && d.length >= 2) usedContractDigitEntries.push({ digits: d, session: pSession });
+        }
+      }
     }
 
-    return { usedSaudaIds, usedContractRefs, usedContractDigits };
+    return { usedSaudaIds, usedContractRefs, usedContractDigitEntries };
   }, [poList]);
 
   const displaySaudas = useMemo(() => {
     const currentFormNo = (formData.no || formData.contract_po_no || '').trim().toUpperCase();
     const currentFormDigits = getCleanSaudaDigits(currentFormNo);
-    const { usedSaudaIds, usedContractRefs, usedContractDigits } = usedPoLookup;
+    const { usedSaudaIds, usedContractRefs, usedContractDigitEntries } = usedPoLookup;
 
     return saudaList
       .filter(s => {
@@ -1439,6 +1448,7 @@ export function usePurchaseOrderFormLogic({
         const saudaPoDisplayNo = (formatPoNumber(s) || '').trim().toUpperCase();
         const saudaNo = String(s.sauda_no || '').trim().toUpperCase();
         const saudaSession = String(s.session || '').trim().toUpperCase();
+        const sSessionYear = String(s.session || s.financial_year || '').trim().toUpperCase();
         const sDigits = getCleanSaudaDigits(saudaNo) || getCleanSaudaDigits(saudaPoDisplayNo) || getCleanSaudaDigits(saudaSession);
 
         const isCurrentlySelectedInForm = currentFormNo && (
@@ -1452,8 +1462,16 @@ export function usePurchaseOrderFormLogic({
           return true;
         }
 
-        // Only Checked Sauda contracts proceed to Sauda Check Point
-        const isChecked = s.is_checked === true || st === 'checked' || appSt === 'checked' || st === 'approved' || appSt === 'approved' || Boolean(s.checked_by) || Boolean(s.approved_by);
+        // Only Checked / Approved Sauda contracts proceed to Sauda Check Point
+        const isChecked =
+          s.is_checked === true ||
+          String(s.is_checked).toLowerCase() === 'true' ||
+          st === 'checked' ||
+          appSt === 'checked' ||
+          st === 'approved' ||
+          appSt === 'approved' ||
+          Boolean(s.checked_by) ||
+          Boolean(s.approved_by);
         if (!isChecked) {
           return false;
         }
@@ -1465,9 +1483,23 @@ export function usePurchaseOrderFormLogic({
         const sId = String(s.sauda_id || s.id || '').trim().toUpperCase();
         if (sId && usedSaudaIds.has(sId)) return false;
         if (saudaPoDisplayNo && usedContractRefs.has(saudaPoDisplayNo)) return false;
-        if (saudaSession && usedContractRefs.has(saudaSession)) return false;
+        if (saudaSession && !/^\d{4}[-/]\d{2,4}$/.test(saudaSession) && usedContractRefs.has(saudaSession)) return false;
         if (saudaNo && usedContractRefs.has(saudaNo)) return false;
-        if (sDigits && usedContractDigits.has(sDigits)) return false;
+        if (
+          sDigits &&
+          sDigits.length >= 2 &&
+          usedContractDigitEntries.some(
+            (entry) =>
+              entry.digits === sDigits &&
+              (!sSessionYear ||
+                !entry.session ||
+                sSessionYear === entry.session ||
+                entry.session.includes(sSessionYear) ||
+                sSessionYear.includes(entry.session))
+          )
+        ) {
+          return false;
+        }
 
         return true;
       })
