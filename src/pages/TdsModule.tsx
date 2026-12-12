@@ -15,6 +15,7 @@ import {
   Edit3,
   ChevronDown,
   Calendar,
+  AlertTriangle,
 } from "lucide-react";
 import Papa from "papaparse";
 import LegacyLayout from "../components/LegacyLayout";
@@ -350,52 +351,93 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
     return base;
   }, [summary, activeFilterCriteria, paymentStatusFilter, filteredMonthSuppliers]);
 
-  // Below ₹50 Lakh (Excluded MRs & Suppliers)
+  // Below ₹50 Lakh (Excluded MRs & Suppliers — filtered consistently by Settlement Arrival Date month/date range)
+  const excludedFilterCriteria = useMemo<TdsFilterCriteria>(
+    () => ({
+      monthKey: selectedMonthKey,
+      supplierName: filterSupplier,
+      pan: filterPan,
+      mrNo: filterMrNo,
+      poNo: filterPoNo,
+      deductionDateFrom: dedDateFrom,
+      deductionDateTo: dedDateTo,
+      searchQuery,
+    }),
+    [
+      selectedMonthKey,
+      filterSupplier,
+      filterPan,
+      filterMrNo,
+      filterPoNo,
+      dedDateFrom,
+      dedDateTo,
+      searchQuery,
+    ]
+  );
+
   const filteredExcludedMrs = useMemo(() => {
     if (!summary) return [];
-    const base = summary.allExcludedMrs;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q && !filterSupplier && !filterPan && !filterMrNo && !filterPoNo) return base;
-    return base.filter((e) => {
-      if (filterSupplier && !e.supplier_name.toLowerCase().includes(filterSupplier.toLowerCase()))
-        return false;
-      if (filterPan && !(e.supplier_pan || "").toLowerCase().includes(filterPan.toLowerCase()))
-        return false;
-      if (filterMrNo && !e.mr_no.toLowerCase().includes(filterMrNo.toLowerCase())) return false;
-      if (filterPoNo && !(e.po_no || "").toLowerCase().includes(filterPoNo.toLowerCase()))
-        return false;
-      if (!q) return true;
-      return (
-        e.mr_no.toLowerCase().includes(q) ||
-        e.po_no.toLowerCase().includes(q) ||
-        e.supplier_name.toLowerCase().includes(q) ||
-        (e.supplier_pan || "").toLowerCase().includes(q) ||
-        (e.bill_no || "").toLowerCase().includes(q)
-      );
+    return filterTdsEntries(summary.allExcludedMrs, excludedFilterCriteria, {
+      ignoreEntryPaymentStatus: true,
     });
-  }, [summary, searchQuery, filterSupplier, filterPan, filterMrNo, filterPoNo]);
+  }, [summary, excludedFilterCriteria]);
 
   const filteredExcludedSuppliers = useMemo(() => {
     if (!summary) return [];
-    const base = summary.excludedSupplierLedgers;
     const q = searchQuery.trim().toLowerCase();
-    if (!q && !filterSupplier && !filterPan) return base;
-    return base.filter((l) => {
-      if (filterSupplier && !l.supplierName.toLowerCase().includes(filterSupplier.toLowerCase()))
-        return false;
-      if (filterPan && !l.supplierPan.toLowerCase().includes(filterPan.toLowerCase()))
-        return false;
-      if (!q) return true;
-      return (
-        l.supplierName.toLowerCase().includes(q) ||
-        l.supplierPan.toLowerCase().includes(q) ||
-        l.supplierCode.toLowerCase().includes(q) ||
-        l.entries.some(
-          (e) => e.mr_no.toLowerCase().includes(q) || e.po_no.toLowerCase().includes(q)
-        )
-      );
-    });
-  }, [summary, searchQuery, filterSupplier, filterPan]);
+    const hasEntryScopeFilter = Boolean(
+      (selectedMonthKey && selectedMonthKey !== "ALL") ||
+        dedDateFrom ||
+        dedDateTo ||
+        filterMrNo ||
+        filterPoNo
+    );
+
+    const results: Array<SupplierTdsLedger & { scopedMrCount: number }> = [];
+    for (const l of summary.excludedSupplierLedgers) {
+      if (filterSupplier && !l.supplierName.toLowerCase().includes(filterSupplier.toLowerCase())) {
+        continue;
+      }
+      if (filterPan && !l.supplierPan.toLowerCase().includes(filterPan.toLowerCase())) {
+        continue;
+      }
+      const matchingEntries = filterTdsEntries(l.entries, excludedFilterCriteria, {
+        ignoreEntryPaymentStatus: true,
+      });
+
+      if (hasEntryScopeFilter) {
+        if (matchingEntries.length === 0) continue;
+        results.push({ ...l, scopedMrCount: matchingEntries.length });
+        continue;
+      }
+
+      if (q) {
+        const matchedSupplier =
+          l.supplierName.toLowerCase().includes(q) ||
+          l.supplierPan.toLowerCase().includes(q) ||
+          l.supplierCode.toLowerCase().includes(q) ||
+          matchingEntries.length > 0;
+        if (!matchedSupplier) continue;
+      }
+
+      results.push({
+        ...l,
+        scopedMrCount: matchingEntries.length > 0 ? matchingEntries.length : l.totalMrCount,
+      });
+    }
+    return results;
+  }, [
+    summary,
+    searchQuery,
+    filterSupplier,
+    filterPan,
+    selectedMonthKey,
+    dedDateFrom,
+    dedDateTo,
+    filterMrNo,
+    filterPoNo,
+    excludedFilterCriteria,
+  ]);
 
   // Paginated slices (strictly 100 or 200 max rows per page)
   const pagedMonthSuppliers = useMemo(() => {
@@ -533,6 +575,8 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
       const rows = filteredExcludedMrs.map((e, idx) => ({
         "Sl No": idx + 1,
         "Financial Year": e.financial_year,
+        "Arrival Month": e.deduction_month ? formatMonthKeyLabel(e.deduction_month, "short") : "",
+        "Arrival Date": formatDateDdMmYyyyHyphen(e.arrival_date || e.tds_deduction_date),
         "Settlement Date": formatDateDdMmYyyyHyphen(e.settlement_date),
         "Supplier Name": e.supplier_name,
         "Supplier PAN": e.supplier_pan || "",
@@ -548,7 +592,10 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", `TDS_Excluded_Below50L_${selectedFy}.csv`);
+      link.setAttribute(
+        "download",
+        `TDS_Excluded_Below50L_${selectedMonthKey === "ALL" ? selectedFy : selectedMonthKey}.csv`
+      );
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -560,9 +607,10 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
     const rows = filteredVoucherEntries.map((e, idx) => ({
       "Sl No": idx + 1,
       "Financial Year": e.financial_year,
-      "Deduction Month": formatMonthKeyLabel(e.deduction_month, "short"),
+      "Deduction Month": e.deduction_month ? formatMonthKeyLabel(e.deduction_month, "short") : "",
+      "Arrival Date": formatDateDdMmYyyyHyphen(e.arrival_date || e.tds_deduction_date),
       "Settlement Date": formatDateDdMmYyyyHyphen(e.settlement_date),
-      "TDS Deduction Date": formatDateDdMmYyyyHyphen(e.tds_deduction_date || e.settlement_date),
+      "TDS Deduction Date": formatDateDdMmYyyyHyphen(e.tds_deduction_date || e.arrival_date),
       "Supplier ID": e.supplier_id || e.supplier_code || "",
       "Supplier Name": e.supplier_name,
       "Supplier PAN": e.supplier_pan || "",
@@ -954,6 +1002,39 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
           </button>
         </div>
 
+        {/* Missing / Invalid Settlement Arrival Date Alert */}
+        {summary && summary.invalidArrivalDateRecords.length > 0 && (
+          <div className="bg-amber-50 border border-amber-400 px-3 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-black uppercase">
+                  {summary.invalidArrivalDateRecords.length} Settled MR Record
+                  {summary.invalidArrivalDateRecords.length === 1 ? "" : "s"} Missing/Invalid
+                  Settlement Arrival Date:
+                </span>{" "}
+                <span className="font-mono font-semibold">
+                  {summary.invalidArrivalDateRecords
+                    .slice(0, 6)
+                    .map(
+                      (r) =>
+                        `${r.mrNo} (${r.supplierName}${
+                          r.rawArrivalDate !== "MISSING" ? ` · Raw: ${r.rawArrivalDate}` : ""
+                        })`
+                    )
+                    .join(", ")}
+                  {summary.invalidArrivalDateRecords.length > 6
+                    ? ` +${summary.invalidArrivalDateRecords.length - 6} more`
+                    : ""}
+                </span>
+                <span className="ml-1 text-amber-900">
+                  — Excluded from month-wise TDS counting until Settlement Arrival Date is updated.
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* 12 Compact Monthly TDS Cards (6 cards per row on desktop = 2 compact rows) */}
         <div className="bg-white border border-slate-300 p-2.5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1077,7 +1158,7 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
               }`}
             >
               <ShieldOff className="w-3.5 h-3.5" />
-              Below ₹50 Lakh — Excluded ({summary?.totals.excludedMrCount ?? 0})
+              Below ₹50 Lakh — Excluded ({filteredExcludedMrs.length})
             </button>
           </div>
 
@@ -1570,12 +1651,16 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                           </td>
                           <td className="px-2 py-2 font-mono border-r border-slate-100 whitespace-nowrap">
                             <div className="font-bold text-slate-800">
-                              {formatMonthKeyLabel(entry.deduction_month, "short")}
+                              {entry.deduction_month
+                                ? formatMonthKeyLabel(entry.deduction_month, "short")
+                                : "-"}
                             </div>
                             <div className="text-[10px] text-slate-500">{entry.tds_voucher_no}</div>
                           </td>
                           <td className="px-2 py-2 font-mono text-slate-700 border-r border-slate-100 whitespace-nowrap">
-                            {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.settlement_date) || "-"}
+                            {formatDateDdMmYyyyHyphen(
+                              entry.tds_deduction_date || entry.arrival_date
+                            ) || "-"}
                           </td>
                           <td className="px-2 py-2 font-mono font-black text-rose-700 border-r border-slate-100 whitespace-nowrap">
                             {entry.mr_no}
@@ -1678,8 +1763,8 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
             <div className="bg-amber-50 border-b border-amber-300 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
                 <ShieldOff className="w-3.5 h-3.5 text-amber-700" />
-                Excluded From TDS — Suppliers Below ₹50,00,000 in FY {bounds.fy} (
-                {summary?.totals.excludedSuppliersCount ?? 0} Suppliers ·{" "}
+                Excluded From TDS — {selectedMonthLabel} ({filteredExcludedSuppliers.length}{" "}
+                Suppliers · {filteredExcludedMrs.length} MRs | FY {bounds.fy} Total:{" "}
                 {summary?.totals.excludedMrCount ?? 0} MRs · Turnover:{" "}
                 {formatIndianCurrency(summary?.totals.totalExcludedMrAmount || 0, true, 2)})
               </span>
@@ -1704,7 +1789,7 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                     <thead>
                       <tr className="bg-slate-800 text-white uppercase text-[10px]">
                         <th className="px-2.5 py-2 text-center border-r border-slate-700">Sl.</th>
-                        <th className="px-2.5 py-2 text-left border-r border-slate-700">Sett. Date</th>
+                        <th className="px-2.5 py-2 text-left border-r border-slate-700">Arrival Date</th>
                         <th className="px-2.5 py-2 text-left border-r border-slate-700">M.R. No.</th>
                         <th className="px-2.5 py-2 text-left border-r border-slate-700">P.O. No.</th>
                         <th className="px-2.5 py-2 text-left border-r border-slate-700">Supplier & PAN</th>
@@ -1717,8 +1802,21 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                     <tbody className="divide-y divide-slate-200">
                       {pagedExcludedMrs.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="p-8 text-center text-xs text-slate-500 font-semibold">
-                            No excluded MRs below ₹50,00,000 found for FY {bounds.fy}.
+                          <td colSpan={9} className="p-8 text-center text-xs text-slate-500 font-semibold space-y-2">
+                            <div>
+                              No excluded MRs below ₹50,00,000 found for {selectedMonthLabel}.
+                            </div>
+                            {selectedMonthKey !== "ALL" &&
+                              (summary?.totals.excludedMrCount ?? 0) > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedMonthKey("ALL")}
+                                  className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-900 font-bold text-xs cursor-pointer"
+                                >
+                                  Switch to All Months / Full FY {bounds.fy} (
+                                  {summary?.totals.excludedMrCount} Excluded MRs)
+                                </button>
+                              )}
                           </td>
                         </tr>
                       ) : (
@@ -1730,7 +1828,16 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                                 {slNo}
                               </td>
                               <td className="px-2.5 py-2 font-mono text-slate-700 border-r border-slate-100 whitespace-nowrap">
-                                {formatDateDdMmYyyyHyphen(entry.settlement_date) || "-"}
+                                <div>
+                                  {formatDateDdMmYyyyHyphen(
+                                    entry.arrival_date || entry.tds_deduction_date
+                                  ) || "-"}
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  {entry.deduction_month
+                                    ? formatMonthKeyLabel(entry.deduction_month, "short")
+                                    : "Missing Arrival Date"}
+                                </div>
                               </td>
                               <td className="px-2.5 py-2 font-mono font-black text-slate-900 border-r border-slate-100 whitespace-nowrap">
                                 <div>{entry.mr_no}</div>
@@ -1850,7 +1957,12 @@ export default function TdsModule({ onClose }: TdsModuleProps) {
                                 ) : null}
                               </td>
                               <td className="px-2.5 py-2 text-center font-mono font-bold text-slate-900 border-r border-slate-100">
-                                {sup.totalMrCount}
+                                {sup.scopedMrCount}
+                                {selectedMonthKey !== "ALL" && sup.scopedMrCount !== sup.totalMrCount ? (
+                                  <span className="text-[10px] font-normal text-slate-500 ml-1">
+                                    (FY: {sup.totalMrCount})
+                                  </span>
+                                ) : null}
                               </td>
                               <td className="px-2.5 py-2 text-right font-mono font-bold text-slate-900 border-r border-slate-100 tabular-nums whitespace-nowrap">
                                 {formatIndianCurrency(sup.totalMrAmount, true, 2)}

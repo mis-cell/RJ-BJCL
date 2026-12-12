@@ -15,7 +15,7 @@ import {
   TdsDeductRecord,
   TDS_THRESHOLD_AMOUNT,
   formatMonthKeyLabel,
-  getDeductionMonthKey,
+  getEntryArrivalMonthKey,
   getFinancialYearMonths,
 } from "../../services/tdsService";
 import TdsPaginationBar from "./TdsPaginationBar";
@@ -93,14 +93,11 @@ export const TdsSupplierLedgerModal: React.FC<TdsSupplierLedgerModalProps> = ({
     [ledger?.financialYear]
   );
 
-  // Entries strictly for current scope (Month vs Full FY)
+  // Entries strictly for current scope (Month vs Full FY) based on Settlement Arrival Date
   const scopeEntries = useMemo(() => {
     if (!ledger) return [];
     if (!scopeMonthKey || scopeMonthKey === "ALL") return ledger.entries;
-    return ledger.entries.filter((e) => {
-      const m = e.deduction_month || getDeductionMonthKey(e.tds_deduction_date || e.settlement_date);
-      return m === scopeMonthKey;
-    });
+    return ledger.entries.filter((e) => getEntryArrivalMonthKey(e) === scopeMonthKey);
   }, [ledger, scopeMonthKey]);
 
   const filteredEntries = useMemo(() => {
@@ -597,7 +594,7 @@ export const TdsSupplierLedgerModal: React.FC<TdsSupplierLedgerModalProps> = ({
                         {formatDateDdMmYyyyHyphen(entry.settlement_date) || "-"}
                       </td>
                       <td className="px-2 py-1.5 font-mono text-slate-700 border-r border-slate-100 whitespace-nowrap">
-                        {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.settlement_date) || "-"}
+                        {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.arrival_date) || "-"}
                       </td>
                       <td className="px-2 py-1.5 border-r border-slate-100 whitespace-nowrap">
                         <div className="font-mono font-black text-rose-700">{entry.mr_no}</div>
@@ -620,7 +617,9 @@ export const TdsSupplierLedgerModal: React.FC<TdsSupplierLedgerModalProps> = ({
                           : "₹0.00"}
                       </td>
                       <td className="px-2 py-1.5 font-mono text-slate-700 border-r border-slate-100 whitespace-nowrap">
-                        {formatMonthKeyLabel(entry.deduction_month, "short")}
+                        {entry.deduction_month
+                          ? formatMonthKeyLabel(entry.deduction_month, "short")
+                          : "-"}
                       </td>
                       <td className="px-2 py-1.5 text-center border-r border-slate-100 whitespace-nowrap">
                         {!entry.is_eligible ? (

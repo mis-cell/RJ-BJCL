@@ -72,7 +72,11 @@ export const MarkTdsPaymentModal: React.FC<MarkTdsPaymentModalProps> = ({
 
   const uniqueSuppliers = Array.from(new Set(targetEntries.map((e) => e.supplier_name)));
   const uniqueMonths = Array.from(
-    new Set(targetEntries.map((e) => formatMonthKeyLabel(e.deduction_month, "short")))
+    new Set(
+      targetEntries.map((e) =>
+        e.deduction_month ? formatMonthKeyLabel(e.deduction_month, "short") : "-"
+      )
+    )
   );
   const uniquePos = Array.from(
     new Set(targetEntries.map((e) => e.po_no).filter(Boolean))

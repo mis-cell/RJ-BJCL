@@ -12,6 +12,7 @@ import {
   TdsDeductRecord,
   TdsSummaryResult,
   formatMonthKeyLabel,
+  getEntryArrivalMonthKey,
   getFinancialYearBounds,
 } from "../../services/tdsService";
 
@@ -79,13 +80,13 @@ export const TdsSupplierLedgerPrintModal: React.FC<TdsSupplierLedgerPrintModalPr
     }
     if (isSupplierMode && ledger) {
       if (hasMonthScope) {
-        return ledger.entries.filter((e) => e.deduction_month === monthKey);
+        return ledger.entries.filter((e) => getEntryArrivalMonthKey(e) === monthKey);
       }
       return ledger.entries;
     }
     if (summary) {
       const base = hasMonthScope
-        ? summary.allEligibleMrs.filter((e) => e.deduction_month === monthKey)
+        ? summary.allEligibleMrs.filter((e) => getEntryArrivalMonthKey(e) === monthKey)
         : summary.allEligibleMrs;
       if (mode === "pending") return base.filter((e) => e.payment_status !== "PAID");
       if (mode === "paid") return base.filter((e) => e.payment_status === "PAID");
@@ -354,7 +355,7 @@ export const TdsSupplierLedgerPrintModal: React.FC<TdsSupplierLedgerPrintModalPr
                         {idx + 1}
                       </td>
                       <td className="border border-slate-400 px-1.5 py-1 font-mono whitespace-nowrap">
-                        {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.settlement_date) || "-"}
+                        {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.arrival_date) || "-"}
                       </td>
                       {!isSupplierMode && (
                         <>

@@ -102,7 +102,9 @@ export const CorrectTdsStatusModal: React.FC<CorrectTdsStatusModalProps> = ({
               </h3>
               <p className="text-[10px] text-slate-300 font-mono">
                 MR: {entry.mr_no} · PO: {entry.po_no || "-"} · Deduction Month:{" "}
-                {formatMonthKeyLabel(entry.deduction_month, "short")}
+                {entry.deduction_month
+                  ? formatMonthKeyLabel(entry.deduction_month, "short")
+                  : "-"}
               </p>
             </div>
           </div>

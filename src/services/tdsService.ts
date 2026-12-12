@@ -36,9 +36,10 @@ export interface TdsDeductRecord {
   mr_no: string;
   po_no: string;
   settlement_id?: string;
+  arrival_date?: string;
   settlement_date: string;
   tds_deduction_date: string;
-  deduction_month: string; // YYYY-MM (retained strictly by deduction/settlement date)
+  deduction_month: string; // YYYY-MM (strictly derived from Settlement Arrival Date)
   bill_no?: string;
   bill_date?: string;
   supplier_id?: string;
@@ -153,6 +154,15 @@ export interface FinancialYearAvailability {
   eligibleSuppliersCount: number;
 }
 
+export interface InvalidArrivalDateRecord {
+  mrNo: string;
+  poNo: string;
+  supplierName: string;
+  rawArrivalDate: string;
+  settlementDate: string;
+  financialYear: string;
+}
+
 export interface TdsSummaryResult {
   financialYear: string;
   bounds: FinancialYearBounds;
@@ -163,6 +173,7 @@ export interface TdsSummaryResult {
   allExcludedMrs: Array<TdsDeductRecord & { remaining_to_threshold: number }>;
   eligibleByMrKey: Map<string, TdsDeductRecord>;
   availableFinancialYears: FinancialYearAvailability[];
+  invalidArrivalDateRecords: InvalidArrivalDateRecord[];
   totalSettledRecordsInDb: number;
   totals: {
     eligibleSuppliersCount: number;
@@ -288,23 +299,17 @@ export function extractFinancialYearFromPoNo(poNo: any): string {
   return '';
 }
 
-export function extractSettlementIsoDate(row: any): string {
+export function extractSettlementArrivalIsoDate(row: any): string {
   if (!row) return '';
-  return (
-    extractIsoDateOnly(row.sett_date) ||
-    extractIsoDateOnly(row.settlement_date) ||
-    extractIsoDateOnly(row.arrival_date) ||
-    extractIsoDateOnly(row.payable_bill_date) ||
-    extractIsoDateOnly(row.po_date) ||
-    extractIsoDateOnly(row.audit_date) ||
-    extractIsoDateOnly(row.date) ||
-    extractIsoDateOnly(row.created_at) ||
-    ''
-  );
+  return extractIsoDateOnly(row.arrival_date);
+}
+
+export function extractSettlementIsoDate(row: any): string {
+  return extractSettlementArrivalIsoDate(row);
 }
 
 export function resolveSettlementFinancialYear(row: any): string {
-  const iso = extractSettlementIsoDate(row);
+  const iso = extractSettlementArrivalIsoDate(row);
   if (iso) return getFinancialYearForDate(iso);
   const fromPo = extractFinancialYearFromPoNo(row?.po_no);
   if (fromPo) return fromPo;
@@ -437,6 +442,20 @@ export function getDeductionMonthKey(dateVal: any): string {
   const ym = str.match(/^(\d{4})-(\d{2})$/);
   if (ym) return `${ym[1]}-${ym[2]}`;
   return '';
+}
+
+export function getEntryArrivalIsoDate(
+  entry: Pick<TdsDeductRecord, 'arrival_date' | 'tds_deduction_date'> | null | undefined
+): string {
+  return extractIsoDateOnly(entry?.arrival_date || entry?.tds_deduction_date);
+}
+
+export function getEntryArrivalMonthKey(
+  entry: Pick<TdsDeductRecord, 'deduction_month' | 'arrival_date' | 'tds_deduction_date'> | null | undefined
+): string {
+  return getDeductionMonthKey(
+    entry?.arrival_date || entry?.tds_deduction_date || entry?.deduction_month
+  );
 }
 
 export function formatMonthKeyLabel(monthKey: string, style: 'short' | 'long' = 'short'): string {
@@ -600,16 +619,33 @@ export function computeSupplierTdsSummary(params: {
     }
   }
 
-  // Compute FY availability summary across all settled MRs
+  // Compute FY availability summary across all settled MRs strictly using Settlement Arrival Date
   const fyStatsMap = new Map<string, { mrCount: number; supplierTotals: Map<string, number> }>();
   const dedupedMrs = new Map<string, any>();
+  const invalidArrivalDateRecords: InvalidArrivalDateRecord[] = [];
 
   for (const [mrKey, row] of allActiveMrs.entries()) {
-    const isoDate = extractSettlementIsoDate(row);
-    const rowFy = isoDate ? getFinancialYearForDate(isoDate) : extractFinancialYearFromPoNo(row?.po_no);
+    const arrivalDate = extractSettlementArrivalIsoDate(row);
+    const settDate = extractIsoDateOnly(row?.sett_date || row?.settlement_date);
+    const rowFy = arrivalDate ? getFinancialYearForDate(arrivalDate) : extractFinancialYearFromPoNo(row?.po_no);
     const rawSupp = String(row?.supplier || row?.supplier_name || row?.chn_supplier || row?.party_name || '').trim();
     const suppKey = normalizeSupplierKey(rawSupp);
     const mrAmount = calculateTotalMrAmountFromSettlement(row, detailMatValByMr?.get(mrKey) || 0);
+
+    if (!arrivalDate) {
+      const rawArr = row?.arrival_date;
+      invalidArrivalDateRecords.push({
+        mrNo: String(row?.mr_no || '').trim(),
+        poNo: String(row?.po_no || '').trim(),
+        supplierName: rawSupp ? rawSupp.toUpperCase() : 'UNKNOWN SUPPLIER',
+        rawArrivalDate:
+          rawArr !== undefined && rawArr !== null && String(rawArr).trim() !== ''
+            ? String(rawArr).trim()
+            : 'MISSING',
+        settlementDate: settDate,
+        financialYear: rowFy,
+      });
+    }
 
     if (rowFy) {
       const fyBucket = fyStatsMap.get(rowFy) || { mrCount: 0, supplierTotals: new Map<string, number>() };
@@ -620,12 +656,20 @@ export function computeSupplierTdsSummary(params: {
       fyStatsMap.set(rowFy, fyBucket);
     }
 
-    const inTargetFy = isoDate
-      ? isDateInFinancialYear(isoDate, bounds.fy)
+    const inTargetFy = arrivalDate
+      ? isDateInFinancialYear(arrivalDate, bounds.fy)
       : rowFy === bounds.fy;
     if (inTargetFy) {
       dedupedMrs.set(mrKey, row);
     }
+  }
+
+  invalidArrivalDateRecords.sort((a, b) => a.mrNo.localeCompare(b.mrNo));
+  if (invalidArrivalDateRecords.length > 0) {
+    console.warn(
+      '[TDS] Settled MR record(s) missing or having invalid Settlement Arrival Date (not assigned to any month):',
+      invalidArrivalDateRecords.map((r) => `${r.mrNo} (${r.supplierName})`).join(', ')
+    );
   }
 
   const availableFinancialYears: FinancialYearAvailability[] = Array.from(fyStatsMap.entries())
@@ -644,20 +688,24 @@ export function computeSupplierTdsSummary(params: {
     .sort((a, b) => b.fy.localeCompare(a.fy));
 
   // Group settled MRs in target FY by Supplier
-  const groupedBySupplier = new Map<string, { displayName: string; rows: Array<{ row: any; mrAmount: number; isoDate: string }> }>();
+  const groupedBySupplier = new Map<
+    string,
+    { displayName: string; rows: Array<{ row: any; mrAmount: number; arrivalDate: string; settDate: string }> }
+  >();
 
   for (const [mrKey, row] of dedupedMrs.entries()) {
     const rawSupp = String(row?.supplier || row?.supplier_name || row?.chn_supplier || row?.party_name || '').trim();
     const suppKey = normalizeSupplierKey(rawSupp);
     if (!suppKey) continue;
     const mrAmount = calculateTotalMrAmountFromSettlement(row, detailMatValByMr?.get(mrKey) || 0);
-    const isoDate = extractSettlementIsoDate(row);
+    const arrivalDate = extractSettlementArrivalIsoDate(row);
+    const settDate = extractIsoDateOnly(row?.sett_date || row?.settlement_date);
 
     const group = groupedBySupplier.get(suppKey) || { displayName: rawSupp.toUpperCase(), rows: [] };
     if (rawSupp.length > group.displayName.length) {
       group.displayName = rawSupp.toUpperCase();
     }
-    group.rows.push({ row, mrAmount, isoDate });
+    group.rows.push({ row, mrAmount, arrivalDate, settDate });
     groupedBySupplier.set(suppKey, group);
   }
 
@@ -670,9 +718,9 @@ export function computeSupplierTdsSummary(params: {
 
   for (const suppKey of sortedSupplierKeys) {
     const group = groupedBySupplier.get(suppKey)!;
-    // Sort entries chronologically within the supplier ledger
+    // Sort entries chronologically by Settlement Arrival Date within the supplier ledger
     group.rows.sort((a, b) => {
-      if (a.isoDate !== b.isoDate) return a.isoDate.localeCompare(b.isoDate);
+      if (a.arrivalDate !== b.arrivalDate) return a.arrivalDate.localeCompare(b.arrivalDate);
       return normalizeMrLookupKey(a.row?.mr_no).localeCompare(normalizeMrLookupKey(b.row?.mr_no));
     });
 
@@ -721,7 +769,7 @@ export function computeSupplierTdsSummary(params: {
     const entries: TdsDeductRecord[] = [];
 
     for (const item of group.rows) {
-      const { row, mrAmount, isoDate } = item;
+      const { row, mrAmount, arrivalDate, settDate } = item;
       runningTotal = Number((runningTotal + mrAmount).toFixed(2));
       const mrKey = normalizeMrLookupKey(row.mr_no);
       const existing = existingByMr.get(mrKey);
@@ -735,13 +783,8 @@ export function computeSupplierTdsSummary(params: {
 
       const rawPayStatus = String(existing?.payment_status || 'PENDING').trim().toUpperCase();
       const paymentStatus: 'PENDING' | 'PAID' = rawPayStatus === 'PAID' ? 'PAID' : 'PENDING';
-      const tdsDeductionDate =
-        extractIsoDateOnly(existing?.tds_deduction_date) || isoDate || bounds.startDate;
-      const deductionMonth =
-        getDeductionMonthKey(existing?.deduction_month) ||
-        getDeductionMonthKey(tdsDeductionDate) ||
-        getDeductionMonthKey(isoDate) ||
-        bounds.startDate.slice(0, 7);
+      const tdsDeductionDate = arrivalDate;
+      const deductionMonth = getDeductionMonthKey(arrivalDate);
 
       const entry: TdsDeductRecord = {
         id: existing?.id,
@@ -750,7 +793,8 @@ export function computeSupplierTdsSummary(params: {
         mr_no: String(row.mr_no || '').trim(),
         po_no: String(row.po_no || '').trim(),
         settlement_id: row.settlement_id ? String(row.settlement_id) : undefined,
-        settlement_date: isoDate,
+        arrival_date: arrivalDate || undefined,
+        settlement_date: settDate,
         tds_deduction_date: tdsDeductionDate,
         deduction_month: deductionMonth,
         bill_no: String(row.payable_bill_no || '').trim(),
@@ -830,9 +874,11 @@ export function computeSupplierTdsSummary(params: {
     return b.totalMrAmount - a.totalMrAmount;
   });
 
-  // Sort eligible MRs newest settlement date first for register listing
+  // Sort eligible MRs newest Settlement Arrival Date first for register listing
   allEligibleMrs.sort((a, b) => {
-    if (a.settlement_date !== b.settlement_date) return b.settlement_date.localeCompare(a.settlement_date);
+    const da = getEntryArrivalIsoDate(a);
+    const db = getEntryArrivalIsoDate(b);
+    if (da !== db) return db.localeCompare(da);
     return b.mr_no.localeCompare(a.mr_no);
   });
 
@@ -849,7 +895,9 @@ export function computeSupplierTdsSummary(params: {
     }
   }
   allExcludedMrs.sort((a, b) => {
-    if (a.settlement_date !== b.settlement_date) return b.settlement_date.localeCompare(a.settlement_date);
+    const da = getEntryArrivalIsoDate(a);
+    const db = getEntryArrivalIsoDate(b);
+    if (da !== db) return db.localeCompare(da);
     return b.mr_no.localeCompare(a.mr_no);
   });
 
@@ -863,6 +911,7 @@ export function computeSupplierTdsSummary(params: {
     allExcludedMrs,
     eligibleByMrKey,
     availableFinancialYears,
+    invalidArrivalDateRecords,
     totalSettledRecordsInDb: allActiveMrs.size,
     totals: {
       eligibleSuppliersCount: eligibleSupplierLedgers.length,
@@ -890,6 +939,7 @@ export function computeSupplierTdsSummary(params: {
 }
 
 function toDbTdsPayload(entry: TdsDeductRecord) {
+  const arrivalIso = extractIsoDateOnly(entry.tds_deduction_date || entry.arrival_date);
   return {
     tds_voucher_no: entry.tds_voucher_no || null,
     financial_year: entry.financial_year,
@@ -897,8 +947,8 @@ function toDbTdsPayload(entry: TdsDeductRecord) {
     po_no: entry.po_no || null,
     settlement_id: entry.settlement_id || null,
     settlement_date: extractIsoDateOnly(entry.settlement_date) || null,
-    tds_deduction_date: extractIsoDateOnly(entry.tds_deduction_date || entry.settlement_date) || null,
-    deduction_month: entry.deduction_month || getDeductionMonthKey(entry.tds_deduction_date || entry.settlement_date) || null,
+    tds_deduction_date: arrivalIso || null,
+    deduction_month: getDeductionMonthKey(entry.deduction_month || arrivalIso) || null,
     bill_no: entry.bill_no || null,
     bill_date: extractIsoDateOnly(entry.bill_date) || null,
     supplier_id: entry.supplier_id || null,
@@ -1083,9 +1133,12 @@ export async function syncTdsForAllSettledMrs(params?: {
   }
 
   const existingByMr = new Map<string, any>();
+  const existingByMrAllFy = new Map<string, any>();
   for (const row of existingRows) {
     const k = normalizeMrLookupKey(row?.mr_no);
-    if (k && String(row?.financial_year || DEFAULT_TDS_FY) === summary.financialYear) {
+    if (!k) continue;
+    existingByMrAllFy.set(k, row);
+    if (String(row?.financial_year || DEFAULT_TDS_FY) === summary.financialYear) {
       existingByMr.set(k, row);
     }
   }
@@ -1098,17 +1151,19 @@ export async function syncTdsForAllSettledMrs(params?: {
     }
 
     const mrKey = normalizeMrLookupKey(entry.mr_no);
-    const prev = existingByMr.get(mrKey);
+    const prev = existingByMrAllFy.get(mrKey);
     const needsSave =
       !prev ||
       Math.abs(Number(prev.mr_amount || 0) - entry.mr_amount) > 0.01 ||
       Math.abs(Number(prev.tds_amount || 0) - entry.tds_amount) > 0.01 ||
       Math.abs(Number(prev.cumulative_fy_amount || 0) - entry.cumulative_fy_amount) > 0.01 ||
+      String(prev.financial_year || '') !== String(entry.financial_year || '') ||
       String(prev.po_no || '') !== String(entry.po_no || '') ||
       String(prev.supplier_pan || '') !== String(entry.supplier_pan || '') ||
       String(prev.supplier_id || '') !== String(entry.supplier_id || '') ||
       String(prev.deduction_month || '') !== String(entry.deduction_month || '') ||
       extractIsoDateOnly(prev.tds_deduction_date) !== String(entry.tds_deduction_date || '') ||
+      extractIsoDateOnly(prev.settlement_date) !== String(entry.settlement_date || '') ||
       !prev.tds_voucher_no ||
       prev.is_eligible !== true;
 
@@ -1203,8 +1258,12 @@ export async function evaluateAndSyncTdsAfterSettlement(params: {
   financialYear?: string;
 }): Promise<TdsPostSettlementResult> {
   const cleanMr = String(params.mrNo || '').trim();
-  const isoDate = extractSettlementIsoDate(params.settlementRow);
-  const fy = params.financialYear || (isoDate ? getFinancialYearForDate(isoDate) : DEFAULT_TDS_FY);
+  const isoDate = extractSettlementArrivalIsoDate(params.settlementRow);
+  const fy =
+    params.financialYear ||
+    (isoDate
+      ? getFinancialYearForDate(isoDate)
+      : extractFinancialYearFromPoNo(params.poNo || params.settlementRow?.po_no) || DEFAULT_TDS_FY);
   const supplierKey = normalizeSupplierKey(params.settlementRow?.supplier);
 
   const summary = await syncTdsForAllSettledMrs({
@@ -1260,11 +1319,11 @@ export async function evaluateAndSyncTdsAfterSettlement(params: {
  * Filters eligible MR TDS entries across all combined dashboard filters.
  * Note: month filtering applies strictly to reporting/tracking and never alters FY threshold calculation.
  */
-export function filterTdsEntries(
-  entries: TdsDeductRecord[],
+export function filterTdsEntries<T extends TdsDeductRecord = TdsDeductRecord>(
+  entries: T[],
   criteria?: TdsFilterCriteria,
   options?: { ignoreMonth?: boolean; ignoreEntryPaymentStatus?: boolean }
-): TdsDeductRecord[] {
+): T[] {
   if (!Array.isArray(entries) || entries.length === 0) return [];
   const monthKey = options?.ignoreMonth ? '' : String(criteria?.monthKey || '').trim();
   const suppFilter = String(criteria?.supplierName || '').trim().toLowerCase();
@@ -1282,7 +1341,7 @@ export function filterTdsEntries(
 
   return entries.filter((e) => {
     if (monthKey && monthKey !== 'ALL') {
-      const eMonth = e.deduction_month || getDeductionMonthKey(e.tds_deduction_date || e.settlement_date);
+      const eMonth = getEntryArrivalMonthKey(e);
       if (eMonth !== monthKey) return false;
     }
     if (suppFilter && !e.supplier_name.toLowerCase().includes(suppFilter)) return false;
@@ -1293,7 +1352,7 @@ export function filterTdsEntries(
     if (payStatus === 'PAID' && e.payment_status !== 'PAID') return false;
     if (payStatus === 'PENDING' && e.payment_status !== 'PENDING') return false;
 
-    const dedDate = e.tds_deduction_date || e.settlement_date;
+    const dedDate = getEntryArrivalIsoDate(e);
     if (dedFrom && (!dedDate || dedDate < dedFrom)) return false;
     if (dedTo && (!dedDate || dedDate > dedTo)) return false;
 
@@ -1308,6 +1367,7 @@ export function filterTdsEntries(
         e.supplier_name.toLowerCase().includes(q) ||
         (e.supplier_pan || '').toLowerCase().includes(q) ||
         (e.supplier_id || '').toLowerCase().includes(q) ||
+        (e.bill_no || '').toLowerCase().includes(q) ||
         (e.tds_voucher_no || '').toLowerCase().includes(q) ||
         (e.payment_voucher_no || '').toLowerCase().includes(q) ||
         (e.payment_reference || '').toLowerCase().includes(q) ||
@@ -1331,7 +1391,7 @@ export function computeMonthlyTdsSummary(
 
   const bucketMap = new Map<string, TdsDeductRecord[]>();
   for (const entry of baseEntries) {
-    const mk = entry.deduction_month || getDeductionMonthKey(entry.tds_deduction_date || entry.settlement_date);
+    const mk = getEntryArrivalMonthKey(entry);
     if (!mk) continue;
     const arr = bucketMap.get(mk) || [];
     arr.push(entry);
@@ -1419,10 +1479,10 @@ export function computeMonthSupplierSummaries(
     const fullFyLedger = ledgerByKey.get(supplierKey);
     if (!fullFyLedger) continue;
 
-    // Sort chronologically inside the month/scope
+    // Sort chronologically by Settlement Arrival Date inside the month/scope
     const sortedEntries = [...supEntries].sort((a, b) => {
-      const da = a.tds_deduction_date || a.settlement_date;
-      const db = b.tds_deduction_date || b.settlement_date;
+      const da = getEntryArrivalIsoDate(a);
+      const db = getEntryArrivalIsoDate(b);
       if (da !== db) return da.localeCompare(db);
       return a.mr_no.localeCompare(b.mr_no);
     });

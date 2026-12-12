@@ -7,21 +7,24 @@ set -e
 echo "🚀 [1/5] Pulling latest code from GitHub..."
 git pull origin main
 
-echo "📦 [2/4] Installing dependencies..."
+echo "🧹 [2/5] Ensuring clean environment & installing dependencies..."
+unset NODE_OPTIONS
 npm install
 
-echo "🔨 [3/4] Building production assets (Vite + Express server)..."
+echo "🔨 [3/5] Building production assets (Vite + Express server)..."
 npm run build
 
-echo "🔄 [5/5] Restarting PM2 process..."
+echo "🔄 [4/5] Restarting PM2 process in production mode..."
 if command -v pm2 &> /dev/null && pm2 list | grep -q "rj-bjcl"; then
-    pm2 restart rj-bjcl
-    echo "✅ PM2 process 'rj-bjcl' successfully restarted!"
+    NODE_ENV=production pm2 restart rj-bjcl --update-env
+    echo "✅ PM2 process 'rj-bjcl' successfully restarted in production mode!"
 else
-    echo "⚠️ PM2 process 'rj-bjcl' not found. Starting fresh..."
-    pm2 start dist/server.cjs --name "rj-bjcl"
-    pm2 save
+    echo "⚠️ PM2 process 'rj-bjcl' not found. Starting fresh in production mode..."
+    NODE_ENV=production pm2 start dist/server.cjs --name "rj-bjcl" --cwd "$(pwd)"
 fi
+
+echo "💾 [5/5] Saving PM2 process list..."
+pm2 save
 
 echo ""
 echo "======================================================================"

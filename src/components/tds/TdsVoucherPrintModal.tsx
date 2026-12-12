@@ -40,7 +40,9 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
   const printedBy = resolveLoggedInPrintUserName();
   const printedOn = formatDateDdMmYyyyHyphen(new Date().toISOString().split("T")[0]);
   const isPaid = entry.payment_status === "PAID";
-  const dedMonthLabel = formatMonthKeyLabel(entry.deduction_month, "long");
+  const dedMonthLabel = entry.deduction_month
+    ? formatMonthKeyLabel(entry.deduction_month, "long")
+    : "-";
 
   return (
     <PrintModal
@@ -130,7 +132,7 @@ export const TdsVoucherPrintModal: React.FC<TdsVoucherPrintModalProps> = ({
                   TDS Deduction Date
                 </td>
                 <td className="border border-slate-400 px-3 py-1.5 font-mono font-bold">
-                  {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.settlement_date) || "-"}
+                  {formatDateDdMmYyyyHyphen(entry.tds_deduction_date || entry.arrival_date) || "-"}
                 </td>
               </tr>
               {(entry.supplier_address || entry.supplier_city) ? (
