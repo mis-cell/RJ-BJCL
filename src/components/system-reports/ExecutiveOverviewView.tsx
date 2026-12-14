@@ -139,11 +139,21 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       }));
   }, [txns]);
 
-  // Row 4: Master Broker Purchase Contribution + Area Treemap
-  const brokerContribution = useMemo(
-    () => calculateMasterBrokerPurchaseContribution(txns, millInsp),
-    [txns, millInsp]
-  );
+  // Row 4: Master Broker Purchase Contribution (strictly broker_gropu Main Brokers) + Area Treemap
+  const brokerContribution = useMemo(() => {
+    const map = dataset.brokerGroupMap || {};
+    const mainKeys = new Set<string>();
+    Object.values(map).forEach(entry => {
+      const k = String(entry?.mainBroker || '').trim().toUpperCase();
+      if (k) mainKeys.add(k);
+    });
+    if (mainKeys.size === 0) {
+      return calculateMasterBrokerPurchaseContribution(txns, millInsp);
+    }
+    const groupedTxns = txns.filter(t => mainKeys.has(String(t.broker || '').trim().toUpperCase()));
+    const groupedInsp = millInsp.filter(m => mainKeys.has(String(m.broker || '').trim().toUpperCase()));
+    return calculateMasterBrokerPurchaseContribution(groupedTxns, groupedInsp);
+  }, [txns, millInsp, dataset.brokerGroupMap]);
 
   const areaContribution = useMemo(() => {
     const grouped = groupTransactionsByDimension(txns, 'area');

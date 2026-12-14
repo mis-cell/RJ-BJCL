@@ -32,6 +32,7 @@ export interface BrokerGroupRow {
 
 export interface BrokerGroupResolver {
   resolveBroker: (rawBroker?: string | null, rawSupplier?: string | null, defaultValue?: string) => string;
+  isMainBroker: (name?: string | null) => boolean;
   hasGroups: boolean;
   mainBrokers: string[];
   getGroupAssociations: () => Record<string, BrokerGroupAssociation>;
@@ -253,6 +254,11 @@ const normalizeExactKey = (value?: string | null): string =>
 const normalizeCanonKey = (value?: string | null): string =>
   String(value || '')
     .toUpperCase()
+    .replace(/\bPRIVATE\s+LIMITED\b/g, 'PVTLTD')
+    .replace(/\bPVT\.?\s*LTD\.?\b/g, 'PVTLTD')
+    .replace(/\bP\.?\s*LTD\.?\b/g, 'PVTLTD')
+    .replace(/\bCOMPANY\b/g, 'CO')
+    .replace(/\bLIMITED\b/g, 'LTD')
     .replace(/[^A-Z0-9]/g, '');
 
 export function isDirectBrokerName(value?: string | null): boolean {
@@ -413,13 +419,32 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
 
   const hasGroups = mainBrokersSet.size > 0;
 
+  const isMainBroker = (name?: string | null): boolean => {
+    const exact = normalizeExactKey(name);
+    if (!exact) return false;
+    if (mainExactMap.has(exact)) return true;
+    const canon = normalizeCanonKey(name);
+    return Boolean(canon && mainCanonMap.has(canon));
+  };
+
   const resolveBroker = (
     rawBroker?: string | null,
     rawSupplier?: string | null,
     defaultValue: string = 'Direct'
   ): string => {
     const cleanBroker = String(rawBroker || '').trim();
+    const suppExact = normalizeExactKey(rawSupplier);
+    const suppCanon = normalizeCanonKey(rawSupplier);
+
     if (isDirectBrokerName(cleanBroker)) {
+      if (hasGroups && suppExact) {
+        const noBrkPair = pairExactMap.get(`NO BROKER|||${suppExact}`);
+        if (noBrkPair) return noBrkPair;
+        const noBrkPairCanon = suppCanon ? pairCanonMap.get(`NOBROKER|||${suppCanon}`) : undefined;
+        if (noBrkPairCanon) return noBrkPairCanon;
+        const bySupp = uniqueSuppExactMap.get(suppExact) || (suppCanon ? uniqueSuppCanonMap.get(suppCanon) : undefined);
+        if (bySupp) return bySupp;
+      }
       return defaultValue;
     }
 
@@ -429,8 +454,6 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
 
     const brkExact = normalizeExactKey(cleanBroker);
     const brkCanon = normalizeCanonKey(cleanBroker);
-    const suppExact = normalizeExactKey(rawSupplier);
-    const suppCanon = normalizeCanonKey(rawSupplier);
 
     if (suppExact) {
       const exactPair = pairExactMap.get(`${brkExact}|||${suppExact}`);
@@ -490,6 +513,7 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
 
   return {
     resolveBroker,
+    isMainBroker,
     hasGroups,
     mainBrokers: Array.from(mainBrokersSet.values()).sort(),
     getGroupAssociations

@@ -121,8 +121,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         materialMismatches,
         sattaMismatches,
         moistureLogicRows,
-        rawBrokerGroupRows,
-        rawBrokerGropuRows
+        rawBrokerGropuRows,
+        rawBrokerGroupRows
       ] = await Promise.all([
         safeFetch('purchase_master'),
         safeFetch('purchase_detail_master'),
@@ -153,15 +153,15 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         safeFetch('material_mismatch'),
         safeFetch('satta_mismatch'),
         safeFetch('moisture_logic'),
-        dbModule.fetchAll('broker_group').catch(() => []),
-        dbModule.fetchAll('broker_gropu').catch(() => [])
+        dbModule.fetchAll('broker_gropu').catch(() => []),
+        dbModule.fetchAll('broker_group').catch(() => [])
       ]);
 
       const brokerGroupRows =
-        Array.isArray(rawBrokerGroupRows) && rawBrokerGroupRows.length > 0
-          ? rawBrokerGroupRows
-          : Array.isArray(rawBrokerGropuRows)
-            ? rawBrokerGropuRows
+        Array.isArray(rawBrokerGropuRows) && rawBrokerGropuRows.length > 0
+          ? rawBrokerGropuRows
+          : Array.isArray(rawBrokerGroupRows)
+            ? rawBrokerGroupRows
             : [];
 
       const dataStatus: DataCompletenessStatus = {
@@ -2054,7 +2054,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       const rawBrkForInd = String(insp.broker_name || insp.broker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || (mrNo ? mrToIndBrokerMap.get(normKey(mrNo)) : '') || '').trim();
       const rawBrk = String(insp.broker_name || insp.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
-      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      let broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      if (brokerGroupResolver.hasGroups && !brokerGroupResolver.isMainBroker(broker)) {
+        const contractCandidate = scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || (saudaNo ? saudaToBrokerMap.get(normKey(saudaNo)) : '');
+        if (contractCandidate && brokerGroupResolver.isMainBroker(contractCandidate)) {
+          broker = contractCandidate;
+        }
+      }
       const individualBroker = resolveIndividualBroker(rawBrkForInd, 'Direct');
 
       const rawAg = String(insp.agency || scpMeta?.agency || '').trim();
@@ -3135,7 +3141,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     (brokers || []).forEach((b: any) => {
       const name = String(b.brok_name || b.broker_name || b.name || '').trim();
       if (name && name.toUpperCase() !== 'DIRECT' && name !== '-') {
-        addMasterBroker(resolveGroupedBroker(name, '', ''));
+        if (!brokerGroupResolver.hasGroups) {
+          addMasterBroker(resolveGroupedBroker(name, '', ''));
+        }
         addIndividualBroker(name);
       }
     });
@@ -3157,7 +3165,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     });
 
     transactionLines.forEach(t => {
-      if (t.broker && t.broker !== 'Direct') addMasterBroker(t.broker);
+      if (!brokerGroupResolver.hasGroups && t.broker && t.broker !== 'Direct') addMasterBroker(t.broker);
       if (t.individualBroker && t.individualBroker !== 'Direct') addIndividualBroker(t.individualBroker);
       if (t.supplier && t.supplier !== 'Unassigned Supplier' && t.supplier !== 'Direct Supplier') supplierSet.add(t.supplier);
       if (Array.isArray(t.detailAgencies) && t.detailAgencies.length > 0) {
@@ -3178,11 +3186,11 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (t.poNo && t.poNo !== 'Pending P.O.') poSet.add(t.poNo);
     });
     millInspectionRecords.forEach(m => {
-      if (m.broker && m.broker !== 'Direct') addMasterBroker(m.broker);
+      if (!brokerGroupResolver.hasGroups && m.broker && m.broker !== 'Direct') addMasterBroker(m.broker);
       if (m.individualBroker && m.individualBroker !== 'Direct') addIndividualBroker(m.individualBroker);
     });
     paymentOperations.forEach(p => {
-      if (p.broker && p.broker !== 'Direct') addMasterBroker(p.broker);
+      if (!brokerGroupResolver.hasGroups && p.broker && p.broker !== 'Direct') addMasterBroker(p.broker);
       if (p.individualBroker && p.individualBroker !== 'Direct') addIndividualBroker(p.individualBroker);
     });
     const brokerSet = new Set<string>(brokerSetMap.values());

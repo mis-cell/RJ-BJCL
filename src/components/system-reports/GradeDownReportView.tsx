@@ -90,8 +90,8 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         supabase.from('sauda_check_point').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('purchase_master').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('broker_master').select('*').then(r => r, () => ({ data: [] })),
-        supabase.from('broker_group').select('*').then(r => r, () => ({ data: [] })),
-        supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] }))
+        supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] })),
+        supabase.from('broker_group').select('*').then(r => r, () => ({ data: [] }))
       ]);
 
       const inspections = inspRes.data || [];

@@ -111,8 +111,8 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           supabase.from('sauda_check_point_deductions').select('*').order('updated_at', { ascending: false }).then(r => r, () => ({ data: [] })),
           supabase.from('satta_base_rates').select('*').order('start_date', { ascending: false }).order('created_at', { ascending: false }).then(r => r, () => ({ data: [] })),
           supabase.from('broker_master').select('*').then(r => r, () => ({ data: [] })),
-          supabase.from('broker_group').select('*').then(r => r, () => ({ data: [] })),
-          supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] }))
+          supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] })),
+          supabase.from('broker_group').select('*').then(r => r, () => ({ data: [] }))
         ]);
 
         const rawPos = poRes.data || [];

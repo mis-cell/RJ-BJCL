@@ -41,19 +41,41 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
   onOpenDrillDown,
   onExportReady
 }) => {
-  // 1. Purchase Contribution Chart uses COMPLETE purchase transactions (including Direct)
+  // Main Brokers defined in `broker_gropu` (all sub-brokers & mapped suppliers roll up into their Main Broker)
+  const mainBrokerKeySet = useMemo(() => {
+    const map = dataset.brokerGroupMap || {};
+    const keys = new Set<string>();
+    Object.values(map).forEach(entry => {
+      const k = String(entry?.mainBroker || '').trim().toUpperCase();
+      if (k) keys.add(k);
+    });
+    return keys;
+  }, [dataset.brokerGroupMap]);
+
+  const groupedTransactions = useMemo(() => {
+    if (mainBrokerKeySet.size === 0) return dataset.filtered;
+    return dataset.filtered.filter(t => mainBrokerKeySet.has(String(t.broker || '').trim().toUpperCase()));
+  }, [dataset.filtered, mainBrokerKeySet]);
+
+  const groupedMillInspections = useMemo(() => {
+    const all = dataset.filteredMillInspections || [];
+    if (mainBrokerKeySet.size === 0) return all;
+    return all.filter(m => mainBrokerKeySet.has(String(m.broker || '').trim().toUpperCase()));
+  }, [dataset.filteredMillInspections, mainBrokerKeySet]);
+
+  // 1. Purchase Contribution Chart strictly by broker_gropu Main Broker
   const purchaseContributions = useMemo(
     () =>
       calculateMasterBrokerPurchaseContribution(
-        dataset.filtered,
-        dataset.filteredMillInspections || []
+        groupedTransactions,
+        groupedMillInspections
       ),
-    [dataset.filtered, dataset.filteredMillInspections]
+    [groupedTransactions, groupedMillInspections]
   );
 
-  // 2. Broker Performance Ranking Table uses verified Mill Inspection data grouped by Master Broker
+  // 2. Broker Performance Ranking Table strictly by broker_gropu Main Broker
   const rankingRows = useMemo(() => {
-    const raw = calculateMillInspectionRankings(dataset.filteredMillInspections || [], 'broker');
+    const raw = calculateMillInspectionRankings(groupedMillInspections, 'broker');
     const filtered = ratingFilter
       ? raw.filter(r => r.tier.toUpperCase() === ratingFilter.trim().toUpperCase())
       : raw;
@@ -61,7 +83,7 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
       ...row,
       rank: idx + 1
     }));
-  }, [dataset.filteredMillInspections, ratingFilter]);
+  }, [groupedMillInspections, ratingFilter]);
 
   type RankedWithIndex = MillInspectionRankingRow & { rank: number };
 
