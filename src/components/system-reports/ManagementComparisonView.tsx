@@ -15,8 +15,7 @@ import {
   formatPercent,
   formatQuantityMT,
   formatRateINR,
-  convertAmountByUnit,
-  getUnitSuffix
+  formatAxisCurrencyINR,
 } from '../../services/systemReportEngine';
 import { GroupedVerticalColumnChart, FullDatasetVerticalColumnChart } from './EnterpriseCharts';
 import { EnterpriseDataTable, EnterpriseTableColumn } from './EnterpriseDataTable';
@@ -64,7 +63,6 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
   const payOps = dataset.filteredPaymentOperations || [];
   const millInsp = dataset.filteredMillInspections || [];
   const settlements = dataset.filteredSettlementRegister || [];
-  const unitSuffix = getUnitSuffix(financialUnit);
 
   // DAILY MANAGEMENT REPORT
   const dailySummary = useMemo(() => {
@@ -366,7 +364,7 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
             title="Monthly Purchase Value"
             data={monthlyRows.map(m => ({ name: m.monthLabel, value: m.purchaseValue, payload: m }))}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-            yAxisFormatter={v => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
+            yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
             primaryColor="#D94B5A"
             enableTreemapToggle={false}
             onBarClick={item => onOpenDrillDown({ type: 'transactions', title: `${item.name} — TRANSACTIONS`, reportingPeriod: item.name, records: item.payload?.transactions || [] })}

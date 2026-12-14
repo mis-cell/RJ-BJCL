@@ -230,6 +230,7 @@ const TABLE_UNIQUE_KEYS: Record<string, string[]> = {
   unit_master: ['id', 'unit_name'],
   supply_master: ['id', 'supp_code'],
   broker_master: ['id', 'brok_code'],
+  broker_group: ['id'],
   broker_gropu: ['id'],
   area_master: ['id', 'area_code'],
   agency_master: ['id'],

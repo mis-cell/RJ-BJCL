@@ -1,4 +1,4 @@
-export type FinancialUnit = 'INR' | 'THOUSANDS' | 'LAKHS' | 'CRORES';
+export type FinancialUnit = 'AUTO' | 'INR' | 'THOUSANDS' | 'LAKHS' | 'CRORES';
 
 export type QuickDatePreset =
   | 'ALL'

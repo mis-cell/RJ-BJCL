@@ -67,10 +67,11 @@ export const ReportHeaderControls: React.FC<ReportHeaderControlsProps> = ({
             aria-label="Currency Display Unit"
             className="px-2.5 py-1.5 text-xs font-semibold border border-white/30 rounded-lg bg-white text-[#111111] cursor-pointer"
           >
-            <option value="INR">Unit: Actual INR (₹)</option>
-            <option value="THOUSANDS">Unit: Thousands (₹ K)</option>
-            <option value="LAKHS">Unit: Lakhs (₹ L)</option>
+            <option value="AUTO">Unit: Auto (₹ Cr / L)</option>
             <option value="CRORES">Unit: Crores (₹ Cr)</option>
+            <option value="LAKHS">Unit: Lakhs (₹ L)</option>
+            <option value="THOUSANDS">Unit: Thousands (₹ K)</option>
+            <option value="INR">Unit: Actual INR (₹)</option>
           </select>
 
           <button

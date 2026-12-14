@@ -93,7 +93,8 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           scpDedRes,
           sattaBaseRatesRes,
           brokerMasterRes,
-          brokerGroupRes
+          brokerGroupPrimaryRes,
+          brokerGroupFallbackRes
         ] = await Promise.all([
           supabase.from('purchase_master').select('*').order('created_at', { ascending: false }),
           supabase.from('final_arrival').select('*').order('date', { ascending: false }),
@@ -110,6 +111,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           supabase.from('sauda_check_point_deductions').select('*').order('updated_at', { ascending: false }).then(r => r, () => ({ data: [] })),
           supabase.from('satta_base_rates').select('*').order('start_date', { ascending: false }).order('created_at', { ascending: false }).then(r => r, () => ({ data: [] })),
           supabase.from('broker_master').select('*').then(r => r, () => ({ data: [] })),
+          supabase.from('broker_group').select('*').then(r => r, () => ({ data: [] })),
           supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] }))
         ]);
 
@@ -126,7 +128,9 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
         const rawScpDeductions = (scpDedRes as any)?.data || [];
         const rawSattaBaseRates = (sattaBaseRatesRes as any)?.data || [];
         const rawBrokerMaster = (brokerMasterRes as any)?.data || [];
-        const rawBrokerGroups = (brokerGroupRes as any)?.data || [];
+        const primaryGroups = (brokerGroupPrimaryRes as any)?.data || [];
+        const fallbackGroups = (brokerGroupFallbackRes as any)?.data || [];
+        const rawBrokerGroups = primaryGroups.length > 0 ? primaryGroups : fallbackGroups;
 
         const brokerMasterMap = new Map<string, string>();
         rawBrokerMaster.forEach((b: any) => {

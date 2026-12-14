@@ -8,6 +8,26 @@ export interface BrokerGroupRow {
   MAIN_BROKER_NAME?: string;
   SUB_BROKER_NAME?: string;
   SUPP_NAME?: string;
+  master_broker_name?: string;
+  master_broker?: string;
+  main_broker?: string;
+  broker_group?: string;
+  broker_group_name?: string;
+  group_name?: string;
+  parent_broker?: string;
+  parent_broker_name?: string;
+  sub_broker?: string;
+  broker_name?: string;
+  brok_name?: string;
+  child_broker?: string;
+  child_broker_name?: string;
+  associated_broker?: string;
+  broker?: string;
+  supplier_name?: string;
+  supplier?: string;
+  supply_name?: string;
+  party_name?: string;
+  [key: string]: any;
 }
 
 export interface BrokerGroupResolver {
@@ -275,11 +295,55 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
 
   const assocMap = new Map<string, { mainBroker: string; subBrokers: Set<string>; suppliers: Set<string> }>();
 
+  const pickRowField = (row: Record<string, any>, candidates: string[]): string => {
+    for (const key of candidates) {
+      if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') {
+        return String(row[key]).trim();
+      }
+    }
+    const lowerMap = new Map<string, any>();
+    for (const k of Object.keys(row)) {
+      lowerMap.set(k.toLowerCase(), row[k]);
+    }
+    for (const key of candidates) {
+      const val = lowerMap.get(key.toLowerCase());
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return String(val).trim();
+      }
+    }
+    return '';
+  };
+
   for (const row of effectiveRows) {
     if (!row) continue;
-    const mainRaw = String(row.main_broker_name ?? row.MAIN_BROKER_NAME ?? '').trim();
-    const subRaw = String(row.sub_broker_name ?? row.SUB_BROKER_NAME ?? '').trim();
-    const suppRaw = String(row.supp_name ?? row.SUPP_NAME ?? '').trim();
+    const mainRaw = pickRowField(row, [
+      'main_broker_name',
+      'master_broker_name',
+      'master_broker',
+      'main_broker',
+      'broker_group_name',
+      'broker_group',
+      'group_name',
+      'parent_broker_name',
+      'parent_broker'
+    ]);
+    const subRaw = pickRowField(row, [
+      'sub_broker_name',
+      'sub_broker',
+      'broker_name',
+      'brok_name',
+      'child_broker_name',
+      'child_broker',
+      'associated_broker',
+      'broker'
+    ]);
+    const suppRaw = pickRowField(row, [
+      'supp_name',
+      'supplier_name',
+      'supplier',
+      'supply_name',
+      'party_name'
+    ]);
     if (!mainRaw) continue;
 
     const mainExact = normalizeExactKey(mainRaw);
@@ -398,6 +462,15 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
     if (brkCanon) {
       const uniqueSuppCanon = uniqueSuppCanonMap.get(brkCanon);
       if (uniqueSuppCanon) return uniqueSuppCanon;
+    }
+
+    if (suppExact) {
+      const bySuppExact = uniqueSuppExactMap.get(suppExact);
+      if (bySuppExact && normalizeExactKey(bySuppExact) !== 'NO BROKER') return bySuppExact;
+    }
+    if (suppCanon) {
+      const bySuppCanon = uniqueSuppCanonMap.get(suppCanon);
+      if (bySuppCanon && normalizeExactKey(bySuppCanon) !== 'NO BROKER') return bySuppCanon;
     }
 
     return cleanBroker;

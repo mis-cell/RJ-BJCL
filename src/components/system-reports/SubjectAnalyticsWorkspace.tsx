@@ -16,7 +16,7 @@ import {
   SystemReportDataset,
   TemporaryArrivalRecord,
   calculateMillInspectionRankings,
-  convertAmountByUnit,
+  formatAxisCurrencyINR,
   formatCount,
   formatCurrencyINR,
   formatMonthLabel,
@@ -24,7 +24,6 @@ import {
   formatQuantityMT,
   formatRateINR,
   formatScore,
-  getUnitSuffix,
   groupTransactionsByDimension,
   isInvalidAgency
 } from '../../services/systemReportEngine';
@@ -156,7 +155,6 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
   const apmcDetails = dataset.filteredApmcDetails || [];
   const deliveryClaims = dataset.filteredDeliveryClaims || [];
   const settlements = dataset.filteredSettlementRegister || [];
-  const unitSuffix = getUnitSuffix(financialUnit);
   const dimLabel = GROUP_DIMENSION_LABELS[groupBy].replace(' Wise', '');
 
   // Local sub-state for interactive report controls
@@ -828,7 +826,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   title={`${dimLabel} Wise Quality Premium`}
                   data={grouped.filter(g => g.premium > 0).map(g => ({ name: g.key, value: g.premium, payload: g }))}
                   valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-                  yAxisFormatter={v => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
+                  yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
                   primaryColor="#D94B5A"
                   onBarClick={item => item.payload && openPayPopup(item.payload)}
                 />
@@ -843,7 +841,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                     { dataKey: 'outstanding', label: 'Outstanding', color: '#D69E18' }
                   ]}
                   valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-                  yAxisFormatter={v => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
+                  yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
                   onCategoryClick={row => openPayPopup(row as PRow)}
                 />
               )}
@@ -1695,7 +1693,6 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     deliveryClaims,
     settlements,
     financialUnit,
-    unitSuffix,
     reportingPeriodLabel,
     ratingFilter,
     outstandingFilter,

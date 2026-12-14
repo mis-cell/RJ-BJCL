@@ -53,6 +53,7 @@ export {
   getUnitSuffix,
   getUnitLabel,
   formatCurrencyINR,
+  formatAxisCurrencyINR,
   formatRateINR,
   formatQuantityMT,
   formatQuantityQTL,

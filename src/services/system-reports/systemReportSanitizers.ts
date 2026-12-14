@@ -263,6 +263,7 @@ export function convertAmountByUnit(amountInr: number, unit: FinancialUnit = 'IN
       return val / 100_000;
     case 'CRORES':
       return val / 10_000_000;
+    case 'AUTO':
     case 'INR':
     default:
       return val;
@@ -277,6 +278,8 @@ export function getUnitSuffix(unit: FinancialUnit = 'INR'): string {
       return 'L';
     case 'CRORES':
       return 'Cr';
+    case 'AUTO':
+      return 'Cr / L';
     default:
       return '';
   }
@@ -284,6 +287,8 @@ export function getUnitSuffix(unit: FinancialUnit = 'INR'): string {
 
 export function getUnitLabel(unit: FinancialUnit = 'INR'): string {
   switch (unit) {
+    case 'AUTO':
+      return 'Auto (₹ Cr / L)';
     case 'THOUSANDS':
       return 'Thousands (₹ K)';
     case 'LAKHS':
@@ -297,20 +302,77 @@ export function getUnitLabel(unit: FinancialUnit = 'INR'): string {
 
 export function formatCurrencyINR(
   amountInr: number,
-  unit: FinancialUnit = 'INR',
+  unit: FinancialUnit = 'AUTO',
   decimals?: number
 ): string {
   const val = Number(amountInr || 0);
   if (!Number.isFinite(val)) return '₹0.00';
   const neg = val < 0;
-  const absScaled = convertAmountByUnit(Math.abs(val), unit);
-  const dec = decimals !== undefined ? decimals : (unit === 'INR' ? 2 : 2);
+  const abs = Math.abs(val);
+
+  if (unit === 'AUTO') {
+    const dec = decimals !== undefined ? decimals : 2;
+    if (abs >= 10_000_000) {
+      const scaled = abs / 10_000_000;
+      return `${neg ? '-' : ''}₹${scaled.toLocaleString('en-IN', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      })} Cr`;
+    }
+    if (abs >= 100_000) {
+      const scaled = abs / 100_000;
+      return `${neg ? '-' : ''}₹${scaled.toLocaleString('en-IN', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      })} L`;
+    }
+    if (abs >= 1_000) {
+      const scaled = abs / 1_000;
+      return `${neg ? '-' : ''}₹${scaled.toLocaleString('en-IN', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      })} K`;
+    }
+    return `${neg ? '-' : ''}₹${abs.toLocaleString('en-IN', {
+      minimumFractionDigits: dec,
+      maximumFractionDigits: dec
+    })}`;
+  }
+
+  const absScaled = convertAmountByUnit(abs, unit);
+  const dec = decimals !== undefined ? decimals : 2;
   const formatted = absScaled.toLocaleString('en-IN', {
     minimumFractionDigits: dec,
     maximumFractionDigits: dec
   });
   const suffix = getUnitSuffix(unit);
   return `${neg ? '-' : ''}₹${formatted}${suffix ? ` ${suffix}` : ''}`;
+}
+
+export function formatAxisCurrencyINR(
+  amountInr: number,
+  unit: FinancialUnit = 'AUTO'
+): string {
+  const val = Number(amountInr || 0);
+  if (!Number.isFinite(val) || val === 0) return '₹0';
+  const neg = val < 0;
+  const abs = Math.abs(val);
+  if (unit === 'AUTO') {
+    if (abs >= 10_000_000) {
+      const v = abs / 10_000_000;
+      return `${neg ? '-' : ''}₹${v >= 10 ? v.toFixed(0) : v.toFixed(1)}Cr`;
+    }
+    if (abs >= 100_000) {
+      const v = abs / 100_000;
+      return `${neg ? '-' : ''}₹${v >= 10 ? v.toFixed(0) : v.toFixed(1)}L`;
+    }
+    if (abs >= 1_000) {
+      return `${neg ? '-' : ''}₹${(abs / 1_000).toFixed(0)}K`;
+    }
+    return `${neg ? '-' : ''}₹${abs.toFixed(0)}`;
+  }
+  const suffix = getUnitSuffix(unit);
+  return `${neg ? '-' : ''}₹${convertAmountByUnit(abs, unit).toFixed(0)}${suffix}`;
 }
 
 export function formatRateINR(rate: number): string {

@@ -22,12 +22,11 @@ import {
   groupTransactionsByDimension,
   formatCount,
   formatCurrencyINR,
+  formatAxisCurrencyINR,
   formatMonthLabel,
   formatQuantityMT,
   formatRateINR,
-  formatPercent,
-  convertAmountByUnit,
-  getUnitSuffix
+  formatPercent
 } from '../../services/systemReportEngine';
 import {
   AreaTreemapChart,
@@ -596,7 +595,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
     }
   ];
 
-  const unitSuffix = getUnitSuffix(financialUnit);
 
   return (
     <div className="space-y-4">
@@ -747,7 +745,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             { dataKey: 'outstanding', label: 'Outstanding Payable', color: '#D94B5A' }
           ]}
           valueFormatter={(v) => formatCurrencyINR(v, financialUnit)}
-          yAxisFormatter={(v) => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
+          yAxisFormatter={(v) => formatAxisCurrencyINR(v, financialUnit)}
           onCategoryClick={(row) =>
             onOpenDrillDown({
               type: 'payment_vouchers',

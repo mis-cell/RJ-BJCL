@@ -121,6 +121,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         materialMismatches,
         sattaMismatches,
         moistureLogicRows,
+        rawBrokerGroupRows,
         rawBrokerGropuRows
       ] = await Promise.all([
         safeFetch('purchase_master'),
@@ -152,16 +153,16 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         safeFetch('material_mismatch'),
         safeFetch('satta_mismatch'),
         safeFetch('moisture_logic'),
-        safeFetch('broker_gropu')
+        dbModule.fetchAll('broker_group').catch(() => []),
+        dbModule.fetchAll('broker_gropu').catch(() => [])
       ]);
 
-      let brokerGroupRows = rawBrokerGropuRows || [];
-      if (brokerGroupRows.length === 0) {
-        const altGroupRows = await dbModule.fetchAll('broker_group').catch(() => []);
-        if (Array.isArray(altGroupRows) && altGroupRows.length > 0) {
-          brokerGroupRows = altGroupRows;
-        }
-      }
+      const brokerGroupRows =
+        Array.isArray(rawBrokerGroupRows) && rawBrokerGroupRows.length > 0
+          ? rawBrokerGroupRows
+          : Array.isArray(rawBrokerGropuRows)
+            ? rawBrokerGropuRows
+            : [];
 
       const dataStatus: DataCompletenessStatus = {
         status: failedTables.length === 0 ? 'complete' : failedTables.length >= 10 ? 'unavailable' : 'partial',

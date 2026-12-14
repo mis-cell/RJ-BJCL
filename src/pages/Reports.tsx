@@ -41,7 +41,7 @@ interface ReportsProps {
 }
 
 const FAVOURITES_KEY = 'bjcl_report_favourites_v1';
-const UNIT_KEY = 'bjcl_report_unit_v1';
+const UNIT_KEY = 'bjcl_report_unit_v2';
 
 const EMPTY_LOADED: LoadedSystemReportData = {
   allTransactions: [],
@@ -104,9 +104,9 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
   const [financialUnit, setFinancialUnit] = useState<FinancialUnit>(() => {
     try {
       const saved = localStorage.getItem(UNIT_KEY) as FinancialUnit | null;
-      if (saved && ['INR', 'THOUSANDS', 'LAKHS', 'CRORES'].includes(saved)) return saved;
+      if (saved && ['AUTO', 'INR', 'THOUSANDS', 'LAKHS', 'CRORES'].includes(saved)) return saved;
     } catch {}
-    return 'LAKHS';
+    return 'AUTO';
   });
 
   const [favourites, setFavourites] = useState<string[]>(() => {
@@ -184,6 +184,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
         'mr_settlement_master',
         'material_mismatch',
         'satta_mismatch',
+        'broker_group',
         'broker_gropu'
       ],
       skipInitialLoad: true

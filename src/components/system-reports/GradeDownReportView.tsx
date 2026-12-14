@@ -82,7 +82,7 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         return;
       }
 
-      const [inspRes, inspDetRes, settRes, settDetRes, scpRes, poRes, brokerMasterRes, brokerGroupRes] = await Promise.all([
+      const [inspRes, inspDetRes, settRes, settDetRes, scpRes, poRes, brokerMasterRes, brokerGroupPrimaryRes, brokerGroupFallbackRes] = await Promise.all([
         supabase.from('material_inspection').select('*').order('created_at', { ascending: false }),
         supabase.from('material_inspection_details').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('mr_settlement_master').select('*').then(r => r, () => ({ data: [] })),
@@ -90,6 +90,7 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         supabase.from('sauda_check_point').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('purchase_master').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('broker_master').select('*').then(r => r, () => ({ data: [] })),
+        supabase.from('broker_group').select('*').then(r => r, () => ({ data: [] })),
         supabase.from('broker_gropu').select('*').then(r => r, () => ({ data: [] }))
       ]);
 
@@ -100,7 +101,9 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
       const scps = (scpRes as any)?.data || [];
       const pos = (poRes as any)?.data || [];
       const rawBrokerMaster = (brokerMasterRes as any)?.data || [];
-      const rawBrokerGroups = (brokerGroupRes as any)?.data || [];
+      const primaryGroups = (brokerGroupPrimaryRes as any)?.data || [];
+      const fallbackGroups = (brokerGroupFallbackRes as any)?.data || [];
+      const rawBrokerGroups = primaryGroups.length > 0 ? primaryGroups : fallbackGroups;
 
       const brokerMasterMap = new Map<string, string>();
       rawBrokerMaster.forEach((b: any) => {
