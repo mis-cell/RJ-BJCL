@@ -1,41 +1,3 @@
-export type FinancialUnit = 'INR' | 'THOUSANDS' | 'LAKHS' | 'CRORES';
-
-export type QuickDatePreset =
-  | 'ALL'
-  | 'TODAY'
-  | 'YESTERDAY'
-  | 'THIS_WEEK'
-  | 'PREV_WEEK'
-  | 'THIS_MONTH'
-  | 'PREV_MONTH'
-  | 'THIS_QUARTER'
-  | 'THIS_FY'
-  | 'PREV_FY'
-  | 'CUSTOM';
-
-export type ReportGroupDimension =
-  | 'broker'
-  | 'individualBroker'
-  | 'supplier'
-  | 'area'
-  | 'agency'
-  | 'grade'
-  | 'month'
-  | 'date'
-  | 'saudaNo'
-  | 'poNo'
-  | 'mrNo';
-
-export interface PoItemLine {
-  srlNo?: number | string;
-  agency: string;
-  area: string;
-  grade: string;
-  quantityMT: number;
-  rate: number;
-  value: number;
-}
-
 export interface ReportTransactionLine {
   txnId: string;
   saudaNo: string;
@@ -44,8 +6,7 @@ export interface ReportTransactionLine {
   month: string;
   financialYear: string;
   supplier: string;
-  broker: string; // Master Broker (Mandatory global grouping key)
-  individualBroker?: string;
+  broker: string;
   agency: string;
   area: string;
   grade: string;
@@ -69,14 +30,14 @@ export interface ReportTransactionLine {
   grossProfit: number;
   profitPct: number;
   profitStatus: 'PROFITABLE' | 'BREAK-EVEN' | 'NON-PROFITABLE' | 'LOSS';
-
+  
   // Pipeline & Operational status
   saudaStatus: 'COMPLETED' | 'IN_PROGRESS' | 'PENDING' | 'DELAYED';
   arrivalStatus: 'COMPLETED' | 'PENDING' | 'IN_TRANSIT';
   inspectionStatus: 'COMPLETED' | 'PENDING' | 'REJECTED';
   paymentStatus: 'PAID' | 'PARTIAL' | 'PENDING';
   settlementStatus: 'SETTLED' | 'PENDING';
-
+  
   arrivedWeightMT: number;
   pendingWeightMT: number;
   paidAmount: number;
@@ -96,43 +57,28 @@ export interface ReportTransactionLine {
   hasMismatch?: boolean;
   mismatchCount?: number;
   deliveryDelayDays?: number;
-  deliveryDueDate?: string;
   mrCount?: number;
   detailAgencies?: string[];
-  poItemLines?: PoItemLine[];
-  hasMissingDate?: boolean;
 }
 
 export interface ReportFilterCriteria {
-  quickDatePreset?: QuickDatePreset;
   dateFrom?: string;
   dateTo?: string;
   month?: string;
   financialYear?: string;
   broker?: string;
-  individualBroker?: string;
   agency?: string;
   area?: string;
   supplier?: string;
   grade?: string;
   sauda?: string;
   po?: string;
-  mrNo?: string;
-  voucherNo?: string;
   saudaStatus?: string;
-  deliveryStatus?: string;
   arrivalStatus?: string;
   inspectionStatus?: string;
   paymentStatus?: string;
   settlementStatus?: string;
-  deductionType?: string;
-  rating?: string;
   searchQuery?: string;
-  multiBrokers?: string[];
-  multiSuppliers?: string[];
-  multiAreas?: string[];
-  multiAgencies?: string[];
-  multiGrades?: string[];
 }
 
 export interface AllPoRecord {
@@ -145,7 +91,6 @@ export interface AllPoRecord {
   financialYear: string;
   supplier: string;
   broker: string;
-  individualBroker?: string;
   agency?: string;
   area?: string;
   grade?: string;
@@ -174,25 +119,21 @@ export interface PaymentOperationsVoucher {
   voucherNo: string;
   mrNo: string;
   poNo: string;
-  saudaNo?: string;
   date: string;
   month: string;
   financialYear: string;
   broker: string;
-  individualBroker?: string;
   supplier: string;
   agency: string;
   area: string;
   grade: string;
   payableAmount: number;
   paidAmount: number;
-  advancePaidAmt?: number;
   deductionAmount: number;
   premiumAmount: number;
   premiumRatePerQtl: number;
   quantityQtl: number;
   status: string;
-  hasMissingDate?: boolean;
 }
 
 export interface MillInspectionQualityRecord {
@@ -204,15 +145,10 @@ export interface MillInspectionQualityRecord {
   month: string;
   financialYear: string;
   broker: string;
-  individualBroker?: string;
   supplier: string;
   agency: string;
   area: string;
   grade: string;
-  arrivalGrade?: string;
-  inspectionGrade?: string;
-  stockGrade?: string;
-  lorryNo?: string;
   isDaisee: boolean;
   seasonLabel: string;
   receivedMt: number;
@@ -229,71 +165,30 @@ export interface MillInspectionQualityRecord {
   ropesKg: number;
   habijabiChattaRopeKg: number;
   ctPct: number;
-  moistureDeductionAmt?: number;
-  gradeDownAmt?: number;
-  dustDeductionAmt?: number;
-  ncvDeductionAmt?: number;
-  habijabiDeductionAmt?: number;
-  chattaDeductionAmt?: number;
-  ropeDeductionAmt?: number;
-  ctDeductionAmt?: number;
-  otherDeductionAmt?: number;
-  totalDeductionAmt?: number;
-  deductionTypes?: string[];
   hasSettlement: boolean;
   hasMismatch: boolean;
-  hasMissingDate?: boolean;
 }
 
 export interface FinalArrivalMrRef {
   mrNo: string;
-  tempArrivalNo?: string;
   poNo: string;
-  saudaNo?: string;
   date: string;
   month: string;
   financialYear: string;
   broker: string;
-  individualBroker?: string;
   supplier: string;
   agency: string;
   area: string;
   grade: string;
-  receivedMt?: number;
-  lorryNo?: string;
   hasMillInspection: boolean;
-  hasMissingDate?: boolean;
-}
-
-export interface TemporaryArrivalRecord {
-  id: string;
-  tempNo: string;
-  finalArrivalNo?: string;
-  poNo: string;
-  saudaNo: string;
-  date: string;
-  month: string;
-  financialYear: string;
-  broker: string;
-  individualBroker?: string;
-  supplier: string;
-  agency: string;
-  area: string;
-  grade: string;
-  weightMt: number;
-  lorryNo: string;
-  isPromoted: boolean;
-  hasMissingDate?: boolean;
 }
 
 export interface ShortExcessSummaryItem {
   poNo: string;
-  saudaNo?: string;
   date: string;
   month: string;
   financialYear: string;
   broker: string;
-  individualBroker?: string;
   supplier: string;
   agency: string;
   area: string;
@@ -301,160 +196,8 @@ export interface ShortExcessSummaryItem {
   contractMt: number;
   totalReceivedMt: number;
   deductionQtyMt: number;
-  saudaRate?: number;
-  lastMrRate?: number;
-  rateDiff?: number;
-  weightDeductionAmt?: number;
-  rateDeductionAmt?: number;
   deductionAmount: number;
   policyLabel: string;
-  isLocked?: boolean;
-}
-
-export interface AdvanceEligibleMrRecord {
-  mrNo: string;
-  poNo: string;
-  saudaNo: string;
-  date: string;
-  month: string;
-  financialYear: string;
-  broker: string;
-  individualBroker?: string;
-  supplier: string;
-  agency: string;
-  area: string;
-  grade: string;
-  lorryNo: string;
-  arrWtMt: number;
-  arrWtQtl: number;
-  materialValue: number;
-  eligibleAdvancePct: number;
-  eligibleAdvanceAmt: number;
-  paidAdvanceAmt: number;
-  pendingAdvanceAmt: number;
-  mismatchStatus: string;
-  advanceStatus: string;
-}
-
-export interface ApmcDetailRecord {
-  mrNo: string;
-  poNo: string;
-  saudaNo: string;
-  date: string;
-  month: string;
-  financialYear: string;
-  broker: string;
-  individualBroker?: string;
-  supplier: string;
-  agency: string;
-  area: string;
-  grade: string;
-  weightMt: number;
-  materialValue: number;
-  challanApmc: number;
-  actualApmc: number;
-  apmcDiff: number;
-  status: string;
-}
-
-export interface DeliveryClaimRecord {
-  mrNo: string;
-  tempArrivalNo: string;
-  poNo: string;
-  saudaNo: string;
-  date: string;
-  month: string;
-  financialYear: string;
-  poDate: string;
-  deliveryDueDate: string;
-  arrivalDate: string;
-  graceDays: number;
-  broker: string;
-  individualBroker?: string;
-  supplier: string;
-  agency: string;
-  area: string;
-  grade: string;
-  weightQtl: number;
-  weightMt: number;
-  penaltyRate: number;
-  detentionDays: number;
-  claimAmt: number;
-  isDelayed: boolean;
-  remarks: string;
-}
-
-export interface SettlementRegisterRecord {
-  mrNo: string;
-  poNo: string;
-  saudaNo: string;
-  date: string;
-  month: string;
-  financialYear: string;
-  broker: string;
-  individualBroker?: string;
-  supplier: string;
-  agency: string;
-  area: string;
-  grade: string;
-  weightMt: number;
-  materialValue: number;
-  moistureClaim: number;
-  moistureSett: number;
-  dustClaim: number;
-  dustSett: number;
-  gdClaim: number;
-  gdSett: number;
-  shortExcessAmt: number;
-  otherDeductionAmt: number;
-  totalDeductionAmt: number;
-  netPayableAmt: number;
-  deductionType: string;
-  lorryNo: string;
-  status: string;
-}
-
-export type AuditExceptionCategory =
-  | 'rate_mismatch'
-  | 'qty_mismatch'
-  | 'payment_mismatch'
-  | 'settlement_mismatch'
-  | 'duplicate_txn'
-  | 'missing_txn'
-  | 'unlinked_po'
-  | 'unlinked_mr';
-
-export interface AuditExceptionItem {
-  id: string;
-  category: AuditExceptionCategory;
-  recordRef: string;
-  poNo: string;
-  mrNo: string;
-  saudaNo: string;
-  date: string;
-  month: string;
-  financialYear: string;
-  broker: string;
-  individualBroker?: string;
-  supplier: string;
-  agency: string;
-  area: string;
-  grade: string;
-  amount: number;
-  description: string;
-  status: string;
-}
-
-export interface BrokerGroupAssociation {
-  mainBroker: string;
-  subBrokers: string[];
-  suppliers: string[];
-}
-
-export interface DataCompletenessStatus {
-  status: 'complete' | 'partial' | 'unavailable';
-  failedTables: string[];
-  loadedAt: string;
 }
 
 export interface DashboardPipelineSummary {
@@ -496,10 +239,10 @@ export interface ExecutiveOverviewMetrics {
   scpUniqueGrades: number;
   // Backlog cards
   pendingArrivalCount: number;       // SCP POs NOT present in Mill Inspection
-  inspectionPendingCount: number;    // Unmatched eligible Final Arrival MRs not yet in Mill Inspection
+  inspectionPendingCount: number;    // Final Arrival - Mill Inspection
   finalArrivalCount?: number;        // Unique Final Arrival count
   millInspectionCount?: number;      // Unique Mill Inspection count
-  settlementPendingCount: number;    // Mill Inspection MRs/POs NOT present in Settlement
+  settlementPendingCount: number;    // Mill Inspection POs NOT present in Settlement
 }
 
 export interface SystemReportDataset {
@@ -512,22 +255,8 @@ export interface SystemReportDataset {
   filteredMillInspections?: MillInspectionQualityRecord[];
   finalArrivalMrs?: FinalArrivalMrRef[];
   filteredFinalArrivalMrs?: FinalArrivalMrRef[];
-  temporaryArrivals?: TemporaryArrivalRecord[];
-  filteredTemporaryArrivals?: TemporaryArrivalRecord[];
   shortExcessItems?: ShortExcessSummaryItem[];
   filteredShortExcessItems?: ShortExcessSummaryItem[];
-  advanceEligibleMrs?: AdvanceEligibleMrRecord[];
-  filteredAdvanceEligibleMrs?: AdvanceEligibleMrRecord[];
-  apmcDetails?: ApmcDetailRecord[];
-  filteredApmcDetails?: ApmcDetailRecord[];
-  deliveryClaims?: DeliveryClaimRecord[];
-  filteredDeliveryClaims?: DeliveryClaimRecord[];
-  settlementRegister?: SettlementRegisterRecord[];
-  filteredSettlementRegister?: SettlementRegisterRecord[];
-  auditExceptions?: AuditExceptionItem[];
-  filteredAuditExceptions?: AuditExceptionItem[];
-  brokerGroupMap?: Record<string, BrokerGroupAssociation>;
-  dataStatus?: DataCompletenessStatus;
   dashboardPipeline?: DashboardPipelineSummary;
   executiveOverview?: ExecutiveOverviewMetrics;
   brokerSettlementMap: Record<string, {
@@ -557,7 +286,6 @@ export interface SystemReportDataset {
   }>;
   masterLists: {
     brokers: string[];
-    individualBrokers?: string[];
     suppliers: string[];
     agencies: string[];
     areas: string[];

@@ -1,47 +1,107 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCcw } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  LayoutDashboard,
+  BarChart3,
+  Award,
+  Percent,
+  Truck,
+  AlertTriangle,
+  Briefcase,
+  UserCheck,
+  DollarSign,
+  Clock,
+  Scale,
+  TrendingDown,
+  History,
+  RefreshCcw,
+  Download,
+  Printer
+} from 'lucide-react';
 import LegacyLayout from '../components/LegacyLayout';
 import {
-  FinancialUnit,
-  ReportFilterCriteria,
-  ReportGroupDimension,
-  SystemReportDataset,
-  calculateExecutiveOverviewMetrics,
-  calculateReportMetrics,
-  exportReportToExcel,
-  exportReportToPDF,
-  filterByReportCriteria,
-  formatDisplayDate,
   loadAndProcessSystemReportData,
-  printReportTable
+  calculateReportMetrics,
+  calculateExecutiveOverviewMetrics,
+  filterByReportCriteria,
+  ReportFilterCriteria,
+  ReportTransactionLine,
+  PaymentOperationsVoucher,
+  MillInspectionQualityRecord,
+  FinalArrivalMrRef,
+  ShortExcessSummaryItem,
+  DashboardPipelineSummary,
+  SystemReportDataset
 } from '../services/systemReportEngine';
-import { LoadedSystemReportData } from '../services/system-reports/systemReportDataLoader';
+import { exportToCSV } from '../utils/exportHelpers';
+
+import { ReportFilterBar } from '../components/system-reports/ReportFilterBar';
+import { Priority1Dashboard } from '../components/system-reports/Priority1Dashboard';
+import { UnifiedBusinessAnalysisView } from '../components/system-reports/UnifiedBusinessAnalysisView';
+import { Priority3Operations } from '../components/system-reports/Priority3Operations';
+import { ExceptionAuditView } from '../components/system-reports/ExceptionAuditView';
+import { DrillDownModal, DrillDownViewMode } from '../components/system-reports/DrillDownModal';
+import { NewCustomReportsView, NewReportTab } from '../components/system-reports/NewCustomReportsView';
+import { SystemChangeLogReportView } from '../components/system-reports/SystemChangeLogReportView';
+import { GradeDownReportView } from '../components/system-reports/GradeDownReportView';
+
 import { screenDraftService } from '../services/screenDraftService';
 import { useLiveAutoRefresh } from '../hooks/useLiveAutoRefresh';
-import { resolveReportById } from '../components/system-reports/reportCatalog';
-import { ReportSidebar } from '../components/system-reports/ReportSidebar';
-import { ReportHeaderControls } from '../components/system-reports/ReportHeaderControls';
-import { ReportGlobalFilterBar } from '../components/system-reports/ReportGlobalFilterBar';
-import { ActiveReportExportPayload, ExecutiveOverviewView } from '../components/system-reports/ExecutiveOverviewView';
-import { BrokerRankingView } from '../components/system-reports/BrokerRankingView';
-import { ManagementComparisonView } from '../components/system-reports/ManagementComparisonView';
-import { SubjectAnalyticsWorkspace } from '../components/system-reports/SubjectAnalyticsWorkspace';
-import { ExceptionAuditWorkspace } from '../components/system-reports/ExceptionAuditWorkspace';
-import { CustomReportBuilderView } from '../components/system-reports/CustomReportBuilderView';
-import { DrillDownNode, EnterpriseDrillDownModal } from '../components/system-reports/EnterpriseDrillDownModal';
+
+export type ReportNavSection =
+  | 'dashboard'
+  | 'business_analysis'
+  | 'performance_ranking'
+  | 'premium_analysis'
+  | 'sauda_checkpoints'
+  | 'exception_abnormal'
+  | 'outstanding_po'
+  | 'mr_advance_eligible'
+  | 'mr_apmc_details'
+  | 'mr_delivery_claim'
+  | 'short_excess_deduction'
+  | 'grade_down_wise'
+  | 'change_log';
 
 interface ReportsProps {
   onClose?: () => void;
   initialReportType?: string;
 }
 
-const FAVOURITES_KEY = 'bjcl_report_favourites_v1';
-const RECENT_KEY = 'bjcl_report_recent_v1';
-const UNIT_KEY = 'bjcl_report_unit_v1';
+const VALID_SECTIONS: ReportNavSection[] = [
+  'dashboard',
+  'business_analysis',
+  'performance_ranking',
+  'premium_analysis',
+  'sauda_checkpoints',
+  'exception_abnormal',
+  'outstanding_po',
+  'mr_advance_eligible',
+  'mr_apmc_details',
+  'mr_delivery_claim',
+  'short_excess_deduction',
+  'grade_down_wise',
+  'change_log'
+];
 
-const EMPTY_LOADED: LoadedSystemReportData = {
-  allTransactions: [],
-  allPoSummary: {
+const CUSTOM_REPORT_TABS: NewReportTab[] = [
+  'outstanding_po',
+  'mr_advance_eligible',
+  'mr_apmc_details',
+  'mr_delivery_claim',
+  'short_excess_deduction'
+];
+
+export default function Reports({ onClose, initialReportType }: ReportsProps) {
+  const [activeSection, setActiveSection] = useState<ReportNavSection>(() => {
+    if (initialReportType && VALID_SECTIONS.includes(initialReportType as ReportNavSection)) {
+      return initialReportType as ReportNavSection;
+    }
+    return 'dashboard';
+  });
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const [allTransactions, setAllTransactions] = useState<ReportTransactionLine[]>([]);
+  const [allPoSummary, setAllPoSummary] = useState<SystemReportDataset['allPoSummary']>({
     records: [],
     totalCount: 0,
     totalQuantityMT: 0,
@@ -52,35 +112,9 @@ const EMPTY_LOADED: LoadedSystemReportData = {
     checkPointMT: 0,
     finalPoCount: 0,
     finalPoMT: 0
-  },
-  paymentOperations: [],
-  millInspections: [],
-  finalArrivalMrs: [],
-  temporaryArrivals: [],
-  shortExcessItems: [],
-  advanceEligibleMrs: [],
-  apmcDetails: [],
-  deliveryClaims: [],
-  settlementRegister: [],
-  auditExceptions: [],
-  brokerGroupMap: {},
-  dataStatus: { status: 'complete', failedTables: [], loadedAt: '' },
-  dashboardPipeline: {
-    saudaCheckPointContracts: 0,
-    temporaryArrivalsCount: 0,
-    finalArrivalsCount: 0,
-    millInspectionCount: 0,
-    paymentVouchersCount: 0,
-    settlementCount: 0,
-    pendingFmrCount: 0,
-    pendingInspectionCount: 0,
-    pendingPaymentCount: 0,
-    pendingSettlementCount: 0
-  },
-  brokerSettlementMap: {},
-  masterLists: {
+  });
+  const [masterLists, setMasterLists] = useState<SystemReportDataset['masterLists']>({
     brokers: [],
-    individualBrokers: [],
     suppliers: [],
     agencies: [],
     areas: [],
@@ -89,179 +123,156 @@ const EMPTY_LOADED: LoadedSystemReportData = {
     financialYears: [],
     saudas: [],
     pos: []
-  }
-};
-
-export default function Reports({ onClose, initialReportType }: ReportsProps) {
-  const [activeReportId, setActiveReportId] = useState<string>(() => resolveReportById(initialReportType).id);
-  const activeReport = useMemo(() => resolveReportById(activeReportId), [activeReportId]);
-
-  const [groupBy, setGroupBy] = useState<ReportGroupDimension>(() => resolveReportById(initialReportType).defaultGroupBy);
-  const [financialUnit, setFinancialUnit] = useState<FinancialUnit>(() => {
-    try {
-      const saved = localStorage.getItem(UNIT_KEY) as FinancialUnit | null;
-      if (saved && ['INR', 'THOUSANDS', 'LAKHS', 'CRORES'].includes(saved)) return saved;
-    } catch {}
-    return 'LAKHS';
   });
+  const [brokerSettlementMap, setBrokerSettlementMap] = useState<SystemReportDataset['brokerSettlementMap']>({});
+  const [paymentOperations, setPaymentOperations] = useState<PaymentOperationsVoucher[]>([]);
+  const [millInspections, setMillInspections] = useState<MillInspectionQualityRecord[]>([]);
+  const [finalArrivalMrs, setFinalArrivalMrs] = useState<FinalArrivalMrRef[]>([]);
+  const [shortExcessItems, setShortExcessItems] = useState<ShortExcessSummaryItem[]>([]);
+  const [dashboardPipeline, setDashboardPipeline] = useState<DashboardPipelineSummary | undefined>(undefined);
 
-  const [favourites, setFavourites] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(FAVOURITES_KEY);
-      const parsed = raw ? JSON.parse(raw) : ['executive_overview', 'broker_ranking'];
-      return Array.isArray(parsed) ? parsed : ['executive_overview', 'broker_ranking'];
-    } catch {
-      return ['executive_overview', 'broker_ranking'];
-    }
-  });
-
-  const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(RECENT_KEY);
-      const parsed = raw ? JSON.parse(raw) : ['executive_overview'];
-      return Array.isArray(parsed) ? parsed : ['executive_overview'];
-    } catch {
-      return ['executive_overview'];
-    }
-  });
-
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showFilters, setShowFilters] = useState(true);
-  const [isFullScreen, setIsFullScreen] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  const [loaded, setLoaded] = useState<LoadedSystemReportData>(EMPTY_LOADED);
   const [filters, setFilters] = useState<ReportFilterCriteria>(() =>
-    screenDraftService.getFilters('system_reports_v2', {})
+    screenDraftService.getFilters('system_reports', {})
   );
-  const [modalStack, setModalStack] = useState<DrillDownNode[]>([]);
-  const activeExportRef = useRef<ActiveReportExportPayload | null>(null);
 
   useEffect(() => {
-    screenDraftService.saveFilters('system_reports_v2', filters);
+    screenDraftService.saveFilters('system_reports', filters);
   }, [filters]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favourites));
-    } catch {}
-  }, [favourites]);
+  const [drillDownInfo, setDrillDownInfo] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    transactions: ReportTransactionLine[];
+    viewMode?: DrillDownViewMode;
+  }>({
+    isOpen: false,
+    title: '',
+    transactions: [],
+    viewMode: 'transactions'
+  });
 
-  useEffect(() => {
+  const loadData = async (forceRefresh = false) => {
+    if (allTransactions.length === 0) {
+      setLoading(true);
+    }
     try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(recentlyViewed));
-    } catch {}
-  }, [recentlyViewed]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(UNIT_KEY, financialUnit);
-    } catch {}
-  }, [financialUnit]);
-
-  const loadData = useCallback(async (forceRefresh = false) => {
-    setLoading(prev => (loaded.allTransactions.length === 0 ? true : prev));
-    try {
-      const res = await loadAndProcessSystemReportData(forceRefresh);
-      setLoaded(res);
+      const {
+        allTransactions: txns,
+        masterLists: lists,
+        allPoSummary: poSum,
+        brokerSettlementMap: bMap,
+        paymentOperations: payOps,
+        millInspections: mInsp,
+        finalArrivalMrs: fMrs,
+        shortExcessItems: seItems,
+        dashboardPipeline: dPipe
+      } = await loadAndProcessSystemReportData(forceRefresh);
+      setAllTransactions(txns);
+      setMasterLists(lists);
+      if (poSum) setAllPoSummary(poSum);
+      if (bMap) setBrokerSettlementMap(bMap);
+      setPaymentOperations(payOps || []);
+      setMillInspections(mInsp || []);
+      setFinalArrivalMrs(fMrs || []);
+      setShortExcessItems(seItems || []);
+      setDashboardPipeline(dPipe);
     } catch (err) {
       console.error('Error loading system report dataset:', err);
     } finally {
       setLoading(false);
     }
-  }, [loaded.allTransactions.length]);
+  };
 
   useEffect(() => {
     loadData(false);
   }, []);
 
-  useLiveAutoRefresh(
-    () => {
-      loadData(true);
-    },
-    [],
-    {
-      tables: [
-        'sauda_master',
-        'sauda_check_point',
-        'sauda_check_point_details',
-        'sauda_check_point_deductions',
-        'purchase_master',
-        'temporary_material_received',
-        'final_arrival',
-        'material_inspection',
-        'mill_inspection_master',
-        'mill_inspection_detail',
-        'moisture_logic',
-        'payment_master',
-        'mr_settlement_master',
-        'material_mismatch',
-        'satta_mismatch',
-        'broker_gropu'
-      ],
-      skipInitialLoad: true
-    }
-  );
+  useLiveAutoRefresh(() => {
+    loadData(true);
+  }, [], {
+    tables: [
+      'sauda_master',
+      'sauda_check_point',
+      'sauda_check_point_details',
+      'sauda_check_point_deductions',
+      'purchase_master',
+      'temporary_material_received',
+      'final_arrival',
+      'material_inspection',
+      'mill_inspection_master',
+      'mill_inspection_detail',
+      'moisture_logic',
+      'payment_master',
+      'mr_settlement_master',
+      'material_mismatch',
+      'satta_mismatch',
+      'broker_gropu'
+    ],
+    skipInitialLoad: true
+  });
 
-  const handleSelectReport = useCallback((id: string) => {
-    const resolved = resolveReportById(id);
-    setActiveReportId(resolved.id);
-    setGroupBy(resolved.defaultGroupBy);
-    setRecentlyViewed(prev => [resolved.id, ...prev.filter(x => x !== resolved.id)].slice(0, 8));
-  }, []);
+  const filteredTransactions = useMemo(() => {
+    return allTransactions.filter(t => {
+      if (filters.searchQuery) {
+        const q = filters.searchQuery.toLowerCase();
+        const match =
+          t.saudaNo.toLowerCase().includes(q) ||
+          t.poNo.toLowerCase().includes(q) ||
+          t.supplier.toLowerCase().includes(q) ||
+          t.broker.toLowerCase().includes(q) ||
+          t.area.toLowerCase().includes(q) ||
+          t.grade.toLowerCase().includes(q);
+        if (!match) return false;
+      }
 
-  const handleToggleFavourite = useCallback((id: string) => {
-    setFavourites(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
-  }, []);
+      if (filters.financialYear && t.financialYear !== filters.financialYear) return false;
+      if (filters.month && t.month !== filters.month) return false;
+      if (filters.broker && (t.broker || '').trim().toUpperCase() !== filters.broker.trim().toUpperCase()) return false;
+      if (filters.supplier && (t.supplier || '').trim().toUpperCase() !== filters.supplier.trim().toUpperCase()) return false;
+      if (filters.agency) {
+        const matchesDetail = Array.isArray(t.detailAgencies) && t.detailAgencies.includes(filters.agency);
+        const parts = (t.agency || '').split(',').map(p => p.trim());
+        if (!matchesDetail && t.agency !== filters.agency && !parts.includes(filters.agency)) return false;
+      }
+      if (filters.area && t.area !== filters.area) return false;
+      if (filters.grade && t.grade !== filters.grade) return false;
+      if (filters.saudaStatus && t.saudaStatus !== filters.saudaStatus) return false;
 
-  // Filtered datasets
-  const filteredTransactions = useMemo(
-    () => filterByReportCriteria(loaded.allTransactions, filters),
-    [loaded.allTransactions, filters]
-  );
+      if (filters.dateFrom) {
+        if (new Date(t.date) < new Date(filters.dateFrom)) return false;
+      }
+      if (filters.dateTo) {
+        if (new Date(t.date) > new Date(filters.dateTo + 'T23:59:59')) return false;
+      }
+
+      return true;
+    });
+  }, [allTransactions, filters]);
+
   const filteredPaymentOperations = useMemo(
-    () => filterByReportCriteria(loaded.paymentOperations, filters),
-    [loaded.paymentOperations, filters]
-  );
-  const filteredMillInspections = useMemo(
-    () => filterByReportCriteria(loaded.millInspections, filters),
-    [loaded.millInspections, filters]
-  );
-  const filteredFinalArrivalMrs = useMemo(
-    () => filterByReportCriteria(loaded.finalArrivalMrs, filters),
-    [loaded.finalArrivalMrs, filters]
-  );
-  const filteredTemporaryArrivals = useMemo(
-    () => filterByReportCriteria(loaded.temporaryArrivals, filters),
-    [loaded.temporaryArrivals, filters]
-  );
-  const filteredShortExcessItems = useMemo(
-    () => filterByReportCriteria(loaded.shortExcessItems, filters),
-    [loaded.shortExcessItems, filters]
-  );
-  const filteredAdvanceEligibleMrs = useMemo(
-    () => filterByReportCriteria(loaded.advanceEligibleMrs, filters),
-    [loaded.advanceEligibleMrs, filters]
-  );
-  const filteredApmcDetails = useMemo(
-    () => filterByReportCriteria(loaded.apmcDetails, filters),
-    [loaded.apmcDetails, filters]
-  );
-  const filteredDeliveryClaims = useMemo(
-    () => filterByReportCriteria(loaded.deliveryClaims, filters),
-    [loaded.deliveryClaims, filters]
-  );
-  const filteredSettlementRegister = useMemo(
-    () => filterByReportCriteria(loaded.settlementRegister, filters),
-    [loaded.settlementRegister, filters]
-  );
-  const filteredAuditExceptions = useMemo(
-    () => filterByReportCriteria(loaded.auditExceptions, filters),
-    [loaded.auditExceptions, filters]
+    () => filterByReportCriteria(paymentOperations, filters),
+    [paymentOperations, filters]
   );
 
-  const metrics = useMemo(() => calculateReportMetrics(filteredTransactions), [filteredTransactions]);
+  const filteredMillInspections = useMemo(
+    () => filterByReportCriteria(millInspections, filters),
+    [millInspections, filters]
+  );
+
+  const filteredFinalArrivalMrs = useMemo(
+    () => filterByReportCriteria(finalArrivalMrs, filters),
+    [finalArrivalMrs, filters]
+  );
+
+  const filteredShortExcessItems = useMemo(
+    () => filterByReportCriteria(shortExcessItems, filters),
+    [shortExcessItems, filters]
+  );
+
+  const metrics = useMemo(() => {
+    return calculateReportMetrics(filteredTransactions);
+  }, [filteredTransactions]);
 
   const executiveOverview = useMemo(
     () =>
@@ -281,309 +292,319 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     ]
   );
 
-  const dataset: SystemReportDataset = useMemo(
-    () => ({
-      transactions: loaded.allTransactions,
-      filtered: filteredTransactions,
-      allPoSummary: loaded.allPoSummary,
-      paymentOperations: loaded.paymentOperations,
-      filteredPaymentOperations,
-      millInspections: loaded.millInspections,
-      filteredMillInspections,
-      finalArrivalMrs: loaded.finalArrivalMrs,
-      filteredFinalArrivalMrs,
-      temporaryArrivals: loaded.temporaryArrivals,
-      filteredTemporaryArrivals,
-      shortExcessItems: loaded.shortExcessItems,
-      filteredShortExcessItems,
-      advanceEligibleMrs: loaded.advanceEligibleMrs,
-      filteredAdvanceEligibleMrs,
-      apmcDetails: loaded.apmcDetails,
-      filteredApmcDetails,
-      deliveryClaims: loaded.deliveryClaims,
-      filteredDeliveryClaims,
-      settlementRegister: loaded.settlementRegister,
-      filteredSettlementRegister,
-      auditExceptions: loaded.auditExceptions,
-      filteredAuditExceptions,
-      brokerGroupMap: loaded.brokerGroupMap,
-      dataStatus: loaded.dataStatus,
-      dashboardPipeline: loaded.dashboardPipeline,
-      executiveOverview,
-      brokerSettlementMap: loaded.brokerSettlementMap,
-      masterLists: loaded.masterLists,
-      metrics
-    }),
-    [
-      loaded,
-      filteredTransactions,
-      filteredPaymentOperations,
-      filteredMillInspections,
-      filteredFinalArrivalMrs,
-      filteredTemporaryArrivals,
-      filteredShortExcessItems,
-      filteredAdvanceEligibleMrs,
-      filteredApmcDetails,
-      filteredDeliveryClaims,
-      filteredSettlementRegister,
-      filteredAuditExceptions,
-      executiveOverview,
-      metrics
-    ]
-  );
+  const dataset: SystemReportDataset = {
+    transactions: allTransactions,
+    filtered: filteredTransactions,
+    allPoSummary,
+    paymentOperations,
+    filteredPaymentOperations,
+    millInspections,
+    filteredMillInspections,
+    finalArrivalMrs,
+    filteredFinalArrivalMrs,
+    shortExcessItems,
+    filteredShortExcessItems,
+    dashboardPipeline,
+    executiveOverview,
+    brokerSettlementMap,
+    masterLists,
+    metrics
+  };
 
-  const financialYearLabel = filters.financialYear ? `FY ${filters.financialYear}` : 'All Financial Years';
-  const reportingPeriodLabel = useMemo(() => {
-    if (filters.dateFrom && filters.dateTo) {
-      return `${formatDisplayDate(filters.dateFrom)} to ${formatDisplayDate(filters.dateTo)}`;
-    }
-    if (filters.dateFrom) return `From ${formatDisplayDate(filters.dateFrom)}`;
-    if (filters.dateTo) return `Up to ${formatDisplayDate(filters.dateTo)}`;
-    return 'All Dates';
-  }, [filters.dateFrom, filters.dateTo]);
+  const handleOpenDrillDown = (title: string, txns: ReportTransactionLine[], viewMode?: DrillDownViewMode) => {
+    setDrillDownInfo({
+      isOpen: true,
+      title,
+      subtitle: 'Underlying PO & Sauda records matching active filters',
+      transactions: txns,
+      viewMode: viewMode || 'transactions'
+    });
+  };
 
-  const appliedFiltersSummary = useMemo(() => {
-    const parts: string[] = [];
-    if (filters.broker) parts.push(`Master Broker: ${filters.broker}`);
-    if (filters.supplier) parts.push(`Supplier: ${filters.supplier}`);
-    if (filters.area) parts.push(`Area: ${filters.area}`);
-    if (filters.agency) parts.push(`Agency: ${filters.agency}`);
-    if (filters.grade) parts.push(`Grade: ${filters.grade}`);
-    return parts.join(' | ');
-  }, [filters]);
+  const handlePrint = () => {
+    window.print();
+  };
 
-  const handleExportReady = useCallback((payload: ActiveReportExportPayload) => {
-    activeExportRef.current = payload;
-  }, []);
-
-  const handleHeaderExcel = () => {
-    const p = activeExportRef.current;
-    if (!p || !p.rows.length) return;
-    exportReportToExcel(
-      p.filenameBase,
-      {
-        reportName: p.reportName,
-        reportingPeriod: `${financialYearLabel} | ${reportingPeriodLabel}`,
-        appliedFilters: appliedFiltersSummary,
-        financialUnit
-      },
-      p.columns,
-      p.rows
+  const handleExportCSV = () => {
+    if (!filteredTransactions.length) return;
+    const headers = [
+      'Txn ID',
+      'Date',
+      'Sauda No',
+      'PO No',
+      'Supplier',
+      'Broker',
+      'Agency',
+      'Area',
+      'Grade',
+      'Contract Qty (MT)',
+      'Received Qty (MT)',
+      'In-Transit (MT)',
+      'Pending Qty (MT)',
+      'Purchase Rate',
+      'Base Rate',
+      'Gross Value',
+      'Premium',
+      'Deductions',
+      'Effective Cost',
+      'Advance Paid',
+      'Settled Amount',
+      'Settlement Status'
+    ];
+    const rows = filteredTransactions.map(t => [
+      t.txnId,
+      t.date,
+      t.saudaNo,
+      t.poNo,
+      t.supplier,
+      t.broker,
+      t.agency,
+      t.area,
+      t.grade,
+      t.quantityMT.toFixed(3),
+      t.arrivedWeightMT.toFixed(3),
+      (t.inTransitWeightMT || 0).toFixed(3),
+      t.pendingWeightMT.toFixed(3),
+      t.purchaseRate,
+      t.baseRate,
+      Math.round(t.grossPurchaseValue),
+      Math.round(t.premiumAmount),
+      Math.round(t.deductionAmount),
+      Math.round(t.effectiveCost),
+      Math.round(t.paidAmount),
+      Math.round(t.settledAmount || 0),
+      t.settlementStatus
+    ]);
+    exportToCSV(
+      `rj_bjcl_report_${activeSection}_${new Date().toISOString().split('T')[0]}.csv`,
+      headers,
+      rows
     );
   };
 
-  const handleHeaderPDF = () => {
-    const p = activeExportRef.current;
-    if (!p || !p.rows.length) return;
-    exportReportToPDF(
-      p.filenameBase,
-      {
-        reportName: p.reportName,
-        reportingPeriod: `${financialYearLabel} | ${reportingPeriodLabel}`,
-        appliedFilters: appliedFiltersSummary,
-        financialUnit
-      },
-      p.columns,
-      p.rows
-    );
-  };
+  const analyticsTabs: Array<{
+    id: ReportNavSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+  }> = [
+    { id: 'dashboard', label: 'Executive Overview', icon: LayoutDashboard, badge: `${executiveOverview.scpPoCount}` },
+    { id: 'business_analysis', label: 'Business & Dimensions', icon: BarChart3 },
+    { id: 'performance_ranking', label: 'Broker Ranking', icon: Award },
+    { id: 'premium_analysis', label: 'Premium', icon: Percent },
+    { id: 'sauda_checkpoints', label: 'Checkpoints Pipeline', icon: Truck },
+    { id: 'exception_abnormal', label: 'Exception / Abnormal', icon: AlertTriangle, badge: `${metrics.abnormalCount}` }
+  ];
 
-  const handleHeaderPrint = () => {
-    const p = activeExportRef.current;
-    if (!p || !p.rows.length) {
-      window.print();
-      return;
-    }
-    printReportTable(
-      {
-        reportName: p.reportName,
-        reportingPeriod: `${financialYearLabel} | ${reportingPeriodLabel}`,
-        appliedFilters: appliedFiltersSummary,
-        financialUnit
-      },
-      p.columns,
-      p.rows
-    );
-  };
+  const operationalTabs: Array<{
+    id: ReportNavSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'outstanding_po', label: 'Outstanding P.O List', icon: Briefcase },
+    { id: 'mr_advance_eligible', label: 'MR Eligible for Advance', icon: UserCheck },
+    { id: 'mr_apmc_details', label: 'MR Wise APMC Details', icon: DollarSign },
+    { id: 'mr_delivery_claim', label: 'MR Wise Delivery Claim', icon: Clock },
+    { id: 'short_excess_deduction', label: 'Short & Excess Deduction', icon: Scale },
+    { id: 'grade_down_wise', label: 'Grade Down Wise Report', icon: TrendingDown },
+    { id: 'change_log', label: 'System Change Log', icon: History }
+  ];
 
-  const pushDrillDown = useCallback((node: DrillDownNode) => {
-    setModalStack(prev => [...prev, node]);
-  }, []);
-
-  const popToIndex = useCallback((idx: number) => {
-    setModalStack(prev => prev.slice(0, idx + 1));
-  }, []);
-
-  const popBack = useCallback(() => {
-    setModalStack(prev => prev.slice(0, -1));
-  }, []);
-
-  const closeModal = useCallback(() => {
-    setModalStack([]);
-  }, []);
-
-  const shellContent = (
-    <div
-      className={
-        isFullScreen
-          ? 'fixed inset-0 z-40 bg-[#F5F7FB] p-4 overflow-y-auto'
-          : 'bg-[#F5F7FB] -m-2 sm:-m-4 p-2 sm:p-4 rounded-xl min-h-[calc(100vh-110px)]'
-      }
-    >
-      <div className="flex flex-col lg:flex-row gap-4 items-start">
-        <ReportSidebar
-          activeReportId={activeReport.id}
-          favourites={favourites}
-          recentlyViewed={recentlyViewed}
-          collapsed={sidebarCollapsed}
-          mobileOpen={mobileMenuOpen}
-          onSelectReport={handleSelectReport}
-          onToggleFavourite={handleToggleFavourite}
-          onToggleCollapse={() => setSidebarCollapsed(c => !c)}
-          onCloseMobile={() => setMobileMenuOpen(false)}
-        />
-
-        <main className="flex-1 min-w-0 w-full space-y-4">
-          <ReportHeaderControls
-            reportTitle={activeReport.title}
-            financialYearLabel={financialYearLabel}
-            reportingPeriodLabel={reportingPeriodLabel}
-            financialUnit={financialUnit}
-            loading={loading}
-            isFullScreen={isFullScreen}
-            showFilters={showFilters}
-            dataStatus={loaded.dataStatus}
-            onFinancialUnitChange={setFinancialUnit}
-            onToggleFilters={() => setShowFilters(s => !s)}
-            onOpenMobileMenu={() => setMobileMenuOpen(true)}
-            onRefresh={() => loadData(true)}
-            onExportExcel={handleHeaderExcel}
-            onExportPDF={handleHeaderPDF}
-            onPrint={handleHeaderPrint}
-            onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
-          />
-
-          {showFilters && activeReport.filterKeys.length > 0 && (
-            <ReportGlobalFilterBar
-              filters={filters}
-              masterLists={loaded.masterLists}
-              allowedFilterKeys={activeReport.filterKeys}
-              allowedGroupBy={activeReport.allowedGroupBy}
-              activeGroupBy={
-                activeReport.allowedGroupBy.includes(groupBy)
-                  ? groupBy
-                  : activeReport.defaultGroupBy
-              }
-              onFilterChange={setFilters}
-              onGroupByChange={setGroupBy}
-              onReset={() => setFilters({})}
-            />
-          )}
-
-          {loading ? (
-            <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl py-20 text-center space-y-3">
-              <RefreshCcw className="w-8 h-8 animate-spin text-[#0F766E] mx-auto" />
-              <div className="text-sm font-semibold text-[#102A43]">Loading Report Data...</div>
-            </div>
-          ) : (
-            <>
-              {activeReport.workspace === 'executive_overview' && (
-                <ExecutiveOverviewView
-                  dataset={dataset}
-                  financialUnit={financialUnit}
-                  reportingPeriodLabel={reportingPeriodLabel}
-                  onOpenDrillDown={pushDrillDown}
-                  onExportReady={handleExportReady}
-                />
-              )}
-
-              {activeReport.workspace === 'broker_ranking' && (
-                <BrokerRankingView
-                  dataset={dataset}
-                  financialUnit={financialUnit}
-                  reportingPeriodLabel={reportingPeriodLabel}
-                  ratingFilter={filters.rating}
-                  selectedBroker={filters.broker}
-                  onOpenDrillDown={pushDrillDown}
-                  onExportReady={handleExportReady}
-                />
-              )}
-
-              {activeReport.workspace === 'management_comparison' && (
-                <ManagementComparisonView
-                  subjectKey={activeReport.subjectKey as any}
-                  dataset={dataset}
-                  financialUnit={financialUnit}
-                  reportingPeriodLabel={reportingPeriodLabel}
-                  onOpenDrillDown={pushDrillDown}
-                  onExportReady={handleExportReady}
-                />
-              )}
-
-              {activeReport.workspace === 'subject_analytics' && (
-                <SubjectAnalyticsWorkspace
-                  report={activeReport}
-                  dataset={dataset}
-                  financialUnit={financialUnit}
-                  groupBy={
-                    activeReport.allowedGroupBy.includes(groupBy)
-                      ? groupBy
-                      : activeReport.defaultGroupBy
-                  }
-                  reportingPeriodLabel={reportingPeriodLabel}
-                  ratingFilter={filters.rating}
-                  onOpenDrillDown={pushDrillDown}
-                  onExportReady={handleExportReady}
-                />
-              )}
-
-              {activeReport.workspace === 'exception_audit' && (
-                <ExceptionAuditWorkspace
-                  report={activeReport}
-                  dataset={dataset}
-                  financialUnit={financialUnit}
-                  reportingPeriodLabel={reportingPeriodLabel}
-                  onOpenDrillDown={pushDrillDown}
-                  onExportReady={handleExportReady}
-                />
-              )}
-
-              {activeReport.workspace === 'custom_builder' && (
-                <CustomReportBuilderView
-                  subjectKey={activeReport.subjectKey as any}
-                  dataset={dataset}
-                  financialUnit={financialUnit}
-                  reportingPeriodLabel={reportingPeriodLabel}
-                  favourites={favourites}
-                  onSelectStandardReport={handleSelectReport}
-                  onToggleFavourite={handleToggleFavourite}
-                  onOpenDrillDown={pushDrillDown}
-                  onExportReady={handleExportReady}
-                />
-              )}
-            </>
-          )}
-        </main>
-      </div>
-
-      {modalStack.length > 0 && (
-        <EnterpriseDrillDownModal
-          stack={modalStack}
-          dataset={dataset}
-          financialUnit={financialUnit}
-          appliedFiltersText={appliedFiltersSummary}
-          onPushNode={pushDrillDown}
-          onPopToIndex={popToIndex}
-          onBack={popBack}
-          onClose={closeModal}
-        />
-      )}
-    </div>
-  );
+  const isCustomReportActive = CUSTOM_REPORT_TABS.includes(activeSection as NewReportTab);
 
   return (
     <LegacyLayout title="Report" onClose={onClose}>
-      {shellContent}
+      <div className="space-y-4 font-sans text-slate-800">
+        {/* ================= UNIFIED REPORT HEADER ================= */}
+        <div className="bg-gradient-to-r from-[#D94B5A] via-[#E85A5A] to-[#D94B5A] text-white px-5 py-3.5 rounded-2xl shadow-md border border-[#F06D6C] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black uppercase tracking-wider text-white leading-tight">
+              Unified Procurement &amp; Audit Reports
+            </h2>
+            <p className="text-[11px] font-medium text-[#FDE7E6] mt-0.5">
+              Single source of truth across Sauda, PO, Arrival, Mill Inspection, Payment, Settlement &amp; Audit Logs
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={loading}
+              className="px-3 py-2 bg-[#F48F8B] hover:bg-[#F06D6C] text-white text-xs font-bold rounded-xl border border-[#E85A5A] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+              title="Reload live database records"
+            >
+              <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="px-3 py-2 bg-[#FDE7E6] hover:bg-white text-[#D94B5A] text-xs font-black rounded-xl border border-[#FBCFCB] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="px-3 py-2 bg-[#E85A5A] hover:bg-[#F06D6C] text-white text-xs font-bold rounded-xl border border-[#F48F8B] transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ================= UNIFIED COMPACT REPORT NAVIGATION ================= */}
+        <div className="bg-white border border-slate-200 rounded-2xl px-3 py-2 shadow-xs space-y-1.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
+            <span className="w-[76px] shrink-0 text-[9px] font-black uppercase tracking-widest text-slate-400 px-1.5">
+              Analytics
+            </span>
+            <div className="flex-1 flex flex-wrap items-center gap-1.5">
+              {analyticsTabs.map(tab => {
+                const Icon = tab.icon;
+                const isActive = activeSection === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveSection(tab.id)}
+                    className={`flex-1 justify-center px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all duration-150 flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-[#FDE7E6] hover:text-[#D94B5A] hover:border-[#FBCFCB]'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#D94B5A]'}`} />
+                    <span>{tab.label}</span>
+                    {tab.badge && (
+                      <span
+                        className={`text-[9px] font-black px-1.5 py-0.5 rounded tabular-nums leading-none ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 pt-1.5 flex flex-col sm:flex-row sm:items-center gap-1.5">
+            <span className="w-[76px] shrink-0 text-[9px] font-black uppercase tracking-widest text-slate-400 px-1.5">
+              Operations
+            </span>
+            <div className="flex-1 flex flex-wrap items-center gap-1.5">
+              {operationalTabs.map(tab => {
+                const Icon = tab.icon;
+                const isActive = activeSection === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveSection(tab.id)}
+                    className={`flex-1 justify-center px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-all duration-150 flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-[#FDE7E6] hover:text-[#D94B5A] hover:border-[#FBCFCB]'
+                    }`}
+                  >
+                    <Icon className={`w-3 h-3 shrink-0 ${isActive ? 'text-white' : 'text-[#D94B5A]'}`} />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* ================= MAIN CONTENT ================= */}
+        {loading ? (
+          <div className="bg-white rounded-3xl border border-slate-200 p-16 text-center text-slate-400 space-y-3 shadow-xs">
+            <RefreshCcw className="w-9 h-9 animate-spin text-[#D94B5A] mx-auto" />
+            <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">
+              Loading Unified Procurement Dataset...
+            </h3>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {activeSection !== 'change_log' && (
+              <ReportFilterBar
+                filters={filters}
+                masterLists={masterLists}
+                onFilterChange={setFilters}
+                onReset={() => setFilters({})}
+                filteredCount={filteredTransactions.length}
+                totalCount={allTransactions.length}
+              />
+            )}
+
+            {activeSection === 'dashboard' && (
+              <Priority1Dashboard dataset={dataset} onDrillDown={handleOpenDrillDown} />
+            )}
+
+            {activeSection === 'business_analysis' && (
+              <UnifiedBusinessAnalysisView
+                dataset={dataset}
+                mode="business"
+                onDrillDown={handleOpenDrillDown}
+              />
+            )}
+
+            {activeSection === 'performance_ranking' && (
+              <UnifiedBusinessAnalysisView
+                dataset={dataset}
+                mode="ranking"
+                onDrillDown={handleOpenDrillDown}
+              />
+            )}
+
+            {activeSection === 'premium_analysis' && (
+              <UnifiedBusinessAnalysisView
+                dataset={dataset}
+                mode="premium"
+                onDrillDown={handleOpenDrillDown}
+              />
+            )}
+
+            {activeSection === 'sauda_checkpoints' && (
+              <Priority3Operations dataset={dataset} onDrillDown={handleOpenDrillDown} defaultSubTab="pipeline" />
+            )}
+
+            {activeSection === 'exception_abnormal' && (
+              <ExceptionAuditView dataset={dataset} onDrillDown={handleOpenDrillDown} />
+            )}
+
+            {isCustomReportActive && (
+              <NewCustomReportsView
+                initialTab={activeSection as NewReportTab}
+                filters={filters}
+              />
+            )}
+
+            {activeSection === 'grade_down_wise' && <GradeDownReportView filters={filters} />}
+
+            {activeSection === 'change_log' && <SystemChangeLogReportView />}
+          </div>
+        )}
+
+        {/* ================= DRILL-DOWN MODAL ================= */}
+        {drillDownInfo.isOpen && (
+          <DrillDownModal
+            title={drillDownInfo.title}
+            subtitle={drillDownInfo.subtitle}
+            transactions={drillDownInfo.transactions}
+            viewMode={drillDownInfo.viewMode}
+            onClose={() => setDrillDownInfo(prev => ({ ...prev, isOpen: false }))}
+          />
+        )}
+      </div>
     </LegacyLayout>
   );
 }

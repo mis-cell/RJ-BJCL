@@ -94,7 +94,7 @@ export const WaterfallChart: React.FC<WaterfallChartProps> = ({
                   payload.isTotal ? 'Net Balance' : (payload.displayVal < 0 ? 'Deduction / Loss' : 'Addition')
                 ];
               }}
-              contentStyle={{ backgroundColor: '#102A43', borderColor: '#334155', color: '#fff', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
+              contentStyle={{ backgroundColor: '#F7AFA8', borderColor: '#334155', color: '#fff', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
             />
             {/* Invisible baseline stack */}
             <Bar dataKey="base" stackId="waterfall" fill="transparent" />
