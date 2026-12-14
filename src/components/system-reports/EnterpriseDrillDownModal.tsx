@@ -52,7 +52,7 @@ export type DrillDownNode =
       title: string;
       reportingPeriod?: string;
       rankingRow: MillInspectionRankingRow;
-      initialTab?: 'mr_wise' | 'associated' | 'grade_down' | 'moisture' | 'deductions';
+      initialTab?: 'mr_wise' | 'associated' | 'po_register' | 'grade_down' | 'moisture' | 'deductions';
     }
   | {
       type: 'moisture_detail';
@@ -182,7 +182,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
   onClose
 }) => {
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const [perfTab, setPerfTab] = useState<'mr_wise' | 'associated' | 'grade_down' | 'moisture' | 'deductions'>('mr_wise');
+  const [perfTab, setPerfTab] = useState<'mr_wise' | 'associated' | 'po_register' | 'grade_down' | 'moisture' | 'deductions'>('mr_wise');
   const [moistureSubMode, setMoistureSubMode] = useState<'all' | 'excess' | 'deduction'>('all');
   const [gdSubMode, setGdSubMode] = useState<'all' | 'affected'>('all');
   const [subSupplierFilter, setSubSupplierFilter] = useState('');
@@ -359,57 +359,218 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
       };
     }
 
-    // 2. BROKER PERFORMANCE 5-TAB POPUP (Section 20)
+    // 2. BROKER PERFORMANCE 6-TAB GROUP-WISE POPUP
     if (current.type === 'broker_performance') {
       const rr = current.rankingRow;
       const baseRecords = filterBySubSelects(rr.records);
-      const { supps, grades } = collectOptions(rr.records);
+      const baseTxns = filterBySubSelects(rr.transactions || []);
+      const { supps: inspSupps, grades: inspGrades } = collectOptions(rr.records);
+      const { supps: txnSupps, grades: txnGrades } = collectOptions(rr.transactions || []);
+      const supps = Array.from(new Set([...inspSupps, ...txnSupps])).sort();
+      const grades = Array.from(new Set([...inspGrades, ...txnGrades])).sort();
       const assocInfo = dataset.brokerGroupMap?.[norm(rr.key)];
+      const hasInspections = rr.hasInspections !== false && rr.mrCount > 0;
+      const totalGroupPurchaseMt = rr.purchaseQtyMt ?? baseTxns.reduce((s, t) => s + t.quantityMT, 0);
+      const totalGroupPurchaseVal = rr.purchaseValue ?? baseTxns.reduce((s, t) => s + t.grossPurchaseValue, 0);
+      const totalGroupPoCount = rr.poCount ?? baseTxns.length;
 
       const summaryCards = [
+        { label: 'Consolidated POs', value: formatCount(totalGroupPoCount) },
+        { label: 'Purchase MT', value: `${formatQuantityMT(totalGroupPurchaseMt)} MT` },
+        { label: 'Purchase Value', value: formatCurrencyINR(totalGroupPurchaseVal, financialUnit) },
         { label: 'Inspection MRs', value: formatCount(rr.mrCount) },
         { label: 'Received MT', value: `${formatQuantityMT(rr.totalMt)} MT` },
-        { label: 'Average Moisture', value: formatPercent(rr.avgMoisture) },
-        { label: 'Average Grade Down', value: formatPercent(rr.avgGradeDown) },
-        { label: 'Performance Score', value: formatScore(rr.performanceScore) },
-        { label: 'Rating', value: rr.tier }
+        { label: 'Rating / Score', value: hasInspections ? `${rr.tier} (${formatScore(rr.performanceScore)})` : 'No Insp' }
       ];
 
       if (perfTab === 'associated') {
-        const bySub = new Map<string, { subBroker: string; mrs: Set<string>; pos: Set<string>; mt: number; value: number; wMoist: number; wGd: number; wSum: number; records: MillInspectionQualityRecord[] }>();
-        baseRecords.forEach((rec, i) => {
-          const sb = rec.individualBroker || rec.broker || 'Direct';
-          const k = norm(sb);
-          if (!bySub.has(k)) {
-            bySub.set(k, { subBroker: sb, mrs: new Set(), pos: new Set(), mt: 0, value: 0, wMoist: 0, wGd: 0, wSum: 0, records: [] });
+        const bySub = new Map<
+          string,
+          {
+            subBroker: string;
+            isMainSelf: boolean;
+            pos: Set<string>;
+            purchaseMt: number;
+            purchaseVal: number;
+            txns: ReportTransactionLine[];
+            mrs: Set<string>;
+            mt: number;
+            value: number;
+            wMoist: number;
+            wGd: number;
+            wExcessMoist: number;
+            wDust: number;
+            wNcv: number;
+            wCt: number;
+            wSum: number;
+            lotCount: number;
+            records: MillInspectionQualityRecord[];
           }
-          const b = bySub.get(k)!;
+        >();
+
+        const ensureSub = (rawSub: string) => {
+          const clean = String(rawSub || 'Direct').trim() || 'Direct';
+          const k = norm(clean);
+          if (!bySub.has(k)) {
+            bySub.set(k, {
+              subBroker: clean,
+              isMainSelf: rr.groupType !== 'UNGROUPED' && k === norm(rr.key),
+              pos: new Set(),
+              purchaseMt: 0,
+              purchaseVal: 0,
+              txns: [],
+              mrs: new Set(),
+              mt: 0,
+              value: 0,
+              wMoist: 0,
+              wGd: 0,
+              wExcessMoist: 0,
+              wDust: 0,
+              wNcv: 0,
+              wCt: 0,
+              wSum: 0,
+              lotCount: 0,
+              records: []
+            });
+          }
+          return bySub.get(k)!;
+        };
+
+        baseTxns.forEach(t => {
+          const b = ensureSub(t.individualBroker || t.broker || 'Direct');
+          if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') b.pos.add(norm(t.poNo));
+          b.purchaseMt += Number(t.quantityMT || 0);
+          b.purchaseVal += Number(t.grossPurchaseValue || 0);
+          b.txns.push(t);
+        });
+
+        baseRecords.forEach((rec, i) => {
+          const b = ensureSub(rec.individualBroker || rec.broker || 'Direct');
           b.mrs.add(rec.mrNo || `MR-${i}`);
-          if (rec.poNo && rec.poNo !== '-') b.pos.add(rec.poNo);
+          if (rec.poNo && rec.poNo !== '-' && rec.poNo !== 'Pending P.O.') b.pos.add(norm(rec.poNo));
           const wt = rec.receivedMt > 0 ? rec.receivedMt : 1;
+          b.lotCount += 1;
           b.mt += rec.receivedMt;
           b.value += rec.estimatedValue;
           b.wMoist += rec.actualMoisture * wt;
           b.wGd += rec.gradeDownPct * wt;
+          b.wExcessMoist += rec.excessMoisture * wt;
+          b.wDust += rec.dustPct * wt;
+          b.wNcv += rec.ncvPct * wt;
+          b.wCt += rec.ctPct * wt;
           b.wSum += wt;
           b.records.push(rec);
         });
-        const assocRows = Array.from(bySub.values()).sort((a, b) => b.mt - a.mt);
+
+        const totalSubPurchaseVal = Array.from(bySub.values()).reduce((s, r) => s + r.purchaseVal, 0);
+        const assocRows = Array.from(bySub.values())
+          .map(b => {
+            const denom = b.wSum > 0 ? b.wSum : 1;
+            const avgGd = b.lotCount > 0 ? b.wGd / denom : 0;
+            const avgMoist = b.lotCount > 0 ? b.wMoist / denom : 0;
+            const avgExcMoist = b.lotCount > 0 ? b.wExcessMoist / denom : 0;
+            const avgDust = b.lotCount > 0 ? b.wDust / denom : 0;
+            const avgNcv = b.lotCount > 0 ? b.wNcv / denom : 0;
+            const avgCt = b.lotCount > 0 ? b.wCt / denom : 0;
+            const score =
+              b.lotCount > 0
+                ? Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      Number(
+                        (
+                          100 -
+                          Math.min(35, avgGd * 2.5) -
+                          Math.min(30, avgExcMoist * 4.0) -
+                          Math.min(15, avgDust * 3.0) -
+                          Math.min(10, avgNcv * 3.0) -
+                          Math.min(10, avgCt * 2.5)
+                        ).toFixed(1)
+                      )
+                    )
+                  )
+                : 0;
+            return {
+              ...b,
+              poCount: b.pos.size || b.txns.length,
+              mrCount: b.mrs.size,
+              groupSharePct: totalSubPurchaseVal > 0 ? (b.purchaseVal / totalSubPurchaseVal) * 100 : 0,
+              avgMoist,
+              avgGd,
+              score
+            };
+          })
+          .sort((a, b) => b.purchaseVal - a.purchaseVal || b.mt - a.mt);
+
         const columns: EnterpriseTableColumn<typeof assocRows[number]>[] = [
           { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
           {
             key: 'subBroker',
             label: 'Associated / Sub-Broker',
             clickable: true,
-            onClick: (row) => onPushNode({ type: 'moisture_detail', title: `${row.subBroker} — INSPECTION DETAILS`, records: row.records }),
-            getValue: (row) => row.subBroker
+            onClick: (row) => {
+              if (row.txns.length > 0) {
+                onPushNode({
+                  type: 'transactions',
+                  title: `${row.subBroker} — SUB-BROKER PURCHASE POs`,
+                  reportingPeriod: current.reportingPeriod,
+                  records: row.txns
+                });
+              } else {
+                onPushNode({
+                  type: 'moisture_detail',
+                  title: `${row.subBroker} — INSPECTION DETAILS`,
+                  reportingPeriod: current.reportingPeriod,
+                  records: row.records
+                });
+              }
+            },
+            getValue: (row) => (row.isMainSelf ? `${row.subBroker} (Main Self)` : row.subBroker)
           },
-          { key: 'mrCount', label: 'Insp MRs', type: 'count', totalMode: 'sum', getValue: (row) => row.mrs.size },
-          { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: (row) => row.pos.size },
+          {
+            key: 'poCount',
+            label: 'PO Count',
+            type: 'count',
+            totalMode: 'sum',
+            clickable: true,
+            onClick: (row) =>
+              onPushNode({
+                type: 'transactions',
+                title: `${row.subBroker} — PURCHASE POs`,
+                reportingPeriod: current.reportingPeriod,
+                records: row.txns
+              }),
+            getValue: (row) => row.poCount
+          },
+          { key: 'purchaseMt', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: (row) => row.purchaseMt },
+          { key: 'purchaseVal', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: (row) => row.purchaseVal },
+          { key: 'groupSharePct', label: 'Group Share %', type: 'percent', grandTotalValue: 100, getValue: (row) => row.groupSharePct },
+          {
+            key: 'mrCount',
+            label: 'Insp MRs',
+            type: 'count',
+            totalMode: 'sum',
+            clickable: true,
+            onClick: (row) =>
+              onPushNode({
+                type: 'moisture_detail',
+                title: `${row.subBroker} — INSPECTION DETAILS`,
+                reportingPeriod: current.reportingPeriod,
+                records: row.records
+              }),
+            getValue: (row) => row.mrCount
+          },
           { key: 'mt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: (row) => row.mt },
-          { key: 'value', label: 'Estimated Value', type: 'currency', totalMode: 'sum', getValue: (row) => row.value },
-          { key: 'avgMoist', label: 'Avg Moisture %', type: 'percent', getValue: (row) => (row.wSum > 0 ? row.wMoist / row.wSum : 0) },
-          { key: 'avgGd', label: 'Avg Grade Down %', type: 'percent', getValue: (row) => (row.wSum > 0 ? row.wGd / row.wSum : 0) }
+          { key: 'avgMoist', label: 'Avg Moisture %', type: 'percent', getValue: (row) => row.avgMoist },
+          { key: 'avgGd', label: 'Avg Grade Down %', type: 'percent', getValue: (row) => row.avgGd },
+          {
+            key: 'score',
+            label: 'Score',
+            type: 'score',
+            getValue: (row) => (row.lotCount > 0 ? row.score : 0),
+            renderCell: (row) => (row.lotCount > 0 ? formatScore(row.score) : '—')
+          }
         ];
         return {
           summaryCards,
@@ -418,11 +579,45 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           supplierOptions: supps,
           gradeOptions: grades,
           exportFileName: `${rr.key}_associated_brokers`,
-          extraContent: assocInfo && assocInfo.subBrokers.length > 0 ? (
-            <div className="text-xs text-[#404040] px-1">
-              Mapped Associated Brokers ({assocInfo.subBrokers.length}): <span className="font-semibold text-[#111111]">{assocInfo.subBrokers.join(', ')}</span>
-            </div>
-          ) : undefined
+          extraContent:
+            rr.groupType === 'UNGROUPED' ? (
+              <div className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#F5B942] rounded-lg px-3 py-2">
+                These brokers are not assigned to any Main Broker group in <span className="font-semibold">broker_gropu</span>. All transactions are consolidated here so no records are excluded.
+              </div>
+            ) : assocInfo && assocInfo.subBrokers.length > 0 ? (
+              <div className="text-xs text-[#404040] px-1">
+                Mapped Sub-Brokers in <span className="font-semibold text-[#111111]">broker_gropu</span> ({assocInfo.subBrokers.length}):{' '}
+                <span className="font-semibold text-[#111111]">{assocInfo.subBrokers.join(' · ')}</span>
+              </div>
+            ) : undefined
+        };
+      }
+
+      if (perfTab === 'po_register') {
+        const totalMt = baseTxns.reduce((s, t) => s + t.quantityMT, 0);
+        const totalVal = baseTxns.reduce((s, t) => s + t.grossPurchaseValue, 0);
+        const avgRate = totalMt > 0 ? totalVal / (totalMt * 10) : 0;
+        const columns: EnterpriseTableColumn<ReportTransactionLine>[] = [
+          { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+          { key: 'poNo', label: 'PO No', clickable: true, onClick: r => pushPo(r.poNo, current.reportingPeriod), getValue: r => r.poNo },
+          { key: 'date', label: 'PO Date', type: 'date', getValue: r => r.date },
+          { key: 'saudaNo', label: 'Sauda No', getValue: r => r.saudaNo },
+          { key: 'individualBroker', label: 'Sub-Broker', getValue: r => r.individualBroker || r.broker },
+          { key: 'supplier', label: 'Supplier', getValue: r => r.supplier },
+          { key: 'area', label: 'Area', getValue: r => r.area },
+          { key: 'grade', label: 'Grade', getValue: r => r.grade },
+          { key: 'quantityMT', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
+          { key: 'arrivedWeightMT', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.arrivedWeightMT },
+          { key: 'purchaseRate', label: 'Rate', type: 'rate', grandTotalValue: avgRate, getValue: r => r.purchaseRate },
+          { key: 'grossPurchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => r.grossPurchaseValue }
+        ];
+        return {
+          summaryCards,
+          columns,
+          rows: baseTxns,
+          supplierOptions: supps,
+          gradeOptions: grades,
+          exportFileName: `${rr.key}_purchase_orders`
         };
       }
 
@@ -1237,13 +1432,16 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           </div>
         )}
 
-        {/* 5 Tabs for Broker Performance Popup */}
+        {/* Tabs for Broker Performance Popup */}
         {current.type === 'broker_performance' && (
           <div className="px-5 py-2 bg-[#FFFFFF] border-b border-[#E5E7EB] flex flex-wrap items-center gap-1.5 shrink-0">
             {(
               [
+                { id: 'associated', label: 'Sub-Broker Breakdown' },
+                ...((current.rankingRow.transactions || []).length > 0
+                  ? [{ id: 'po_register', label: 'Group Purchase POs' } as const]
+                  : []),
                 { id: 'mr_wise', label: 'MR Wise Inspection Details' },
-                { id: 'associated', label: 'Associated Broker Details' },
                 { id: 'grade_down', label: 'Grade Down Details' },
                 { id: 'moisture', label: 'Moisture Details' },
                 { id: 'deductions', label: 'Applicable Quality Deductions' }

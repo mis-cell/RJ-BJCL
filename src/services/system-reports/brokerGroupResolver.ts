@@ -30,9 +30,12 @@ export interface BrokerGroupRow {
   [key: string]: any;
 }
 
+export const UNGROUPED_BROKER_GROUP_LABEL = 'UNGROUPED / UNASSIGNED BROKERS';
+
 export interface BrokerGroupResolver {
   resolveBroker: (rawBroker?: string | null, rawSupplier?: string | null, defaultValue?: string) => string;
   isMainBroker: (name?: string | null) => boolean;
+  isGrouped: (rawBroker?: string | null, rawSupplier?: string | null) => boolean;
   hasGroups: boolean;
   mainBrokers: string[];
   getGroupAssociations: () => Record<string, BrokerGroupAssociation>;
@@ -480,6 +483,19 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       if (canonMain) return canonMain;
     }
 
+    // Only allow supplier-based lookup when the broker itself is blank, Direct, or explicitly NO BROKER.
+    // An explicit named broker not listed in broker_gropu must remain ungrouped rather than being reassigned via supplier!
+    if (brkExact === 'NO BROKER') {
+      if (suppExact) {
+        const bySuppExact = uniqueSuppExactMap.get(suppExact);
+        if (bySuppExact && normalizeExactKey(bySuppExact) !== 'NO BROKER') return bySuppExact;
+      }
+      if (suppCanon) {
+        const bySuppCanon = uniqueSuppCanonMap.get(suppCanon);
+        if (bySuppCanon && normalizeExactKey(bySuppCanon) !== 'NO BROKER') return bySuppCanon;
+      }
+    }
+
     const uniqueSuppExact = uniqueSuppExactMap.get(brkExact);
     if (uniqueSuppExact) return uniqueSuppExact;
     if (brkCanon) {
@@ -487,16 +503,12 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       if (uniqueSuppCanon) return uniqueSuppCanon;
     }
 
-    if (suppExact) {
-      const bySuppExact = uniqueSuppExactMap.get(suppExact);
-      if (bySuppExact && normalizeExactKey(bySuppExact) !== 'NO BROKER') return bySuppExact;
-    }
-    if (suppCanon) {
-      const bySuppCanon = uniqueSuppCanonMap.get(suppCanon);
-      if (bySuppCanon && normalizeExactKey(bySuppCanon) !== 'NO BROKER') return bySuppCanon;
-    }
-
     return cleanBroker;
+  };
+
+  const isGrouped = (rawBroker?: string | null, rawSupplier?: string | null): boolean => {
+    const resolved = resolveBroker(rawBroker, rawSupplier, '');
+    return isMainBroker(resolved);
   };
 
   const getGroupAssociations = (): Record<string, BrokerGroupAssociation> => {
@@ -514,6 +526,7 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
   return {
     resolveBroker,
     isMainBroker,
+    isGrouped,
     hasGroups,
     mainBrokers: Array.from(mainBrokersSet.values()).sort(),
     getGroupAssociations

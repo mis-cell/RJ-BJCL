@@ -212,13 +212,32 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const saudaToBrokerMap = new Map<string, string>();
     const saudaToIndBrokerMap = new Map<string, string>();
 
+    (mrSettMaster || []).forEach((m: any) => {
+      const mrNo = String(m.mr_no || '').trim().toUpperCase();
+      const supp = String(m.supplier || m.supplier_name || '').trim();
+      if (mrNo) {
+        mrToMasterMap.set(mrNo, m);
+        const brk = String(m.broker || '').trim();
+        if (brk && brk !== '-' && brk !== '—') {
+          mrToBrokerMap.set(mrNo, resolveGroupedBroker(brk, supp, 'Direct'));
+          mrToIndBrokerMap.set(mrNo, resolveIndividualBroker(brk, 'Direct'));
+        }
+      }
+      const pNo = String(m.po_no || '').trim().toUpperCase();
+      const brk = String(m.broker || '').trim();
+      if (pNo && brk && brk !== '-' && brk !== '—') {
+        poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
+        poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
+      }
+    });
+
     (pos || []).forEach((p: any) => {
       const pNo = String(p.po_no || '').trim().toUpperCase();
       const brk = String(p.broker || '').trim();
       const supp = String(p.supplier || p.challan_supplier || p.party_name || '').trim();
       const sNo = String(p.sauda_no || '').trim();
       if (pNo) {
-        if (brk) {
+        if (brk && brk !== '-' && brk !== '—') {
           poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
           poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
         }
@@ -232,7 +251,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const brk = String(s.broker || '').trim();
       const supp = String(s.supplier || s.challan_supplier || s.party_name || '').trim();
       if (pNo) {
-        if (brk) {
+        if (brk && brk !== '-' && brk !== '—') {
           poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
           poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
         }
@@ -244,28 +263,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const sNo = String(s.sauda_no || '').trim().toUpperCase();
       const brk = String(s.broker || '').trim();
       const supp = String(s.supplier || s.challan_supplier || '').trim();
-      if (sNo && brk) {
+      if (sNo && brk && brk !== '-' && brk !== '—') {
         saudaToBrokerMap.set(sNo, resolveGroupedBroker(brk, supp, 'Direct'));
         saudaToIndBrokerMap.set(sNo, resolveIndividualBroker(brk, 'Direct'));
-      }
-    });
-
-    (mrSettMaster || []).forEach((m: any) => {
-      const mrNo = String(m.mr_no || '').trim().toUpperCase();
-      const supp = String(m.supplier || m.supplier_name || '').trim();
-      if (mrNo) {
-        mrToMasterMap.set(mrNo, m);
-        const brk = String(m.broker || '').trim();
-        if (brk) {
-          mrToBrokerMap.set(mrNo, resolveGroupedBroker(brk, supp, 'Direct'));
-          mrToIndBrokerMap.set(mrNo, resolveIndividualBroker(brk, 'Direct'));
-        }
-      }
-      const pNo = String(m.po_no || '').trim().toUpperCase();
-      const brk = String(m.broker || '').trim();
-      if (pNo && brk) {
-        poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
-        poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
       }
     });
 
@@ -2052,8 +2052,27 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const rawSup = String(insp.supplier_name || insp.supplier || insp.party_name || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
 
-      const rawBrkForInd = String(insp.broker_name || insp.broker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || (mrNo ? mrToIndBrokerMap.get(normKey(mrNo)) : '') || '').trim();
-      const rawBrk = String(insp.broker_name || insp.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const pickValidBrokerCandidate = (...vals: any[]): string => {
+        for (const v of vals) {
+          const s = String(v || '').trim();
+          if (s && s !== '-' && s !== '—' && !/^n\/?a$/i.test(s)) return s;
+        }
+        return '';
+      };
+      const rawBrkForInd = pickValidBrokerCandidate(
+        insp.broker_name,
+        insp.broker,
+        scpMeta?.individualBroker,
+        poKey ? poToIndBrokerMap.get(poKey) : '',
+        mrNo ? mrToIndBrokerMap.get(normKey(mrNo)) : ''
+      );
+      const rawBrk = pickValidBrokerCandidate(
+        insp.broker_name,
+        insp.broker,
+        scpMeta?.broker,
+        poKey ? poToBrokerMap.get(poKey) : '',
+        mrNo ? mrToBrokerMap.get(normKey(mrNo)) : ''
+      );
       let broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
       if (brokerGroupResolver.hasGroups && !brokerGroupResolver.isMainBroker(broker)) {
         const contractCandidate = scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || (saudaNo ? saudaToBrokerMap.get(normKey(saudaNo)) : '');

@@ -65,6 +65,7 @@ const TREEMAP_PALETTE = [
 
 const shortBrokerAxisLabel = (name: string): string => {
   const clean = String(name || '').trim();
+  if (clean.toUpperCase().startsWith('UNGROUPED')) return 'UNGROUPED';
   if (clean.length <= 14) return clean;
   return `${clean.slice(0, 12)}…`;
 };
@@ -72,7 +73,8 @@ const shortBrokerAxisLabel = (name: string): string => {
 const CustomTreemapTile: React.FC<any> = (props) => {
   const { x, y, width, height, index, name, metricValue, payload, onSelect } = props;
   if (!width || !height || width < 4 || height < 4) return null;
-  const fill = TREEMAP_PALETTE[index % TREEMAP_PALETTE.length];
+  const isUngrouped = payload?.groupType === 'UNGROUPED';
+  const fill = isUngrouped ? '#475569' : TREEMAP_PALETTE[index % TREEMAP_PALETTE.length];
   const showLabel = width > 56 && height > 30;
   const showPct = width > 42 && height > 18;
   return (
@@ -152,7 +154,9 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
     const totalVal = data.reduce((s, r) => s + r.purchaseValue, 0);
     const totalRec = data.reduce((s, r) => s + r.receivedMt, 0);
     const totalPos = data.reduce((s, r) => s + r.poCount, 0);
-    return { totalQty, totalVal, totalRec, totalPos };
+    const mappedCount = data.filter(r => r.groupType !== 'UNGROUPED').length;
+    const hasUngrouped = data.some(r => r.groupType === 'UNGROUPED');
+    return { totalQty, totalVal, totalRec, totalPos, mappedCount, hasUngrouped };
   }, [data]);
 
   const chartCanvasWidth = useMemo(() => {
@@ -185,7 +189,13 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
             MASTER BROKER WISE CONTRIBUTION TO TOTAL PURCHASE
           </h3>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] mt-0.5 tabular-nums">
-            <span>{formatCount(data.length)} Master Brokers</span>
+            <span>{formatCount(summary.mappedCount)} Master Broker Groups</span>
+            {summary.hasUngrouped && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#92400E] font-medium">Includes Ungrouped Brokers</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>{formatCount(summary.totalPos)} POs</span>
             <span aria-hidden="true">·</span>
@@ -373,9 +383,16 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                     if (!active || !payload || !payload.length) return null;
                     const row = payload[0].payload as MasterBrokerContributionRow & { displayRank: number };
                     return (
-                      <div className="bg-[#171717] text-white rounded-lg px-3.5 py-2.5 text-xs shadow-lg border border-[#D94B5A] space-y-1.5 min-w-[240px]">
-                        <div className="font-bold text-white border-b border-neutral-700 pb-1">
-                          #{row.displayRank} · {row.brokerName}
+                      <div className="bg-[#171717] text-white rounded-lg px-3.5 py-2.5 text-xs shadow-lg border border-[#D94B5A] space-y-1.5 min-w-[250px]">
+                        <div className="border-b border-neutral-700 pb-1">
+                          <div className="font-bold text-white">
+                            #{row.displayRank} · {row.brokerName}
+                          </div>
+                          <div className="text-[11px] text-neutral-300 mt-0.5">
+                            {row.groupType === 'UNGROUPED'
+                              ? `Ungrouped Brokers · ${formatCount(row.subBrokerCount || 0)} Individual Brokers`
+                              : `Broker Group · ${formatCount(row.subBrokerCount || 1)} Sub-Broker(s)`}
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
                           <span className="text-neutral-300">Contribution:</span>
@@ -419,13 +436,16 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                     const isSelected =
                       selectedBroker &&
                       entry.brokerName.trim().toUpperCase() === selectedBroker.trim().toUpperCase();
+                    const isUngrouped = entry.groupType === 'UNGROUPED';
                     const fill = isSelected
                       ? '#171717'
-                      : idx === 0
-                        ? '#D94B5A'
-                        : idx < 5
-                          ? '#E85A5A'
-                          : '#F06D6C';
+                      : isUngrouped
+                        ? '#475569'
+                        : idx === 0
+                          ? '#D94B5A'
+                          : idx < 5
+                            ? '#E85A5A'
+                            : '#F06D6C';
                     return <Cell key={`mb-col-${entry.brokerName}-${idx}`} fill={fill} />;
                   })}
                 </Bar>

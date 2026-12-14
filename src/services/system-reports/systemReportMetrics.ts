@@ -1,4 +1,5 @@
 import {
+  BrokerGroupAssociation,
   ExecutiveOverviewMetrics,
   FinalArrivalMrRef,
   MillInspectionQualityRecord,
@@ -10,7 +11,29 @@ import {
   SystemReportDataset
 } from '../../types/systemReport.types';
 import { isInvalidAgency, normalizeToISODate } from './systemReportSanitizers';
-import { resolveBusinessDimensionBroker } from './brokerGroupResolver';
+import { resolveBusinessDimensionBroker, UNGROUPED_BROKER_GROUP_LABEL } from './brokerGroupResolver';
+
+export interface BrokerGroupSubBrokerRow {
+  subBrokerName: string;
+  isMainSelf: boolean;
+  poCount: number;
+  purchaseQtyMt: number;
+  purchaseValue: number;
+  avgPurchaseRate: number;
+  groupQtySharePct: number;
+  groupValueSharePct: number;
+  mrCount: number;
+  receivedMt: number;
+  avgGradeDown: number;
+  avgMoisture: number;
+  avgDust: number;
+  totalDeductionAmt: number;
+  performanceScore: number;
+  hasInspections: boolean;
+  tier: 'Excellent' | 'Good' | 'Watch' | 'Poor';
+  transactions: ReportTransactionLine[];
+  records: MillInspectionQualityRecord[];
+}
 
 export interface MillInspectionRankingRow {
   key: string;
@@ -43,11 +66,25 @@ export interface MillInspectionRankingRow {
   avgDeliveryDelayDays: number;
   deliveryPenaltyRatePct: number;
   records: MillInspectionQualityRecord[];
+  // Optional Broker Group-Wise enrichment fields
+  groupType?: 'MAIN_GROUP' | 'UNGROUPED';
+  hasInspections?: boolean;
+  purchaseQtyMt?: number;
+  purchaseValue?: number;
+  avgPurchaseRate?: number;
+  qtyContributionPct?: number;
+  valueContributionPct?: number;
+  subBrokerCount?: number;
+  mappedSubBrokers?: string[];
+  subBrokers?: BrokerGroupSubBrokerRow[];
+  transactions?: ReportTransactionLine[];
 }
 
 export interface MasterBrokerContributionRow {
   rank: number;
   brokerName: string;
+  groupType?: 'MAIN_GROUP' | 'UNGROUPED';
+  subBrokerCount?: number;
   poCount: number;
   purchaseQtyMt: number;
   receivedMt: number;
@@ -577,23 +614,58 @@ export function calculateMillInspectionRankings(
 
 /**
  * Computes Master Broker Wise Contribution to Total Purchase using complete purchase transactions
- * (grouped strictly by Master Broker resolved from `broker_gropu`).
+ * (grouped by Master Broker resolved from `broker_gropu`, with optional separate bucket for ungrouped brokers).
  */
 export function calculateMasterBrokerPurchaseContribution(
   txns: ReportTransactionLine[],
-  millInspections: MillInspectionQualityRecord[] = []
+  millInspections: MillInspectionQualityRecord[] = [],
+  options?: {
+    brokerGroupMap?: Record<string, BrokerGroupAssociation>;
+    includeUngroupedBucket?: boolean;
+  }
 ): MasterBrokerContributionRow[] {
+  const mainBrokerByUpper = new Map<string, string>();
+  if (options?.brokerGroupMap) {
+    Object.values(options.brokerGroupMap).forEach(entry => {
+      const clean = String(entry?.mainBroker || '').trim();
+      if (clean) mainBrokerByUpper.set(clean.toUpperCase(), clean);
+    });
+  }
+  const hasGroupMap = mainBrokerByUpper.size > 0;
+  const includeUngrouped = Boolean(options?.includeUngroupedBucket && hasGroupMap);
+
+  const resolveBucket = (rawBroker?: string): { key: string; name: string; groupType: 'MAIN_GROUP' | 'UNGROUPED' } => {
+    const clean = String(rawBroker || '').trim() || 'Direct';
+    const upper = clean.toUpperCase();
+    if (!hasGroupMap) {
+      return { key: upper, name: clean, groupType: 'MAIN_GROUP' };
+    }
+    const mapped = mainBrokerByUpper.get(upper);
+    if (mapped) {
+      return { key: mapped.toUpperCase(), name: mapped, groupType: 'MAIN_GROUP' };
+    }
+    if (includeUngrouped) {
+      return {
+        key: UNGROUPED_BROKER_GROUP_LABEL,
+        name: UNGROUPED_BROKER_GROUP_LABEL,
+        groupType: 'UNGROUPED'
+      };
+    }
+    return { key: upper, name: clean, groupType: 'MAIN_GROUP' };
+  };
+
   const inspMtByBroker = new Map<string, number>();
   (millInspections || []).forEach(m => {
-    const clean = String(m.broker || '').trim() || 'Direct';
-    const key = clean.toUpperCase();
-    inspMtByBroker.set(key, (inspMtByBroker.get(key) || 0) + Number(m.receivedMt || 0));
+    const bucket = resolveBucket(m.broker);
+    inspMtByBroker.set(bucket.key, (inspMtByBroker.get(bucket.key) || 0) + Number(m.receivedMt || 0));
   });
 
   const map = new Map<
     string,
     {
       brokerName: string;
+      groupType: 'MAIN_GROUP' | 'UNGROUPED';
+      subBrokerSet: Set<string>;
       poSet: Set<string>;
       purchaseQtyMt: number;
       receivedMt: number;
@@ -604,11 +676,12 @@ export function calculateMasterBrokerPurchaseContribution(
   >();
 
   (txns || []).forEach(t => {
-    const cleanName = String(t.broker || '').trim() || 'Direct';
-    const key = cleanName.toUpperCase();
-    if (!map.has(key)) {
-      map.set(key, {
-        brokerName: cleanName,
+    const bucket = resolveBucket(t.broker);
+    if (!map.has(bucket.key)) {
+      map.set(bucket.key, {
+        brokerName: bucket.name,
+        groupType: bucket.groupType,
+        subBrokerSet: new Set<string>(),
         poSet: new Set<string>(),
         purchaseQtyMt: 0,
         receivedMt: 0,
@@ -617,10 +690,12 @@ export function calculateMasterBrokerPurchaseContribution(
         transactions: []
       });
     }
-    const g = map.get(key)!;
+    const g = map.get(bucket.key)!;
     if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') {
       g.poSet.add(t.poNo.trim().toUpperCase());
     }
+    const subName = String(t.individualBroker || t.broker || '').trim();
+    if (subName) g.subBrokerSet.add(subName.toUpperCase());
     g.purchaseQtyMt += Number(t.quantityMT || 0);
     g.receivedMt += Number(t.arrivedWeightMT || 0);
     g.pendingMt += Number(t.pendingWeightMT || 0);
@@ -633,6 +708,8 @@ export function calculateMasterBrokerPurchaseContribution(
     const avgPurchaseRate = g.purchaseQtyMt > 0 ? g.purchaseValue / (g.purchaseQtyMt * 10) : 0;
     return {
       brokerName: g.brokerName,
+      groupType: g.groupType,
+      subBrokerCount: g.subBrokerSet.size,
       poCount: g.poSet.size || g.transactions.length,
       purchaseQtyMt: g.purchaseQtyMt,
       receivedMt,
@@ -659,6 +736,454 @@ export function calculateMasterBrokerPurchaseContribution(
       rank: idx + 1,
       ...r
     }));
+}
+
+/**
+ * Consolidates ALL purchase transactions and mill inspections strictly at the `broker_gropu`
+ * Main Broker level, keeping ungrouped brokers consolidated into a separate bucket so ZERO
+ * transactions or inspections are excluded, while building inline Sub-Broker breakdowns.
+ */
+export function calculateBrokerGroupWiseReport(params: {
+  transactions: ReportTransactionLine[];
+  millInspections: MillInspectionQualityRecord[];
+  brokerGroupMap?: Record<string, BrokerGroupAssociation>;
+  ratingFilter?: string;
+}): MillInspectionRankingRow[] {
+  const { transactions, millInspections, brokerGroupMap = {}, ratingFilter } = params;
+
+  const mainBrokerByUpper = new Map<string, string>();
+  const mappedSubBrokersByUpper = new Map<string, string[]>();
+  Object.values(brokerGroupMap).forEach(entry => {
+    const cleanMain = String(entry?.mainBroker || '').trim();
+    if (!cleanMain) return;
+    const u = cleanMain.toUpperCase();
+    mainBrokerByUpper.set(u, cleanMain);
+    mappedSubBrokersByUpper.set(u, entry.subBrokers || []);
+  });
+  const hasGroupMap = mainBrokerByUpper.size > 0;
+
+  type SubAcc = {
+    subBrokerName: string;
+    poSet: Set<string>;
+    purchaseQtyMt: number;
+    purchaseValue: number;
+    transactions: ReportTransactionLine[];
+    mrSet: Set<string>;
+    lotCount: number;
+    totalMt: number;
+    estimatedValue: number;
+    weightSum: number;
+    wGradeDown: number;
+    wMoisture: number;
+    wMoistureLimit: number;
+    wExcessMoisture: number;
+    wDust: number;
+    wNcv: number;
+    wCtPct: number;
+    totalHabijabiChattaRopeKg: number;
+    totalDeductionAmt: number;
+    excessMoistureLots: number;
+    gradeDownLots: number;
+    dustLots: number;
+    ncvLots: number;
+    ctLots: number;
+    cleanLots: number;
+    totalDeliveryPenaltyAmt: number;
+    delayedLots: number;
+    wDelayDays: number;
+    records: MillInspectionQualityRecord[];
+    seenMrKeys: Set<string>;
+  };
+
+  type GroupAcc = {
+    key: string;
+    groupType: 'MAIN_GROUP' | 'UNGROUPED';
+    mappedSubBrokers: string[];
+    poSet: Set<string>;
+    purchaseQtyMt: number;
+    purchaseValue: number;
+    transactions: ReportTransactionLine[];
+    mrSet: Set<string>;
+    lotCount: number;
+    totalMt: number;
+    estimatedValue: number;
+    weightSum: number;
+    wGradeDown: number;
+    wMoisture: number;
+    wMoistureLimit: number;
+    wExcessMoisture: number;
+    wDust: number;
+    wNcv: number;
+    wCtPct: number;
+    totalHabijabiChattaRopeKg: number;
+    excessMoistureLots: number;
+    gradeDownLots: number;
+    dustLots: number;
+    ncvLots: number;
+    ctLots: number;
+    cleanLots: number;
+    totalDeliveryPenaltyAmt: number;
+    delayedLots: number;
+    wDelayDays: number;
+    records: MillInspectionQualityRecord[];
+    seenMrKeys: Set<string>;
+    seenTxnIds: Set<string>;
+    subMap: Map<string, SubAcc>;
+  };
+
+  const makeSubAcc = (subBrokerName: string): SubAcc => ({
+    subBrokerName,
+    poSet: new Set<string>(),
+    purchaseQtyMt: 0,
+    purchaseValue: 0,
+    transactions: [],
+    mrSet: new Set<string>(),
+    lotCount: 0,
+    totalMt: 0,
+    estimatedValue: 0,
+    weightSum: 0,
+    wGradeDown: 0,
+    wMoisture: 0,
+    wMoistureLimit: 0,
+    wExcessMoisture: 0,
+    wDust: 0,
+    wNcv: 0,
+    wCtPct: 0,
+    totalHabijabiChattaRopeKg: 0,
+    totalDeductionAmt: 0,
+    excessMoistureLots: 0,
+    gradeDownLots: 0,
+    dustLots: 0,
+    ncvLots: 0,
+    ctLots: 0,
+    cleanLots: 0,
+    totalDeliveryPenaltyAmt: 0,
+    delayedLots: 0,
+    wDelayDays: 0,
+    records: [],
+    seenMrKeys: new Set<string>()
+  });
+
+  const groupMap = new Map<string, GroupAcc>();
+
+  const ensureGroup = (rawBroker?: string): GroupAcc => {
+    const clean = String(rawBroker || '').trim() || 'Direct';
+    const upper = clean.toUpperCase();
+    let groupName = clean;
+    let groupType: 'MAIN_GROUP' | 'UNGROUPED' = 'MAIN_GROUP';
+    if (hasGroupMap) {
+      const mapped = mainBrokerByUpper.get(upper);
+      if (mapped) {
+        groupName = mapped;
+        groupType = 'MAIN_GROUP';
+      } else {
+        groupName = UNGROUPED_BROKER_GROUP_LABEL;
+        groupType = 'UNGROUPED';
+      }
+    }
+    const gKey = groupName.toUpperCase();
+    if (!groupMap.has(gKey)) {
+      groupMap.set(gKey, {
+        key: groupName,
+        groupType,
+        mappedSubBrokers: groupType === 'MAIN_GROUP' ? (mappedSubBrokersByUpper.get(gKey) || []) : [],
+        poSet: new Set<string>(),
+        purchaseQtyMt: 0,
+        purchaseValue: 0,
+        transactions: [],
+        mrSet: new Set<string>(),
+        lotCount: 0,
+        totalMt: 0,
+        estimatedValue: 0,
+        weightSum: 0,
+        wGradeDown: 0,
+        wMoisture: 0,
+        wMoistureLimit: 0,
+        wExcessMoisture: 0,
+        wDust: 0,
+        wNcv: 0,
+        wCtPct: 0,
+        totalHabijabiChattaRopeKg: 0,
+        excessMoistureLots: 0,
+        gradeDownLots: 0,
+        dustLots: 0,
+        ncvLots: 0,
+        ctLots: 0,
+        cleanLots: 0,
+        totalDeliveryPenaltyAmt: 0,
+        delayedLots: 0,
+        wDelayDays: 0,
+        records: [],
+        seenMrKeys: new Set<string>(),
+        seenTxnIds: new Set<string>(),
+        subMap: new Map<string, SubAcc>()
+      });
+    }
+    return groupMap.get(gKey)!;
+  };
+
+  const ensureSub = (g: GroupAcc, rawSub?: string, fallbackBroker?: string): SubAcc => {
+    const subDisplay = String(rawSub || fallbackBroker || '').trim() || 'Direct';
+    const sKey = subDisplay.toUpperCase();
+    if (!g.subMap.has(sKey)) {
+      g.subMap.set(sKey, makeSubAcc(subDisplay));
+    }
+    return g.subMap.get(sKey)!;
+  };
+
+  // 1. Consolidate Purchase Transactions
+  (transactions || []).forEach((t, idx) => {
+    const g = ensureGroup(t.broker);
+    const txnDedupKey = t.txnId || (t.poNo && t.poNo !== '-' ? `PO:${t.poNo.trim().toUpperCase()}` : `IDX:${idx}`);
+    if (g.seenTxnIds.has(txnDedupKey)) return;
+    g.seenTxnIds.add(txnDedupKey);
+
+    const sub = ensureSub(g, t.individualBroker, t.broker);
+    const poUpper = t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.' ? t.poNo.trim().toUpperCase() : '';
+    if (poUpper) {
+      g.poSet.add(poUpper);
+      sub.poSet.add(poUpper);
+    }
+    const qty = Number(t.quantityMT || 0);
+    const val = Number(t.grossPurchaseValue || 0);
+    g.purchaseQtyMt += qty;
+    g.purchaseValue += val;
+    g.transactions.push(t);
+
+    sub.purchaseQtyMt += qty;
+    sub.purchaseValue += val;
+    sub.transactions.push(t);
+  });
+
+  // 2. Consolidate Mill Inspections
+  (millInspections || []).forEach((rec, idx) => {
+    const g = ensureGroup(rec.broker);
+    const mrCanon = String(rec.mrNo || '').trim().toUpperCase().replace(/[\s\-_]/g, '') || String(rec.id || `MR-${idx}`);
+    if (g.seenMrKeys.has(mrCanon)) return;
+    g.seenMrKeys.add(mrCanon);
+
+    const sub = ensureSub(g, rec.individualBroker, rec.broker);
+    const mrDisplayKey = String(rec.mrNo || `MR-${idx}`).trim().toUpperCase();
+    g.mrSet.add(mrDisplayKey);
+    sub.mrSet.add(mrDisplayKey);
+    if (rec.poNo && rec.poNo !== '-' && rec.poNo !== 'Pending P.O.') {
+      const poUpper = rec.poNo.trim().toUpperCase();
+      g.poSet.add(poUpper);
+      sub.poSet.add(poUpper);
+    }
+
+    const wt = rec.receivedMt > 0 ? rec.receivedMt : 1;
+    const hasMoist = rec.excessMoisture > 0.01;
+    const hasGd = rec.gradeDownPct > 0.01;
+    const hasDust = rec.dustPct > 0.01;
+    const hasNcv = rec.ncvPct > 0.01;
+    const hasCt = rec.habijabiChattaRopeKg > 0.01 || rec.ctPct > 0.01;
+    const penAmt = Number(rec.deliveryPenaltyAmount || 0);
+    const delayDays = Number(rec.deliveryDelayDays || 0);
+    const totalDed = Number(rec.totalDeductionAmt || 0);
+
+    const addInspMetrics = (target: GroupAcc | SubAcc) => {
+      target.lotCount += 1;
+      target.totalMt += rec.receivedMt;
+      target.estimatedValue += rec.estimatedValue;
+      target.weightSum += wt;
+      target.wGradeDown += rec.gradeDownPct * wt;
+      target.wMoisture += rec.actualMoisture * wt;
+      target.wMoistureLimit += rec.moistureLimit * wt;
+      target.wExcessMoisture += rec.excessMoisture * wt;
+      target.wDust += rec.dustPct * wt;
+      target.wNcv += rec.ncvPct * wt;
+      target.wCtPct += rec.ctPct * wt;
+      target.totalHabijabiChattaRopeKg += rec.habijabiChattaRopeKg;
+      if (hasMoist) target.excessMoistureLots += 1;
+      if (hasGd) target.gradeDownLots += 1;
+      if (hasDust) target.dustLots += 1;
+      if (hasNcv) target.ncvLots += 1;
+      if (hasCt) target.ctLots += 1;
+      if (!hasMoist && !hasGd && !hasDust && !hasNcv && !hasCt) target.cleanLots += 1;
+      target.totalDeliveryPenaltyAmt += penAmt;
+      if (delayDays > 0 || penAmt > 0) target.delayedLots += 1;
+      target.wDelayDays += delayDays * wt;
+      target.records.push(rec);
+    };
+
+    addInspMetrics(g);
+    addInspMetrics(sub);
+    sub.totalDeductionAmt += totalDed;
+  });
+
+  const computeScoreAndTier = (
+    lotCount: number,
+    weightSum: number,
+    wGradeDown: number,
+    wExcessMoisture: number,
+    wDust: number,
+    wNcv: number,
+    wCtPct: number
+  ): { score: number; defectScore: number; tier: 'Excellent' | 'Good' | 'Watch' | 'Poor'; hasInsp: boolean } => {
+    if (lotCount <= 0) {
+      return { score: 0, defectScore: 0, tier: 'Good', hasInsp: false };
+    }
+    const denom = weightSum > 0 ? weightSum : 1;
+    const avgGradeDown = wGradeDown / denom;
+    const avgExcessMoisture = wExcessMoisture / denom;
+    const avgDust = wDust / denom;
+    const avgNcv = wNcv / denom;
+    const avgCtPct = wCtPct / denom;
+
+    const penaltyGradeDown = Math.min(35, avgGradeDown * 2.5);
+    const penaltyMoisture = Math.min(30, avgExcessMoisture * 4.0);
+    const penaltyDust = Math.min(15, avgDust * 3.0);
+    const penaltyNcv = Math.min(10, avgNcv * 3.0);
+    const penaltyCt = Math.min(10, avgCtPct * 2.5);
+
+    const score = Math.max(
+      0,
+      Math.min(100, Number((100 - penaltyGradeDown - penaltyMoisture - penaltyDust - penaltyNcv - penaltyCt).toFixed(1)))
+    );
+    const defectScore = Number((100 - score).toFixed(1));
+    let tier: 'Excellent' | 'Good' | 'Watch' | 'Poor' = 'Excellent';
+    if (score < 50) tier = 'Poor';
+    else if (score < 70) tier = 'Watch';
+    else if (score < 85) tier = 'Good';
+    return { score, defectScore, tier, hasInsp: true };
+  };
+
+  const totalAllPurchaseQtyMt = Array.from(groupMap.values()).reduce((s, g) => s + g.purchaseQtyMt, 0);
+  const totalAllPurchaseValue = Array.from(groupMap.values()).reduce((s, g) => s + g.purchaseValue, 0);
+  const totalAllInspValue = Array.from(groupMap.values()).reduce((s, g) => s + g.estimatedValue, 0);
+  const totalAllInspMt = Array.from(groupMap.values()).reduce((s, g) => s + g.totalMt, 0);
+
+  const rows: MillInspectionRankingRow[] = Array.from(groupMap.values()).map(g => {
+    const denom = g.weightSum > 0 ? g.weightSum : 1;
+    const avgGradeDown = g.lotCount > 0 ? g.wGradeDown / denom : 0;
+    const avgMoisture = g.lotCount > 0 ? g.wMoisture / denom : 0;
+    const avgMoistureLimit = g.lotCount > 0 ? g.wMoistureLimit / denom : 0;
+    const avgExcessMoisture = g.lotCount > 0 ? g.wExcessMoisture / denom : 0;
+    const avgDust = g.lotCount > 0 ? g.wDust / denom : 0;
+    const avgNcv = g.lotCount > 0 ? g.wNcv / denom : 0;
+    const avgCtPct = g.lotCount > 0 ? g.wCtPct / denom : 0;
+    const avgDeliveryDelayDays = g.lotCount > 0 ? g.wDelayDays / denom : 0;
+    const deliveryPenaltyRatePct = g.estimatedValue > 0 ? (g.totalDeliveryPenaltyAmt / g.estimatedValue) * 100 : 0;
+
+    const { score, defectScore, tier, hasInsp } = computeScoreAndTier(
+      g.lotCount,
+      g.weightSum,
+      g.wGradeDown,
+      g.wExcessMoisture,
+      g.wDust,
+      g.wNcv,
+      g.wCtPct
+    );
+
+    const subBrokers: BrokerGroupSubBrokerRow[] = Array.from(g.subMap.values())
+      .map(sub => {
+        const sDenom = sub.weightSum > 0 ? sub.weightSum : 1;
+        const sGradeDown = sub.lotCount > 0 ? sub.wGradeDown / sDenom : 0;
+        const sMoisture = sub.lotCount > 0 ? sub.wMoisture / sDenom : 0;
+        const sDust = sub.lotCount > 0 ? sub.wDust / sDenom : 0;
+        const sScoreInfo = computeScoreAndTier(
+          sub.lotCount,
+          sub.weightSum,
+          sub.wGradeDown,
+          sub.wExcessMoisture,
+          sub.wDust,
+          sub.wNcv,
+          sub.wCtPct
+        );
+        return {
+          subBrokerName: sub.subBrokerName,
+          isMainSelf: g.groupType === 'MAIN_GROUP' && sub.subBrokerName.trim().toUpperCase() === g.key.trim().toUpperCase(),
+          poCount: sub.poSet.size || sub.transactions.length,
+          purchaseQtyMt: sub.purchaseQtyMt,
+          purchaseValue: sub.purchaseValue,
+          avgPurchaseRate: sub.purchaseQtyMt > 0 ? sub.purchaseValue / (sub.purchaseQtyMt * 10) : 0,
+          groupQtySharePct: g.purchaseQtyMt > 0 ? (sub.purchaseQtyMt / g.purchaseQtyMt) * 100 : 0,
+          groupValueSharePct: g.purchaseValue > 0 ? (sub.purchaseValue / g.purchaseValue) * 100 : 0,
+          mrCount: sub.mrSet.size || sub.lotCount,
+          receivedMt: sub.totalMt,
+          avgGradeDown: sGradeDown,
+          avgMoisture: sMoisture,
+          avgDust: sDust,
+          totalDeductionAmt: sub.totalDeductionAmt,
+          performanceScore: sScoreInfo.score,
+          hasInspections: sScoreInfo.hasInsp,
+          tier: sScoreInfo.tier,
+          transactions: sub.transactions,
+          records: sub.records
+        };
+      })
+      .sort((a, b) => b.purchaseValue - a.purchaseValue || b.receivedMt - a.receivedMt);
+
+    const poCount = g.poSet.size || g.transactions.length;
+    const avgPurchaseRate = g.purchaseQtyMt > 0 ? g.purchaseValue / (g.purchaseQtyMt * 10) : 0;
+
+    return {
+      key: g.key,
+      groupType: g.groupType,
+      hasInspections: hasInsp,
+      mrCount: g.mrSet.size || g.lotCount,
+      poCount,
+      totalMt: g.totalMt,
+      estimatedValue: g.estimatedValue,
+      avgGradeDown,
+      avgMoisture,
+      avgMoistureLimit,
+      avgExcessMoisture,
+      avgDust,
+      avgNcv,
+      totalHabijabiChattaRopeKg: g.totalHabijabiChattaRopeKg,
+      avgCtPct,
+      excessMoistureLots: g.excessMoistureLots,
+      gradeDownLots: g.gradeDownLots,
+      dustLots: g.dustLots,
+      ncvLots: g.ncvLots,
+      ctLots: g.ctLots,
+      cleanLots: g.cleanLots,
+      cleanRatePct: g.lotCount > 0 ? (g.cleanLots / g.lotCount) * 100 : 100,
+      performanceScore: score,
+      defectScore,
+      tier,
+      valueSharePct: totalAllInspValue > 0 ? (g.estimatedValue / totalAllInspValue) * 100 : 0,
+      mtSharePct: totalAllInspMt > 0 ? (g.totalMt / totalAllInspMt) * 100 : 0,
+      totalDeliveryPenaltyAmt: g.totalDeliveryPenaltyAmt,
+      delayedLots: g.delayedLots,
+      avgDeliveryDelayDays,
+      deliveryPenaltyRatePct,
+      records: g.records,
+      purchaseQtyMt: g.purchaseQtyMt,
+      purchaseValue: g.purchaseValue,
+      avgPurchaseRate,
+      qtyContributionPct: totalAllPurchaseQtyMt > 0 ? (g.purchaseQtyMt / totalAllPurchaseQtyMt) * 100 : 0,
+      valueContributionPct: totalAllPurchaseValue > 0 ? (g.purchaseValue / totalAllPurchaseValue) * 100 : 0,
+      subBrokerCount: subBrokers.length,
+      mappedSubBrokers: g.mappedSubBrokers,
+      subBrokers,
+      transactions: g.transactions
+    };
+  });
+
+  const filtered = ratingFilter
+    ? rows.filter(r => r.hasInspections && r.tier.toUpperCase() === ratingFilter.trim().toUpperCase())
+    : rows;
+
+  return filtered.sort((a, b) => {
+    // Keep Mapped Main Broker groups first, then Ungrouped bucket separately at the end
+    const aUngrouped = a.groupType === 'UNGROUPED' ? 1 : 0;
+    const bUngrouped = b.groupType === 'UNGROUPED' ? 1 : 0;
+    if (aUngrouped !== bUngrouped) return aUngrouped - bUngrouped;
+
+    // Groups with mill inspections rank ahead of PO-only groups
+    const aInsp = a.hasInspections ? 1 : 0;
+    const bInsp = b.hasInspections ? 1 : 0;
+    if (aInsp !== bInsp) return bInsp - aInsp;
+
+    return (
+      b.performanceScore - a.performanceScore ||
+      (b.purchaseValue || 0) - (a.purchaseValue || 0) ||
+      b.totalMt - a.totalMt
+    );
+  });
 }
 
 /**

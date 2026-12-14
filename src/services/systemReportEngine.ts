@@ -27,6 +27,7 @@ export type {
 } from '../types/systemReport.types';
 
 export type {
+  BrokerGroupSubBrokerRow,
   MillInspectionRankingRow,
   MasterBrokerContributionRow,
   DimensionSummaryRow,
@@ -73,6 +74,7 @@ export {
   calculateExecutiveOverviewMetrics,
   calculateMillInspectionRankings,
   calculateMasterBrokerPurchaseContribution,
+  calculateBrokerGroupWiseReport,
   calculatePeriodComparison
 } from './system-reports/systemReportMetrics';
 
@@ -82,6 +84,7 @@ export type {
 } from './system-reports/brokerGroupResolver';
 
 export {
+  UNGROUPED_BROKER_GROUP_LABEL,
   createBrokerGroupResolver,
   isDirectBrokerName,
   isValidSupplierForDirectFallback,

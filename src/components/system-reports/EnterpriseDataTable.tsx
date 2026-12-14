@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Download,
   FileText,
   Printer,
@@ -58,6 +59,10 @@ interface EnterpriseDataTableProps<T = any> {
   getRowKey?: (row: T, index: number) => string;
   highlightTopRows?: number;
   stickyMaxHeight?: string;
+  isRowExpandable?: (row: T) => boolean;
+  renderExpandedRow?: (row: T) => React.ReactNode;
+  expandedRowKeys?: Set<string>;
+  onToggleExpandRow?: (rowKey: string) => void;
 }
 
 export function EnterpriseDataTable<T = any>({
@@ -79,7 +84,11 @@ export function EnterpriseDataTable<T = any>({
   onRowClick,
   getRowKey,
   highlightTopRows = 0,
-  stickyMaxHeight = '560px'
+  stickyMaxHeight = '560px',
+  isRowExpandable,
+  renderExpandedRow,
+  expandedRowKeys: controlledExpandedKeys,
+  onToggleExpandRow
 }: EnterpriseDataTableProps<T>) {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<string>(defaultSortKey || '');
@@ -88,6 +97,22 @@ export function EnterpriseDataTable<T = any>({
   const [page, setPage] = useState<number>(1);
   const [showColMenu, setShowColMenu] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [internalExpandedKeys, setInternalExpandedKeys] = useState<Set<string>>(() => new Set());
+
+  const activeExpandedKeys = controlledExpandedKeys ?? internalExpandedKeys;
+  const toggleRowExpanded = (key: string) => {
+    if (onToggleExpandRow) {
+      onToggleExpandRow(key);
+      return;
+    }
+    setInternalExpandedKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const hasExpandColumn = Boolean(renderExpandedRow);
 
   const [hiddenCols, setHiddenCols] = useState<Set<string>>(() => {
     const s = new Set<string>();
@@ -325,6 +350,9 @@ export function EnterpriseDataTable<T = any>({
           <table className="clean-print-table w-full border-collapse text-xs">
             <thead className="sticky top-0 z-20">
               <tr>
+                {hasExpandColumn && (
+                  <th className="w-10 px-2 py-2.5 bg-[#FDE7E6] text-[#111111] font-bold border-b-2 border-[#FBCFCB] text-center" aria-label="Expand details" />
+                )}
                 {visibleColumns.map(col => {
                   const align =
                     col.align ||
@@ -363,48 +391,94 @@ export function EnterpriseDataTable<T = any>({
                 const absIdx = (safePage - 1) * effectivePageSize + pIdx;
                 const rowKey = getRowKey ? getRowKey(row, absIdx) : `row-${absIdx}`;
                 const isTopHighlight = highlightTopRows > 0 && absIdx < highlightTopRows;
+                const canExpand = hasExpandColumn && (!isRowExpandable || isRowExpandable(row));
+                const isExpanded = canExpand && activeExpandedKeys.has(rowKey);
                 return (
-                  <tr
-                    key={rowKey}
-                    onClick={() => onRowClick && onRowClick(row)}
-                    className={`${
-                      isTopHighlight ? 'bg-[#FFFBEB]' : absIdx % 2 === 1 ? 'bg-[#FFFCFB]' : 'bg-[#FFFFFF]'
-                    } hover:bg-[#FFF2CC] transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
-                  >
-                    {visibleColumns.map(col => {
-                      const align =
-                        col.align ||
-                        (['count', 'mt', 'qtl', 'currency', 'rate', 'percent', 'score'].includes(col.type || '')
-                          ? 'right'
-                          : 'left');
-                      const cellContent = col.renderCell
-                        ? col.renderCell(row, absIdx, financialUnit)
-                        : formatCellForDisplay(col, row, absIdx, financialUnit);
-
-                      const handleCellClick = (e: React.MouseEvent) => {
-                        if (col.onClick) {
-                          e.stopPropagation();
-                          col.onClick(row);
-                        }
-                      };
-
-                      return (
+                  <React.Fragment key={rowKey}>
+                    <tr
+                      onClick={() => onRowClick && onRowClick(row)}
+                      className={`${
+                        isExpanded
+                          ? 'bg-[#FFF2CC]/60'
+                          : isTopHighlight
+                            ? 'bg-[#FFFBEB]'
+                            : absIdx % 2 === 1
+                              ? 'bg-[#FFFCFB]'
+                              : 'bg-[#FFFFFF]'
+                      } hover:bg-[#FFF2CC] transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
+                    >
+                      {hasExpandColumn && (
                         <td
-                          key={col.key}
-                          onClick={col.onClick ? handleCellClick : undefined}
-                          className={`px-3 py-2 text-[#111111] tabular-nums whitespace-nowrap ${
-                            align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
-                          } ${
-                            col.clickable || col.onClick
-                              ? 'font-semibold text-[#D94B5A] hover:underline cursor-pointer'
-                              : ''
-                          }`}
+                          className="px-2 py-2 text-center align-middle"
+                          onClick={e => {
+                            if (canExpand) {
+                              e.stopPropagation();
+                              toggleRowExpanded(rowKey);
+                            }
+                          }}
                         >
-                          {cellContent}
+                          {canExpand ? (
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              aria-label={isExpanded ? 'Collapse sub-brokers' : 'Expand sub-brokers'}
+                              className={`inline-flex items-center justify-center w-6 h-6 rounded border transition-colors cursor-pointer ${
+                                isExpanded
+                                  ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
+                                  : 'bg-[#FFFFFF] text-[#404040] border-[#CBD5E1] hover:border-[#D94B5A] hover:text-[#D94B5A]'
+                              }`}
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          ) : null}
                         </td>
-                      );
-                    })}
-                  </tr>
+                      )}
+                      {visibleColumns.map(col => {
+                        const align =
+                          col.align ||
+                          (['count', 'mt', 'qtl', 'currency', 'rate', 'percent', 'score'].includes(col.type || '')
+                            ? 'right'
+                            : 'left');
+                        const cellContent = col.renderCell
+                          ? col.renderCell(row, absIdx, financialUnit)
+                          : formatCellForDisplay(col, row, absIdx, financialUnit);
+
+                        const handleCellClick = (e: React.MouseEvent) => {
+                          if (col.onClick) {
+                            e.stopPropagation();
+                            col.onClick(row);
+                          }
+                        };
+
+                        return (
+                          <td
+                            key={col.key}
+                            onClick={col.onClick ? handleCellClick : undefined}
+                            className={`px-3 py-2 text-[#111111] tabular-nums whitespace-nowrap ${
+                              align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
+                            } ${
+                              col.clickable || col.onClick
+                                ? 'font-semibold text-[#D94B5A] hover:underline cursor-pointer'
+                                : ''
+                            }`}
+                          >
+                            {cellContent}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                    {isExpanded && renderExpandedRow && (
+                      <tr className="bg-[#FFFCFB]">
+                        <td colSpan={visibleColumns.length + 1} className="p-0 border-b border-[#FBCFCB]">
+                          {renderExpandedRow(row)}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </tbody>
@@ -412,6 +486,7 @@ export function EnterpriseDataTable<T = any>({
             {hasTotals && (
               <tfoot className="sticky bottom-0 z-20">
                 <tr className="bg-[#FFE08A] border-t-2 border-[#D69E18] font-bold text-[#111111]">
+                  {hasExpandColumn && <td className="px-2 py-2.5 bg-[#FFE08A]" />}
                   {visibleColumns.map((col, idx) => {
                     const align =
                       col.align ||
