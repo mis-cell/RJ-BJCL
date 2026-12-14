@@ -9,13 +9,21 @@ import {
   PaymentOperationsVoucher,
   MillInspectionQualityRecord,
   FinalArrivalMrRef,
+  TemporaryArrivalRecord,
   ShortExcessSummaryItem,
+  AdvanceEligibleMrRecord,
+  ApmcDetailRecord,
+  DeliveryClaimRecord,
+  SettlementRegisterRecord,
+  AuditExceptionItem,
+  BrokerGroupAssociation,
+  DataCompletenessStatus,
+  PoItemLine,
   DashboardPipelineSummary
 } from "../../types/systemReport.types";
 import {
   normalizeToISODate,
-  getTodayISODate,
-  parseJsonItems,
+  getYearMonth,
   getFinancialYear,
   isInvalidAgency,
   isInvalidArea
@@ -33,7 +41,15 @@ export interface LoadedSystemReportData {
   paymentOperations: PaymentOperationsVoucher[];
   millInspections: MillInspectionQualityRecord[];
   finalArrivalMrs: FinalArrivalMrRef[];
+  temporaryArrivals: TemporaryArrivalRecord[];
   shortExcessItems: ShortExcessSummaryItem[];
+  advanceEligibleMrs: AdvanceEligibleMrRecord[];
+  apmcDetails: ApmcDetailRecord[];
+  deliveryClaims: DeliveryClaimRecord[];
+  settlementRegister: SettlementRegisterRecord[];
+  auditExceptions: AuditExceptionItem[];
+  brokerGroupMap: Record<string, BrokerGroupAssociation>;
+  dataStatus: DataCompletenessStatus;
   dashboardPipeline: DashboardPipelineSummary;
   brokerSettlementMap?: SystemReportDataset['brokerSettlementMap'];
   masterLists: SystemReportDataset['masterLists'];
@@ -52,11 +68,6 @@ if (typeof window !== 'undefined') {
   });
 }
 
-function getYearMonth(dateStr: string): string {
-  const iso = normalizeToISODate(dateStr);
-  return iso.substring(0, 7) || '2026-09';
-}
-
 export async function loadAndProcessSystemReportData(forceRefresh = false): Promise<LoadedSystemReportData> {
   const now = Date.now();
   if (!forceRefresh && cachedReportResult && (now - cachedReportResult.timestamp) < 30000) {
@@ -69,6 +80,17 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
   inFlightReportPromise = (async () => {
     try {
+      const failedTables: string[] = [];
+      const safeFetch = async (tableName: string): Promise<any[]> => {
+        try {
+          const rows = await dbModule.fetchAll(tableName);
+          return Array.isArray(rows) ? rows : [];
+        } catch {
+          failedTables.push(tableName);
+          return [];
+        }
+      };
+
       const [
         pos,
         poDetails,
@@ -99,39 +121,53 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         materialMismatches,
         sattaMismatches,
         moistureLogicRows,
-        brokerGroupRows
+        rawBrokerGropuRows
       ] = await Promise.all([
-        dbModule.fetchAll('purchase_master').catch(() => []),
-        dbModule.fetchAll('purchase_detail_master').catch(() => []),
-        dbModule.fetchAll('sauda_check_point').catch(() => []),
-        dbModule.fetchAll('sauda_check_point_details').catch(() => []),
-        dbModule.fetchAll('temporary_material_received').catch(() => []),
-        dbModule.fetchAll('final_arrival').catch(() => []),
-        dbModule.fetchAll('material_inspection').catch(() => []),
-        dbModule.fetchAll('material_inspection_details').catch(() => []),
-        dbModule.fetchAll('mill_inspection_master').catch(() => []),
-        dbModule.fetchAll('mill_inspection_detail').catch(() => []),
-        dbModule.fetchAll('payment_master').catch(() => []),
-        dbModule.fetchAll('payment_details').catch(() => []),
-        dbModule.fetchAll('satta_base_rates').catch(() => []),
-        dbModule.fetchAll('broker_master').catch(() => []),
-        dbModule.fetchAll('supply_master').catch(() => []),
-        dbModule.fetchAll('agency_master').catch(() => []),
-        dbModule.fetchAll('area_master').catch(() => []),
-        dbModule.fetchAll('grade_master').catch(() => []),
-        dbModule.fetchAll('marka_master').catch(() => []),
-        dbModule.fetchAll('sauda_master').catch(() => []),
-        dbModule.fetchAll('sauda_quality_details').catch(() => []),
-        dbModule.fetchAll('settlement_master').catch(() => []),
-        dbModule.fetchAll('mr_settlement_master').catch(() => []),
-        dbModule.fetchAll('mr_settlement_detail').catch(() => []),
-        dbModule.fetchAll('m_r_settlement').catch(() => []),
-        dbModule.fetchAll('sauda_check_point_deductions').catch(() => []),
-        dbModule.fetchAll('material_mismatch').catch(() => []),
-        dbModule.fetchAll('satta_mismatch').catch(() => []),
-        dbModule.fetchAll('moisture_logic').catch(() => []),
-        dbModule.fetchAll('broker_gropu').catch(() => [])
+        safeFetch('purchase_master'),
+        safeFetch('purchase_detail_master'),
+        safeFetch('sauda_check_point'),
+        safeFetch('sauda_check_point_details'),
+        safeFetch('temporary_material_received'),
+        safeFetch('final_arrival'),
+        safeFetch('material_inspection'),
+        safeFetch('material_inspection_details'),
+        safeFetch('mill_inspection_master'),
+        safeFetch('mill_inspection_detail'),
+        safeFetch('payment_master'),
+        safeFetch('payment_details'),
+        safeFetch('satta_base_rates'),
+        safeFetch('broker_master'),
+        safeFetch('supply_master'),
+        safeFetch('agency_master'),
+        safeFetch('area_master'),
+        safeFetch('grade_master'),
+        safeFetch('marka_master'),
+        safeFetch('sauda_master'),
+        safeFetch('sauda_quality_details'),
+        safeFetch('settlement_master'),
+        safeFetch('mr_settlement_master'),
+        safeFetch('mr_settlement_detail'),
+        safeFetch('m_r_settlement'),
+        safeFetch('sauda_check_point_deductions'),
+        safeFetch('material_mismatch'),
+        safeFetch('satta_mismatch'),
+        safeFetch('moisture_logic'),
+        safeFetch('broker_gropu')
       ]);
+
+      let brokerGroupRows = rawBrokerGropuRows || [];
+      if (brokerGroupRows.length === 0) {
+        const altGroupRows = await dbModule.fetchAll('broker_group').catch(() => []);
+        if (Array.isArray(altGroupRows) && altGroupRows.length > 0) {
+          brokerGroupRows = altGroupRows;
+        }
+      }
+
+      const dataStatus: DataCompletenessStatus = {
+        status: failedTables.length === 0 ? 'complete' : failedTables.length >= 10 ? 'unavailable' : 'partial',
+        failedTables,
+        loadedAt: new Date().toISOString()
+      };
 
     const inspections = [...(rawMatInspections || []), ...(rawMillInspMasters || [])].filter((r: any) => {
       const st = String(r?.status || '').trim().toUpperCase();
@@ -153,6 +189,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     });
 
     const brokerGroupResolver = createBrokerGroupResolver(brokerGroupRows || []);
+    const resolveIndividualBroker = (rawBroker?: any, defaultValue: string = 'Direct'): string => {
+      const cleanRaw = String(rawBroker || '').trim();
+      if (!cleanRaw || cleanRaw === '-' || cleanRaw === '—' || /^n\/?a$/i.test(cleanRaw)) {
+        return defaultValue;
+      }
+      return brokerMap.get(cleanRaw.toUpperCase()) || cleanRaw;
+    };
     const resolveGroupedBroker = (rawBroker?: any, rawSupplier?: any, defaultValue: string = 'Direct'): string => {
       const cleanRaw = String(rawBroker || '').trim();
       const masterResolved = cleanRaw ? (brokerMap.get(cleanRaw.toUpperCase()) || cleanRaw) : '';
@@ -161,9 +204,12 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
     const mrToMasterMap = new Map<string, any>();
     const poToBrokerMap = new Map<string, string>();
+    const poToIndBrokerMap = new Map<string, string>();
     const mrToBrokerMap = new Map<string, string>();
+    const mrToIndBrokerMap = new Map<string, string>();
     const poToSaudaMap = new Map<string, string>();
     const saudaToBrokerMap = new Map<string, string>();
+    const saudaToIndBrokerMap = new Map<string, string>();
 
     (pos || []).forEach((p: any) => {
       const pNo = String(p.po_no || '').trim().toUpperCase();
@@ -171,7 +217,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const supp = String(p.supplier || p.challan_supplier || p.party_name || '').trim();
       const sNo = String(p.sauda_no || '').trim();
       if (pNo) {
-        if (brk) poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
+        if (brk) {
+          poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
+          poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
+        }
         if (sNo) poToSaudaMap.set(pNo, sNo);
       }
     });
@@ -182,7 +231,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const brk = String(s.broker || '').trim();
       const supp = String(s.supplier || s.challan_supplier || s.party_name || '').trim();
       if (pNo) {
-        if (brk) poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
+        if (brk) {
+          poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
+          poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
+        }
         if (sNo) poToSaudaMap.set(pNo, sNo);
       }
     });
@@ -193,6 +245,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const supp = String(s.supplier || s.challan_supplier || '').trim();
       if (sNo && brk) {
         saudaToBrokerMap.set(sNo, resolveGroupedBroker(brk, supp, 'Direct'));
+        saudaToIndBrokerMap.set(sNo, resolveIndividualBroker(brk, 'Direct'));
       }
     });
 
@@ -202,12 +255,16 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (mrNo) {
         mrToMasterMap.set(mrNo, m);
         const brk = String(m.broker || '').trim();
-        if (brk) mrToBrokerMap.set(mrNo, resolveGroupedBroker(brk, supp, 'Direct'));
+        if (brk) {
+          mrToBrokerMap.set(mrNo, resolveGroupedBroker(brk, supp, 'Direct'));
+          mrToIndBrokerMap.set(mrNo, resolveIndividualBroker(brk, 'Direct'));
+        }
       }
       const pNo = String(m.po_no || '').trim().toUpperCase();
       const brk = String(m.broker || '').trim();
       if (pNo && brk) {
         poToBrokerMap.set(pNo, resolveGroupedBroker(brk, supp, 'Direct'));
+        poToIndBrokerMap.set(pNo, resolveIndividualBroker(brk, 'Direct'));
       }
     });
 
@@ -1553,15 +1610,21 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       }
       const resolvedSup = supplyMap.get(item.supplier.toUpperCase()) || item.supplier || 'Direct Supplier';
       const resolvedBrk = resolveGroupedBroker(item.broker, resolvedSup, 'Direct');
+      const resolvedIndBrk = resolveIndividualBroker(item.broker, 'Direct');
       const resolvedAg = item.agency && !isInvalidAgency(item.agency) ? (agencyMap.get(item.agency.toUpperCase()) || item.agency) : 'Direct Purchase / Head Office';
       const resolvedAr = item.area && !isInvalidArea(item.area) ? (areaMap.get(item.area.toUpperCase()) || item.area) : 'Unassigned Area';
       const isoDate = normalizeToISODate(item.saudaDate);
+      const isRateDriven = item.variationType === 'excess' && item.deductionAmount > 0;
+      const weightDeductionAmt = isRateDriven ? 0 : item.deductionAmount;
+      const rateDeductionAmt = isRateDriven ? item.deductionAmount : 0;
       return {
         poNo: item.poNo,
+        saudaNo: (pk ? poToSaudaMap.get(pk) : '') || item.poNo,
         date: isoDate,
         month: getYearMonth(isoDate),
         financialYear: getFinancialYear(isoDate),
         broker: resolvedBrk,
+        individualBroker: resolvedIndBrk,
         supplier: resolvedSup,
         agency: resolvedAg,
         area: resolvedAr,
@@ -1569,8 +1632,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         contractMt: item.contractMt,
         totalReceivedMt: item.totalReceivedMt,
         deductionQtyMt: item.deductionQtyMt,
+        saudaRate: item.saudaRate,
+        lastMrRate: item.lastMrRate,
+        weightDeductionAmt,
+        rateDeductionAmt,
         deductionAmount: item.deductionAmount,
-        policyLabel: item.policyLabel
+        policyLabel: item.policyLabel,
+        isLocked: item.isLocked
       };
     });
 
@@ -1622,7 +1690,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const uniquePosList: any[] = Array.from(uniquePosMap.values());
 
     // Build lookup by PO/Sauda from SCP for enriching Mill Inspection, Final Arrival & Payment Operations
-    const scpMetaByKey = new Map<string, { broker: string; supplier: string; agency: string; area: string; grade: string; rate: number; saudaNo: string; poNo: string; deliveryTo: string; deliveryPenaltyRate: number }>();
+    const scpMetaByKey = new Map<string, { broker: string; individualBroker: string; supplier: string; agency: string; area: string; grade: string; rate: number; saudaNo: string; poNo: string; deliveryTo: string; deliveryPenaltyRate: number; graceDays: number }>();
 
     const transactionLines: ReportTransactionLine[] = [];
     let txnCounter = 1;
@@ -1638,6 +1706,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       const rawBrk = String(po.broker || '').trim();
       const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrk, 'Direct');
 
       const details = findPoDetails(poNo, saudaNo, po.po_id || po.id);
 
@@ -1710,7 +1779,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       const deliveryTo = normalizeToISODate(po.delivery_to || po.delivery_gt_to || po.shipment_date || po.delivery_to_date || '');
       const deliveryPenaltyRate = Number(po.delivery_penalty || po.shipment_penalty || 0);
-      const metaObj = { broker, supplier, agency, area, grade, rate: purchaseRate, saudaNo, poNo, deliveryTo, deliveryPenaltyRate };
+      const graceDays = Number(po.grace_days || 0);
+      const metaObj = { broker, individualBroker, supplier, agency, area, grade, rate: purchaseRate, saudaNo, poNo, deliveryTo, deliveryPenaltyRate, graceDays };
       if (poKeyUpper) scpMetaByKey.set(poKeyUpper, metaObj);
       if (saudaKeyUpper) scpMetaByKey.set(saudaKeyUpper, metaObj);
 
@@ -1810,6 +1880,20 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const claimAmount = Math.max(settInfo?.claimAmt || 0, shortExcessDedAmt);
       const claimSettled = isSettled ? claimAmount : 0;
 
+      const items: PoItemLine[] = details.map((d: any, idx: number) => {
+        const itemMt = Number(d.weight_mt || d.quantity_mt || d.quantity || 0);
+        let itemRate = Number(d.rate_qntl || d.rate || 0);
+        if (itemRate > 25000) itemRate = Number((itemRate / 10).toFixed(2));
+        return {
+          srlNo: Number(d.srl_no || idx + 1),
+          grade: resolveGradeName(String(d.grade_name || d.grade || '').trim(), String(d.grade_code || d.quality || '').trim(), saudaNo, poNo),
+          agency: String(d.agency_name || d.agency_code || d.agency || agency).trim(),
+          quantityMT: itemMt,
+          rate: itemRate,
+          grossValue: itemMt * itemRate * 10
+        };
+      });
+
       transactionLines.push({
         txnId: `TXN-${String(txnCounter++).padStart(5, '0')}`,
         saudaNo,
@@ -1821,6 +1905,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         financialYear: getFinancialYear(date),
         supplier,
         broker,
+        individualBroker,
         agency,
         area,
         grade,
@@ -1859,6 +1944,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         claimSettled,
         isDelayed,
         deliveryDelayDays,
+        deliveryDueDate: deliveryTo || normalizeToISODate(deliveryToDate) || '',
         hasMismatch: activeMismatches.length > 0,
         mismatchCount: activeMismatches.length,
         mrCount: totalMrCount,
@@ -1867,7 +1953,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         hasAmadArrival: Boolean(isPresentInMillInspection || arrivedWeightMT > 0 || inTransitWeightMT > 0 || amadSet.has(poKeyUpper) || amadSet.has(saudaKeyUpper)),
         hasFinalArrival: Boolean(isPresentInMillInspection || finalArrivalSet.has(poKeyUpper) || finalArrivalSet.has(saudaKeyUpper)),
         hasInspection: isPresentInMillInspection,
-        detailAgencies
+        detailAgencies,
+        items
       });
     });
 
@@ -1877,10 +1964,20 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const settledMrKeySet = new Set<string>();
     const settledPoKeySet = new Set<string>();
     const settDeliveryClaimByMr = new Map<string, { detentionDays: number; savedClaim: number }>();
+    const mrSettAmtMap = new Map<string, {
+      moistAmt: number;
+      gdAmt: number;
+      dustAmt: number;
+      ncvAmt: number;
+      otherAmt: number;
+      totalAmt: number;
+    }>();
+
     [...(mrSettMaster || []), ...(mRSetts || []), ...(settlements || [])].forEach((s: any) => {
       const st = String(s?.status || '').trim().toUpperCase();
       if (st === 'CANCELLED' || st === 'VOID' || st === 'DELETED' || st === 'REJECTED') return;
       const mk = canonicalMrKey(s.mr_no || s.arrival_no);
+      const mrRaw = normKey(s.mr_no || s.arrival_no);
       if (mk) {
         settledMrKeySet.add(mk);
         const rawSavedClaim = Number(s.summary_delivery_claim || 0);
@@ -1891,8 +1988,18 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           detentionDays: Math.max(prevD.detentionDays, detDays),
           savedClaim: Math.max(prevD.savedClaim, validSavedClaim)
         });
+
+        const totalLess = Number(s.val_less_amt || s.val_less_amount || s.summary_less_amount || s.summary_deduction_amount || s.claim_settlement || s.deduction_amount || 0);
+        const moistAmt = Number(s.moisture_deduction_amt || s.moist_ded_amt || 0);
+        const gdAmt = Number(s.gd_deduction_amt || s.grade_down_deduction_amt || s.summary_misc_less || 0);
+        const dustAmt = Number(s.dust_deduction_amt || s.summary_rate_wt_claim || 0);
+        const ncvAmt = Number(s.ncv_deduction_amt || 0);
+        const otherAmt = Math.max(0, totalLess - moistAmt - gdAmt - dustAmt - ncvAmt);
+        const prevA = mrSettAmtMap.get(mk) || { moistAmt: 0, gdAmt: 0, dustAmt: 0, ncvAmt: 0, otherAmt: 0, totalAmt: 0 };
+        if (totalLess > prevA.totalAmt) {
+          mrSettAmtMap.set(mk, { moistAmt, gdAmt, dustAmt, ncvAmt, otherAmt, totalAmt: totalLess });
+        }
       }
-      const mrRaw = normKey(s.mr_no || s.arrival_no);
       if (mrRaw) settledMrKeySet.add(mrRaw);
       [s.po_no, s.contract_po_no, s.sauda_no, mk ? mrToPoExactMap.get(mk) : ''].map(normKey).filter(Boolean).forEach(pk => settledPoKeySet.add(pk));
     });
@@ -1931,7 +2038,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       }
     });
 
-    const mrQualityMetaMap = new Map<string, { broker: string; supplier: string; agency: string; area: string; grade: string; poNo: string }>();
+    const mrQualityMetaMap = new Map<string, { broker: string; individualBroker: string; supplier: string; agency: string; area: string; grade: string; poNo: string }>();
     const millInspectionRecords: MillInspectionQualityRecord[] = [];
 
     dedupedInspMap.forEach((insp: any, mk: string) => {
@@ -1944,8 +2051,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const rawSup = String(insp.supplier_name || insp.supplier || insp.party_name || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
 
+      const rawBrkForInd = String(insp.broker_name || insp.broker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || (mrNo ? mrToIndBrokerMap.get(normKey(mrNo)) : '') || '').trim();
       const rawBrk = String(insp.broker_name || insp.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
       const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkForInd, 'Direct');
 
       const rawAg = String(insp.agency || scpMeta?.agency || '').trim();
       const agency = rawAg && !isInvalidAgency(rawAg) ? (agencyMap.get(rawAg.toUpperCase()) || rawAg) : (scpMeta?.agency || 'Direct Purchase / Head Office');
@@ -1953,12 +2062,11 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const rawArea = String(insp.area || insp.operating_area || scpMeta?.area || '').trim();
       const area = areaMap.get(rawArea.toUpperCase()) || (rawArea && !isInvalidArea(rawArea) ? rawArea : 'Unassigned Area');
 
-      const grade = resolveGradeName(
-        String(insp.receipt_grade_name || insp.challan_grade_name || insp.grade || insp.grading || scpMeta?.grade || '').trim(),
-        '',
-        saudaNo,
-        rawPo
-      );
+      const arrivalGradeRaw = String(insp.challan_grade_name || insp.arrival_grade || scpMeta?.grade || '').trim();
+      const inspGradeRaw = String(insp.receipt_grade_name || insp.inspection_grade || insp.grade || insp.grading || arrivalGradeRaw).trim();
+      const grade = resolveGradeName(inspGradeRaw, '', saudaNo, rawPo);
+      const arrivalGrade = arrivalGradeRaw ? resolveGradeName(arrivalGradeRaw, '', saudaNo, rawPo) : grade;
+      const inspectionGrade = grade;
 
       const date = normalizeToISODate(insp.arrival_date || insp.mr_date || insp.inspection_date || insp.date || insp.unloading_date || insp.created_at || '');
       const { limitPct: moistureLimit, isDaisee, seasonLabel } = getSeasonalMoistureLimit(date, area, moistureLogicRows as ActiveMoistureRule[]);
@@ -2057,6 +2165,43 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           ? Number(insp.settlement_amount || insp.material_value)
           : Math.round(receivedMt * 10 * unitRate);
 
+      // Monetary quality deductions: prefer explicit settlement amounts, else derive proportionally from estimatedValue and recorded defect %
+      const settAmtInfo = mk ? mrSettAmtMap.get(mk) : undefined;
+      const rawInspDed = Number(insp.deduction_amount || 0);
+      const moistureDeductionAmt =
+        settAmtInfo && settAmtInfo.moistAmt > 0
+          ? settAmtInfo.moistAmt
+          : (excessMoisture > 0 && estimatedValue > 0 ? Math.round((estimatedValue * excessMoisture) / 100) : 0);
+      const gradeDownAmt =
+        settAmtInfo && settAmtInfo.gdAmt > 0
+          ? settAmtInfo.gdAmt
+          : (gradeDownPct > 0 && estimatedValue > 0 ? Math.round((estimatedValue * gradeDownPct) / 100) : 0);
+      const dustDeductionAmt =
+        settAmtInfo && settAmtInfo.dustAmt > 0
+          ? settAmtInfo.dustAmt
+          : (dustPct > 0 && estimatedValue > 0 ? Math.round((estimatedValue * dustPct) / 100) : 0);
+      const ncvDeductionAmt =
+        settAmtInfo && settAmtInfo.ncvAmt > 0
+          ? settAmtInfo.ncvAmt
+          : (ncvPct > 0 && estimatedValue > 0 ? Math.round((estimatedValue * ncvPct) / 100) : 0);
+      const ratePerKg = unitRate > 0 ? unitRate / 100 : 0;
+      const habijabiDeductionAmt = habijabiKg > 0 && ratePerKg > 0 ? Math.round(habijabiKg * ratePerKg) : 0;
+      const chattaDeductionAmt = chottaKg > 0 && ratePerKg > 0 ? Math.round(chottaKg * ratePerKg) : 0;
+      const ropeDeductionAmt = ropesKg > 0 && ratePerKg > 0 ? Math.round(ropesKg * ratePerKg) : 0;
+      const ctDeductionAmt = 0;
+      const otherDeductionAmt = settAmtInfo ? settAmtInfo.otherAmt : Math.max(0, rawInspDed - moistureDeductionAmt - gradeDownAmt - dustDeductionAmt - ncvDeductionAmt);
+      const sumQualityDeds =
+        moistureDeductionAmt +
+        gradeDownAmt +
+        dustDeductionAmt +
+        ncvDeductionAmt +
+        habijabiDeductionAmt +
+        chattaDeductionAmt +
+        ropeDeductionAmt +
+        ctDeductionAmt +
+        otherDeductionAmt;
+      const totalDeductionAmt = Math.max(settAmtInfo?.totalAmt || 0, rawInspDed, sumQualityDeds);
+
       const hasSettlement = Boolean(
         (mk && settledMrKeySet.has(mk)) ||
         (mrNo && settledMrKeySet.has(normKey(mrNo))) ||
@@ -2096,7 +2241,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         : (deliveryDelayDays > 0 ? (settDelInfo?.savedClaim || 0) : 0);
 
       if (mrNo) {
-        const meta = { broker, supplier, agency, area, grade, poNo: rawPo };
+        const meta = { broker, individualBroker, supplier, agency, area, grade, poNo: rawPo };
         mrQualityMetaMap.set(normKey(mrNo), meta);
         mrQualityMetaMap.set(mk, meta);
       }
@@ -2110,10 +2255,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         month: getYearMonth(date),
         financialYear: getFinancialYear(date),
         broker,
+        individualBroker,
         supplier,
         agency,
         area,
         grade,
+        arrivalGrade,
+        inspectionGrade,
         isDaisee,
         seasonLabel,
         receivedMt,
@@ -2130,6 +2278,16 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         ropesKg,
         habijabiChattaRopeKg,
         ctPct,
+        moistureDeductionAmt,
+        gradeDownAmt,
+        dustDeductionAmt,
+        ncvDeductionAmt,
+        habijabiDeductionAmt,
+        chattaDeductionAmt,
+        ropeDeductionAmt,
+        ctDeductionAmt,
+        otherDeductionAmt,
+        totalDeductionAmt,
         hasSettlement,
         hasMismatch,
         deliveryDelayDays,
@@ -2175,8 +2333,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const rawSup = String(p.supplier || p.supplier_name || p.party_name || inspMeta?.supplier || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
 
+      const rawBrkInd = String(p.broker || p.broker_name || inspMeta?.individualBroker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || (mrNo ? mrToIndBrokerMap.get(normKey(mrNo)) : '') || '').trim();
       const rawBrk = String(p.broker || p.broker_name || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || (mrNo ? mrToBrokerMap.get(normKey(mrNo)) : '') || '').trim();
       const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
 
       const agency = inspMeta?.agency || scpMeta?.agency || 'Direct Purchase / Head Office';
       const area = inspMeta?.area || scpMeta?.area || 'Unassigned Area';
@@ -2184,6 +2344,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       const date = normalizeToISODate(p.payment_date || p.payable_bill_date || p.sett_date || p.payment_settlementdate || p.date || p.created_at || '');
       const payableAmount = Number(p.payable_amt ?? p.total_amount ?? 0) || 0;
+      const advancePaidAmt = Number(p.advance_amount ?? p.on_account_advance_amount ?? 0) || 0;
       const paidAmount = Number(p.paid_amount ?? 0) || 0;
       const deductionAmount = Number(p.deduction_amount ?? p.less_amount ?? p.total_deduction ?? 0) || 0;
 
@@ -2208,11 +2369,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         month: getYearMonth(date),
         financialYear: getFinancialYear(date),
         broker,
+        individualBroker,
         supplier,
         agency,
         area,
         grade,
         payableAmount,
+        advancePaidAmt,
         paidAmount,
         deductionAmount,
         premiumAmount,
@@ -2233,8 +2396,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       const rawSup = String(pm.supplier || pm.partyName || inspMeta?.supplier || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrkInd = String(pm.broker || inspMeta?.individualBroker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || '').trim();
       const rawBrk = String(pm.broker || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
       const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
       const date = normalizeToISODate(pm.paymentDate || '');
 
       paymentOperations.push({
@@ -2246,11 +2411,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         month: getYearMonth(date),
         financialYear: getFinancialYear(date),
         broker,
+        individualBroker,
         supplier,
         agency: inspMeta?.agency || scpMeta?.agency || 'Direct Purchase / Head Office',
         area: inspMeta?.area || scpMeta?.area || 'Unassigned Area',
         grade: pm.grades?.map(g => g.grade).filter(Boolean).join(', ') || inspMeta?.grade || scpMeta?.grade || '-',
         payableAmount: 0,
+        advancePaidAmt: 0,
         paidAmount: 0,
         deductionAmount: 0,
         premiumAmount: pm.totalPremiumAmount,
@@ -2265,6 +2432,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     // Deduplicated by Final Arrival No (matching Main Dashboard Final Arrival count)
     // =========================================================================
     const finalArrivalMrMap = new Map<string, FinalArrivalMrRef>();
+    const finalByTempNo = new Map<string, string>();
+    const finalRawByMrKey = new Map<string, any>();
+
     (finals || []).forEach((f: any) => {
       if (!f || f.archived_at) return;
       const st = String(f?.status || '').trim().toUpperCase();
@@ -2272,6 +2442,12 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const rawFinalNo = String(f.final_arrival_no || f.mr_no || f.arrival_no || '').trim().toUpperCase();
       if (!rawFinalNo || rawFinalNo === '-' || rawFinalNo === 'N/A' || rawFinalNo === 'NA') return;
       const dedupeKey = rawFinalNo.replace(/[\s\-_]/g, '');
+      const tempNoRaw = String(f.temporary_arrival_no || '').trim().toUpperCase();
+      if (tempNoRaw) finalByTempNo.set(normKey(tempNoRaw), rawFinalNo);
+      const fMk = canonicalMrKey(rawFinalNo);
+      if (fMk && !finalRawByMrKey.has(fMk)) finalRawByMrKey.set(fMk, f);
+      if (!finalRawByMrKey.has(normKey(rawFinalNo))) finalRawByMrKey.set(normKey(rawFinalNo), f);
+
       if (finalArrivalMrMap.has(dedupeKey)) return;
 
       const poNo = String(f.po_no || f.contract_no || f.contract_po_no || f.sauda_no || '').trim();
@@ -2279,9 +2455,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
       const rawSup = String(f.supplier || f.supplier_name || f.challan_supplier || scpMeta?.supplier || '').trim();
       const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrkInd = String(f.broker || f.broker_name || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || '').trim();
       const rawBrk = String(f.broker || f.broker_name || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
       const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
       const date = normalizeToISODate(f.date || f.arrival_date || f.final_arrival_date || f.created_at || '');
+      const receivedMt = getFinalArrivalWeightMt(f);
+      const lorryNo = String(f.lorry_number || f.lorry_no || f.vehicle_no || '-').trim().toUpperCase();
 
       const candidateKeys = [
         f.final_arrival_no,
@@ -2303,19 +2483,540 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       finalArrivalMrMap.set(dedupeKey, {
         mrNo: rawFinalNo,
+        tempArrivalNo: tempNoRaw || undefined,
         poNo: poNo || '-',
         date,
         month: getYearMonth(date),
         financialYear: getFinancialYear(date),
         broker,
+        individualBroker,
         supplier,
         agency: scpMeta?.agency || 'Direct Purchase / Head Office',
         area: scpMeta?.area || (f.area ? (areaMap.get(String(f.area).trim().toUpperCase()) || String(f.area).trim()) : 'Unassigned Area'),
         grade: scpMeta?.grade || '-',
+        receivedMt,
+        lorryNo,
         hasMillInspection
       });
     });
     const finalArrivalMrs = Array.from(finalArrivalMrMap.values());
+
+    // =========================================================================
+    // Build 6 Enterprise Operational & Audit Datasets (All Master-Broker Grouped)
+    // =========================================================================
+
+    // 1. Temporary Arrivals (Gate / Amad)
+    const temporaryArrivals: TemporaryArrivalRecord[] = [];
+    (amad || []).forEach((a: any, idx: number) => {
+      if (!a || a.archived_at) return;
+      const st = String(a?.status || '').trim().toUpperCase();
+      if (st === 'CANCELLED' || st === 'VOID' || st === 'DELETED' || st === 'REJECTED') return;
+      const tempNo = String(a.temporary_arrival_no || a.amad_no || a.arrival_no || `TEMP-${a.id || idx + 1}`).trim().toUpperCase();
+      const tempKey = normKey(tempNo);
+      const poNo = String(a.po_no || a.contract_no || a.contract_po_no || a.sauda_no || '').trim();
+      const poKey = normKey(poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+      const rawSup = String(a.supplier || a.supplier_name || a.challan_supplier || scpMeta?.supplier || '').trim();
+      const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrkInd = String(a.broker || a.broker_name || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || '').trim();
+      const rawBrk = String(a.broker || a.broker_name || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
+      const date = normalizeToISODate(a.date || a.arrival_date || a.created_at || '');
+      const linkedFinal = String(a.final_arrival_no || (tempKey ? finalByTempNo.get(tempKey) : '') || '').trim().toUpperCase();
+      const isPromoted = Boolean(
+        linkedFinal ||
+        st === 'FINALIZED' ||
+        st === 'PROMOTED' ||
+        (tempKey && finalArrivalSet.has(tempKey))
+      );
+
+      temporaryArrivals.push({
+        id: String(a.id || `TEMP_${idx}`),
+        tempNo,
+        finalArrivalNo: linkedFinal || undefined,
+        poNo: poNo || '-',
+        saudaNo: scpMeta?.saudaNo || String(a.sauda_no || poNo || '-').trim(),
+        date,
+        month: getYearMonth(date),
+        financialYear: getFinancialYear(date),
+        broker,
+        individualBroker,
+        supplier,
+        agency: scpMeta?.agency || 'Direct Purchase / Head Office',
+        area: scpMeta?.area || (a.area ? (areaMap.get(String(a.area).trim().toUpperCase()) || String(a.area).trim()) : 'Unassigned Area'),
+        grade: scpMeta?.grade || '-',
+        weightMt: getFinalArrivalWeightMt(a),
+        lorryNo: String(a.lorry_number || a.lorry_no || a.vehicle_no || '-').trim().toUpperCase(),
+        isPromoted,
+        status: isPromoted ? 'PROMOTED' : (a.status || 'IN-TRANSIT / GATE')
+      });
+    });
+
+    // 2. Advance Eligible MRs (Inspected MRs with valid PO, no unresolved mismatch, and no payment voucher yet)
+    const paidMrKeySet = new Set<string>();
+    (payments || []).forEach((p: any) => {
+      const st = String(p.status || p.payment_status || '').trim().toUpperCase();
+      if (st === 'CANCELLED' || st === 'VOID' || st === 'REJECTED' || st === 'DELETED') return;
+      const mrK = normKey(p.mr_no || p.arrival_no);
+      const mrCk = canonicalMrKey(p.mr_no || p.arrival_no);
+      if (mrK) paidMrKeySet.add(mrK);
+      if (mrCk) paidMrKeySet.add(mrCk);
+    });
+
+    const settAdvanceByMr = new Map<string, number>();
+    [...(mrSettMaster || []), ...(mRSetts || []), ...(settlements || [])].forEach((s: any) => {
+      const adv = Number(s.final_on_ac_adv || s.less_advance_amount || 0);
+      if (adv <= 0) return;
+      const mrK = normKey(s.mr_no || s.arrival_no);
+      const mrCk = canonicalMrKey(s.mr_no || s.arrival_no);
+      if (mrK) settAdvanceByMr.set(mrK, Math.max(settAdvanceByMr.get(mrK) || 0, adv));
+      if (mrCk) settAdvanceByMr.set(mrCk, Math.max(settAdvanceByMr.get(mrCk) || 0, adv));
+    });
+
+    const isInvalidPoVal = (val?: string): boolean => {
+      const s = String(val || '').trim().toUpperCase();
+      return !s || s === '-' || s === '--' || s === 'N/A' || s === 'NA' || s === 'NONE' || s === 'WITHOUT PO' || s === 'PENDING' || s === 'PENDING P.O.';
+    };
+
+    const advanceEligibleMrs: AdvanceEligibleMrRecord[] = [];
+    millInspectionRecords.forEach(m => {
+      if (!m.mrNo || m.mrNo.toUpperCase().startsWith('AR')) return;
+      if (isInvalidPoVal(m.poNo)) return;
+      if (m.hasMismatch) return;
+      const mk = canonicalMrKey(m.mrNo);
+      const mrK = normKey(m.mrNo);
+      if ((mk && paidMrKeySet.has(mk)) || (mrK && paidMrKeySet.has(mrK))) return;
+      const paidAdv = Math.max(mk ? (settAdvanceByMr.get(mk) || 0) : 0, mrK ? (settAdvanceByMr.get(mrK) || 0) : 0);
+      if (paidAdv > 0) return;
+
+      const rawFa = (mk ? finalRawByMrKey.get(mk) : undefined) || (mrK ? finalRawByMrKey.get(mrK) : undefined);
+      const rawInsp = dedupedInspMap.get(mk);
+      const inspAdv = Number(rawInsp?.advance_amount || rawInsp?.on_account_advance_amount || 0);
+      if (inspAdv > 0) return;
+
+      const eligibleAdvancePct = 90;
+      const eligibleAdvanceAmt = Math.round((m.estimatedValue * eligibleAdvancePct) / 100);
+      const lorryNo = String(rawInsp?.lorry_number || rawInsp?.lorry_no || rawFa?.lorry_number || rawFa?.lorry_no || '-').trim().toUpperCase();
+
+      advanceEligibleMrs.push({
+        id: `ADV_${m.id}`,
+        mrNo: m.mrNo,
+        poNo: m.poNo,
+        saudaNo: m.saudaNo,
+        date: m.date,
+        month: m.month,
+        financialYear: m.financialYear,
+        broker: m.broker,
+        individualBroker: m.individualBroker,
+        supplier: m.supplier,
+        agency: m.agency,
+        area: m.area,
+        grade: m.grade,
+        lorryNo,
+        arrWtMt: m.receivedMt,
+        materialValue: m.estimatedValue,
+        eligibleAdvancePct,
+        eligibleAdvanceAmt,
+        paidAdvanceAmt: 0,
+        pendingAdvanceAmt: eligibleAdvanceAmt,
+        mismatchStatus: 'No Mismatch',
+        advanceStatus: 'ELIGIBLE (ADVANCE UNPAID)'
+      });
+    });
+
+    // 3. MR Wise APMC Details & 5. Settlement Register (Deduplicated across mr_settlement_master, m_r_settlement, settlement_master)
+    const apmcDetails: ApmcDetailRecord[] = [];
+    const settlementRegister: SettlementRegisterRecord[] = [];
+    const seenSettRegMr = new Set<string>();
+
+    [...(mrSettMaster || []), ...(mRSetts || []), ...(settlements || [])].forEach((s: any, idx: number) => {
+      if (!s) return;
+      const st = String(s.status || '').trim().toUpperCase();
+      if (st === 'CANCELLED' || st === 'VOID' || st === 'DELETED' || st === 'REJECTED') return;
+      const rawMr = String(s.mr_no || s.arrival_no || '').trim().toUpperCase();
+      if (!rawMr || rawMr === '-' || rawMr === 'N/A') return;
+      const mk = canonicalMrKey(rawMr) || rawMr;
+      if (seenSettRegMr.has(mk)) return;
+      seenSettRegMr.add(mk);
+
+      const mrK = normKey(rawMr);
+      const fa = (mk ? finalRawByMrKey.get(mk) : undefined) || (mrK ? finalRawByMrKey.get(mrK) : undefined);
+      const inspMeta = (mrK ? mrQualityMetaMap.get(mrK) : undefined) || (mk ? mrQualityMetaMap.get(mk) : undefined);
+      const poNo = String(s.po_no || s.contract_po_no || fa?.po_no || inspMeta?.poNo || mrToPoExactMap.get(mk) || '-').trim();
+      const poKey = normKey(poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+
+      const rawSup = String(s.supplier || s.supplier_name || fa?.supplier || inspMeta?.supplier || scpMeta?.supplier || '').trim();
+      const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrkInd = String(s.broker || s.broker_name || fa?.broker || inspMeta?.individualBroker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || '').trim();
+      const rawBrk = String(s.broker || s.broker_name || fa?.broker || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
+
+      const agency = inspMeta?.agency || scpMeta?.agency || 'Direct Purchase / Head Office';
+      const area = inspMeta?.area || scpMeta?.area || 'Unassigned Area';
+      const grade = inspMeta?.grade || scpMeta?.grade || '-';
+      const date = normalizeToISODate(s.sett_date || s.mr_date || s.date || s.created_at || '');
+      const weightMt =
+        toMtSafe(s.final_weight || s.final_weight_mt || s.settled_weight || s.net_weight || s.weight_mt || (Number(s.total_weight_qtl) > 0 ? Number(s.total_weight_qtl) / 10 : 0)) ||
+        getFinalArrivalWeightMt(fa);
+      const materialValue = Number(s.value_amt || s.val_material_value || s.summary_material_value || s.net_payable || 0);
+
+      // APMC entry (MR series)
+      if (rawMr.startsWith('MR')) {
+        const challanApmc = Number(s.arival_apmc_fees) || Number(fa?.arival_apmc_fees) || Number(fa?.apmc_fees) || 0;
+        const actualApmc = Number(s.actual_apmc_fees) > 0 ? Number(s.actual_apmc_fees) : Math.round(materialValue * 0.01);
+        const apmcDiff = Number(s.final_apmc_fees) > 0 ? Number(s.final_apmc_fees) : Math.max(0, actualApmc - challanApmc);
+        apmcDetails.push({
+          id: `APMC_${s.id || mk}`,
+          mrNo: rawMr,
+          poNo,
+          saudaNo: scpMeta?.saudaNo || String(s.sauda_no || poNo).trim(),
+          date,
+          month: getYearMonth(date),
+          financialYear: getFinancialYear(date),
+          broker,
+          individualBroker,
+          supplier,
+          agency,
+          area,
+          grade,
+          weightMt,
+          materialValue,
+          challanApmc,
+          actualApmc,
+          apmcDiff,
+          status: Math.abs(apmcDiff) > 0.5 ? 'PENDING VARIANCE' : 'MATCHED'
+        });
+      }
+
+      // Settlement Register entry
+      const mrDetList = detailsByMr.get(rawMr) || [];
+      const moistureSett = mrDetList.length > 0
+        ? mrDetList.reduce((acc, d) => acc + Number(d.moist_sett || d.moist_claim || 0), 0)
+        : Number(s.moist_sett || s.moist_claim || 0);
+      const gdSett = mrDetList.length > 0
+        ? mrDetList.reduce((acc, d) => acc + Number(d.gd_sett || d.gd_claim || 0), 0)
+        : Number(s.gd_sett || s.gd_claim || 0);
+      const dustSett = mrDetList.length > 0
+        ? mrDetList.reduce((acc, d) => acc + Number(d.dust_sett || d.dust_claim || 0), 0)
+        : Number(s.dust_sett || s.dust_claim || 0);
+      const shortExcessAmt = Number(s.val_ex_short || s.short_excess || 0);
+      const totalDeductionAmt =
+        Number(s.val_less_amt || s.val_less_amount || s.summary_deduction_amount || s.summary_less_amount || s.claim_settlement || s.deductions || 0) +
+        Math.abs(shortExcessAmt);
+      const netPayableAmt =
+        Number(s.net_payable || s.payable_amt || s.final_payable_amt || 0) ||
+        Math.max(0, materialValue - totalDeductionAmt);
+      const deductionType = String(s.summary_deduction_type || s.deduction_type || s.adjust_type || '').trim();
+
+      settlementRegister.push({
+        id: `SETT_${s.id || idx}_${mk}`,
+        mrNo: rawMr,
+        poNo,
+        saudaNo: scpMeta?.saudaNo || String(s.sauda_no || poNo).trim(),
+        date,
+        month: getYearMonth(date),
+        financialYear: getFinancialYear(date),
+        broker,
+        individualBroker,
+        supplier,
+        agency,
+        area,
+        grade,
+        weightMt,
+        materialValue,
+        moistureSett,
+        gdSett,
+        dustSett,
+        shortExcessAmt,
+        totalDeductionAmt,
+        netPayableAmt,
+        deductionType: deductionType || undefined,
+        status: String(s.status || 'SETTLED')
+      });
+    });
+
+    // 4. MR Wise Delivery Claims (All evaluated deliveries with on-time vs delayed classification)
+    const deliveryClaims: DeliveryClaimRecord[] = [];
+    const seenDelClaimMr = new Set<string>();
+    millInspectionRecords.forEach(m => {
+      const mk = canonicalMrKey(m.mrNo) || normKey(m.mrNo);
+      if (!mk || seenDelClaimMr.has(mk)) return;
+      seenDelClaimMr.add(mk);
+      const poKey = normKey(m.poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+      const rawFa = finalRawByMrKey.get(mk) || finalRawByMrKey.get(normKey(m.mrNo));
+      const dueIso = scpMeta?.deliveryTo || '';
+      const arrivalIso =
+        tempArrivalDateByKey.get(normKey(m.mrNo)) ||
+        tempArrivalDateByKey.get(mk) ||
+        m.date;
+      const graceDays = scpMeta?.graceDays || 0;
+      const rawDelay = Number(m.deliveryDelayDays || 0);
+      const effectiveDelay = Math.max(0, rawDelay - graceDays);
+      const penaltyRate = Number(m.deliveryPenaltyRate || scpMeta?.deliveryPenaltyRate || 0);
+      const claimAmt = effectiveDelay > 0 ? Number(m.deliveryPenaltyAmount || 0) : 0;
+      const isDelayed = effectiveDelay > 0;
+      const weightQtl = Number((m.receivedMt * 10).toFixed(2));
+      const remarks = isDelayed
+        ? `Due: ${dueIso || '-'} → Arr: ${arrivalIso || '-'} (${weightQtl} Qtl × ${effectiveDelay}d${penaltyRate > 0 ? ` × ₹${penaltyRate}` : ''})`
+        : dueIso
+          ? `On-Time (Due: ${dueIso}, Arr: ${arrivalIso || '-'})`
+          : 'On-Time';
+
+      deliveryClaims.push({
+        id: `DEL_${m.id}`,
+        mrNo: m.mrNo,
+        tempArrivalNo: String(rawFa?.temporary_arrival_no || '').trim().toUpperCase() || undefined,
+        poNo: m.poNo,
+        saudaNo: m.saudaNo,
+        date: arrivalIso || m.date,
+        month: getYearMonth(arrivalIso || m.date),
+        financialYear: getFinancialYear(arrivalIso || m.date),
+        broker: m.broker,
+        individualBroker: m.individualBroker,
+        supplier: m.supplier,
+        agency: m.agency,
+        area: m.area,
+        grade: m.grade,
+        deliveryDueDate: dueIso || '-',
+        arrivalDate: arrivalIso || '-',
+        graceDays,
+        detentionDays: effectiveDelay,
+        weightMt: m.receivedMt,
+        penaltyRate,
+        claimAmt,
+        isDelayed,
+        remarks
+      });
+    });
+
+    // 6. Audit Exceptions & Anomalies (Categorized across all 8 AuditExceptionCategory values)
+    const auditExceptions: AuditExceptionItem[] = [];
+    let excCounter = 1;
+
+    // 6a. Rate Mismatches (unresolved satta_mismatch)
+    (sattaMismatches || []).forEach((sm: any) => {
+      if (isResolvedStatus(sm.status || sm.resolution_status || sm.approval_status)) return;
+      const poNo = String(sm.po_no || sm.sauda_no || '-').trim();
+      const poKey = normKey(poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+      const date = normalizeToISODate(sm.date || sm.created_at || '');
+      const supplier = scpMeta?.supplier || String(sm.supplier || 'Direct Supplier').trim();
+      const broker = resolveGroupedBroker(sm.broker || scpMeta?.broker, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(sm.broker || scpMeta?.individualBroker, 'Direct');
+      auditExceptions.push({
+        id: `EXC-${excCounter++}`,
+        category: 'rate_mismatch',
+        recordRef: poNo,
+        poNo,
+        mrNo: '-',
+        date,
+        month: getYearMonth(date),
+        financialYear: getFinancialYear(date),
+        broker,
+        individualBroker,
+        supplier,
+        agency: scpMeta?.agency,
+        area: scpMeta?.area,
+        grade: scpMeta?.grade,
+        amount: Math.abs(Number(sm.rate_diff || sm.variance_amt || 0)),
+        description: String(sm.remarks || sm.reason || 'Satta base rate mismatch awaiting approval'),
+        status: String(sm.status || 'OPEN')
+      });
+    });
+
+    // 6b. Quantity / Material Mismatches (unresolved material_mismatch + heavy short/excess)
+    (materialMismatches || []).forEach((mm: any) => {
+      if (isResolvedStatus(mm.status || mm.resolution_status || mm.approval_status)) return;
+      const poNo = String(mm.po_no || mm.contract_po_no || mm.sauda_no || '-').trim();
+      const mrNo = String(mm.mr_no || mm.inspection_no || mm.arrival_no || '-').trim().toUpperCase();
+      const poKey = normKey(poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+      const date = normalizeToISODate(mm.date || mm.created_at || '');
+      const supplier = scpMeta?.supplier || String(mm.supplier || 'Direct Supplier').trim();
+      const broker = resolveGroupedBroker(mm.broker || scpMeta?.broker, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(mm.broker || scpMeta?.individualBroker, 'Direct');
+      auditExceptions.push({
+        id: `EXC-${excCounter++}`,
+        category: 'qty_mismatch',
+        recordRef: mrNo !== '-' ? mrNo : poNo,
+        poNo,
+        mrNo,
+        date,
+        month: getYearMonth(date),
+        financialYear: getFinancialYear(date),
+        broker,
+        individualBroker,
+        supplier,
+        agency: scpMeta?.agency,
+        area: scpMeta?.area,
+        grade: scpMeta?.grade,
+        amount: Math.abs(Number(mm.variance_amt || mm.deduction_amount || 0)),
+        description: `Material mismatch (${mm.mismatch_type || mm.field_name || 'Inspection variance'})`,
+        status: String(mm.status || 'OPEN')
+      });
+    });
+
+    // 6c. Payment Mismatches (Paid exceeds Payable by > ₹100 or negative payable)
+    paymentOperations.forEach(p => {
+      const overpaid = p.paidAmount - p.payableAmount;
+      if (p.payableAmount > 0 && overpaid > 100) {
+        auditExceptions.push({
+          id: `EXC-${excCounter++}`,
+          category: 'payment_mismatch',
+          recordRef: p.voucherNo,
+          poNo: p.poNo,
+          mrNo: p.mrNo,
+          date: p.date,
+          month: p.month,
+          financialYear: p.financialYear,
+          broker: p.broker,
+          individualBroker: p.individualBroker,
+          supplier: p.supplier,
+          agency: p.agency,
+          area: p.area,
+          grade: p.grade,
+          amount: overpaid,
+          description: `Paid amount exceeds payable by ₹${Math.round(overpaid).toLocaleString('en-IN')}`,
+          status: 'OVERPAID'
+        });
+      }
+    });
+
+    // 6d. Settlement Mismatches (Inspected MRs pending settlement)
+    millInspectionRecords.forEach(m => {
+      if (!m.hasSettlement && m.receivedMt > 0) {
+        auditExceptions.push({
+          id: `EXC-${excCounter++}`,
+          category: 'settlement_mismatch',
+          recordRef: m.mrNo,
+          poNo: m.poNo,
+          mrNo: m.mrNo,
+          date: m.date,
+          month: m.month,
+          financialYear: m.financialYear,
+          broker: m.broker,
+          individualBroker: m.individualBroker,
+          supplier: m.supplier,
+          agency: m.agency,
+          area: m.area,
+          grade: m.grade,
+          amount: m.estimatedValue,
+          description: 'Mill Inspection completed without Settlement entry',
+          status: 'UNSETTLED'
+        });
+      }
+    });
+
+    // 6e. Duplicate Transactions (Duplicate MR numbers in raw inspections)
+    const mrOccCount = new Map<string, number>();
+    (inspections || []).forEach((insp: any) => {
+      const mk = canonicalMrKey(insp.mr_no || insp.arrival_no);
+      if (mk) mrOccCount.set(mk, (mrOccCount.get(mk) || 0) + 1);
+    });
+    mrOccCount.forEach((cnt, mk) => {
+      if (cnt > 1) {
+        const rec = millInspectionRecords.find(r => canonicalMrKey(r.mrNo) === mk);
+        if (rec) {
+          auditExceptions.push({
+            id: `EXC-${excCounter++}`,
+            category: 'duplicate_txn',
+            recordRef: rec.mrNo,
+            poNo: rec.poNo,
+            mrNo: rec.mrNo,
+            date: rec.date,
+            month: rec.month,
+            financialYear: rec.financialYear,
+            broker: rec.broker,
+            individualBroker: rec.individualBroker,
+            supplier: rec.supplier,
+            agency: rec.agency,
+            area: rec.area,
+            grade: rec.grade,
+            amount: rec.estimatedValue,
+            description: `MR appears ${cnt} times across inspection records`,
+            status: 'DUPLICATE'
+          });
+        }
+      }
+    });
+
+    // 6f. Missing Transactions (Final Arrivals missing Mill Inspection)
+    finalArrivalMrs.forEach(f => {
+      if (!f.hasMillInspection) {
+        auditExceptions.push({
+          id: `EXC-${excCounter++}`,
+          category: 'missing_txn',
+          recordRef: f.mrNo,
+          poNo: f.poNo,
+          mrNo: f.mrNo,
+          date: f.date,
+          month: f.month,
+          financialYear: f.financialYear,
+          broker: f.broker,
+          individualBroker: f.individualBroker,
+          supplier: f.supplier,
+          agency: f.agency,
+          area: f.area,
+          grade: f.grade,
+          amount: 0,
+          description: 'Final Arrival recorded without Mill Inspection',
+          status: 'PENDING INSPECTION'
+        });
+      }
+    });
+
+    // 6g. Unlinked POs (Overdue POs with zero arrival) & 6h. Unlinked MRs (Inspected MRs without valid PO)
+    transactionLines.forEach(t => {
+      if (t.isDelayed && t.arrivedWeightMT <= 0.01) {
+        auditExceptions.push({
+          id: `EXC-${excCounter++}`,
+          category: 'unlinked_po',
+          recordRef: t.poNo,
+          poNo: t.poNo,
+          mrNo: '-',
+          date: t.date,
+          month: t.month,
+          financialYear: t.financialYear,
+          broker: t.broker,
+          individualBroker: t.individualBroker,
+          supplier: t.supplier,
+          agency: t.agency,
+          area: t.area,
+          grade: t.grade,
+          amount: t.grossPurchaseValue,
+          description: `Overdue PO (${t.deliveryDelayDays || 0}d) with no linked arrival MR`,
+          status: 'NO ARRIVAL'
+        });
+      }
+    });
+
+    millInspectionRecords.forEach(m => {
+      if (isInvalidPoVal(m.poNo)) {
+        auditExceptions.push({
+          id: `EXC-${excCounter++}`,
+          category: 'unlinked_mr',
+          recordRef: m.mrNo,
+          poNo: '-',
+          mrNo: m.mrNo,
+          date: m.date,
+          month: m.month,
+          financialYear: m.financialYear,
+          broker: m.broker,
+          individualBroker: m.individualBroker,
+          supplier: m.supplier,
+          agency: m.agency,
+          area: m.area,
+          grade: m.grade,
+          amount: m.estimatedValue,
+          description: 'Mill Inspection MR is not linked to a Purchase Order',
+          status: 'UNLINKED MR'
+        });
+      }
+    });
 
     // =========================================================================
     // Build Exact Main Dashboard Pipeline Summary (Report 5: PO Lifecycle Conversion Funnel)
@@ -2409,6 +3110,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const upper = clean.toUpperCase();
       if (!brokerSetMap.has(upper)) brokerSetMap.set(upper, clean);
     };
+    const indBrokerSetMap = new Map<string, string>();
+    const addIndividualBroker = (name?: string) => {
+      const clean = String(name || '').trim();
+      if (!clean || clean === '-' || clean.toUpperCase() === 'DIRECT') return;
+      const upper = clean.toUpperCase();
+      if (!indBrokerSetMap.has(upper)) indBrokerSetMap.set(upper, clean);
+    };
     const supplierSet = new Set<string>();
     const agencySet = new Set<string>();
     const areaSet = new Set<string>();
@@ -2418,11 +3126,16 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const saudaSet = new Set<string>();
     const poSet = new Set<string>();
 
+    const brokerGroupMap = brokerGroupResolver.getGroupAssociations();
     brokerGroupResolver.mainBrokers.forEach(mb => addMasterBroker(mb));
+    Object.values(brokerGroupMap).forEach(assoc => {
+      assoc.subBrokers.forEach(sb => addIndividualBroker(sb));
+    });
     (brokers || []).forEach((b: any) => {
       const name = String(b.brok_name || b.broker_name || b.name || '').trim();
       if (name && name.toUpperCase() !== 'DIRECT' && name !== '-') {
         addMasterBroker(resolveGroupedBroker(name, '', ''));
+        addIndividualBroker(name);
       }
     });
     (suppliers || []).forEach((s: any) => {
@@ -2444,6 +3157,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
     transactionLines.forEach(t => {
       if (t.broker && t.broker !== 'Direct') addMasterBroker(t.broker);
+      if (t.individualBroker && t.individualBroker !== 'Direct') addIndividualBroker(t.individualBroker);
       if (t.supplier && t.supplier !== 'Unassigned Supplier' && t.supplier !== 'Direct Supplier') supplierSet.add(t.supplier);
       if (Array.isArray(t.detailAgencies) && t.detailAgencies.length > 0) {
         t.detailAgencies.forEach(ag => {
@@ -2464,11 +3178,14 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     });
     millInspectionRecords.forEach(m => {
       if (m.broker && m.broker !== 'Direct') addMasterBroker(m.broker);
+      if (m.individualBroker && m.individualBroker !== 'Direct') addIndividualBroker(m.individualBroker);
     });
     paymentOperations.forEach(p => {
       if (p.broker && p.broker !== 'Direct') addMasterBroker(p.broker);
+      if (p.individualBroker && p.individualBroker !== 'Direct') addIndividualBroker(p.individualBroker);
     });
     const brokerSet = new Set<string>(brokerSetMap.values());
+    const individualBrokerSet = new Set<string>(indBrokerSetMap.values());
 
     // Build Consolidated ALL PO Summary across Sauda Desk, Sauda Check Point, and Final PO
     const resolveSupplierName = (raw?: string) => {
@@ -2497,8 +3214,6 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     let saudaDeskMT = 0;
     let checkPointCount = 0;
     let checkPointMT = 0;
-    let finalPoCount = 0;
-    let finalPoMT = 0;
 
     // 1. Sauda Desk (saudas)
     (saudas || []).forEach((s: any) => {
@@ -2513,6 +3228,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       if (!seenAllPoKeys.has(dedupeKey)) {
         seenAllPoKeys.add(dedupeKey);
+        const supName = resolveSupplierName(s.supplier || s.challan_supplier);
         allPoRecords.push({
           id: idKey,
           sourceSection: 'Sauda Desk',
@@ -2521,8 +3237,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           date: normalizeToISODate(s.date || s.b_date || s.created_at),
           month: getYearMonth(s.date || s.b_date || s.created_at),
           financialYear: getFinancialYear(s.date || s.b_date || s.created_at),
-          supplier: resolveSupplierName(s.supplier || s.challan_supplier),
-          broker: resolveBrokerName(s.broker, resolveSupplierName(s.supplier || s.challan_supplier)),
+          supplier: supName,
+          broker: resolveBrokerName(s.broker, supName),
+          individualBroker: resolveIndividualBroker(s.broker, 'Direct'),
           agency: resolveAgencyName(s.agency),
           area: resolveAreaName(s.area),
           grade: resolveGradeName(s.quality || s.grade, '', sNo, s.po_no),
@@ -2549,6 +3266,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       if (!seenAllPoKeys.has(dedupeKey)) {
         seenAllPoKeys.add(dedupeKey);
+        const supName = resolveSupplierName(scp.supplier || scp.challan_supplier);
         allPoRecords.push({
           id: idKey,
           sourceSection: 'Sauda Check Point',
@@ -2557,8 +3275,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           date: normalizeToISODate(scp.po_date || scp.contract_date || scp.created_at),
           month: getYearMonth(scp.po_date || scp.contract_date || scp.created_at),
           financialYear: getFinancialYear(scp.po_date || scp.contract_date || scp.created_at),
-          supplier: resolveSupplierName(scp.supplier || scp.challan_supplier),
-          broker: resolveBrokerName(scp.broker, resolveSupplierName(scp.supplier || scp.challan_supplier)),
+          supplier: supName,
+          broker: resolveBrokerName(scp.broker, supName),
+          individualBroker: resolveIndividualBroker(scp.broker, 'Direct'),
           agency: resolveAgencyName(scp.agency),
           area: resolveAreaName(scp.area),
           grade: resolveGradeName(scp.grade, '', sNo, pNo),
@@ -2616,11 +3335,20 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       paymentOperations,
       millInspections: millInspectionRecords,
       finalArrivalMrs,
+      temporaryArrivals,
       shortExcessItems,
+      advanceEligibleMrs,
+      apmcDetails,
+      deliveryClaims,
+      settlementRegister,
+      auditExceptions,
+      brokerGroupMap,
+      dataStatus,
       dashboardPipeline,
       brokerSettlementMap,
       masterLists: {
         brokers: Array.from(brokerSet).sort(),
+        individualBrokers: Array.from(individualBrokerSet).sort(),
         suppliers: Array.from(supplierSet).sort(),
         agencies: Array.from(agencySet).sort(),
         areas: Array.from(areaSet).sort(),
@@ -2652,7 +3380,19 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       paymentOperations: [],
       millInspections: [],
       finalArrivalMrs: [],
+      temporaryArrivals: [],
       shortExcessItems: [],
+      advanceEligibleMrs: [],
+      apmcDetails: [],
+      deliveryClaims: [],
+      settlementRegister: [],
+      auditExceptions: [],
+      brokerGroupMap: {},
+      dataStatus: {
+        status: 'unavailable',
+        failedTables: ['system_report_loader'],
+        loadedAt: new Date().toISOString()
+      },
       dashboardPipeline: {
         saudaCheckPointContracts: 0,
         temporaryArrivalsCount: 0,
@@ -2667,6 +3407,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       },
       masterLists: {
         brokers: [],
+        individualBrokers: [],
         suppliers: [],
         agencies: [],
         areas: [],

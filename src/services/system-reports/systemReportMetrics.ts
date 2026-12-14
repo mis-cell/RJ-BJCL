@@ -4,11 +4,12 @@ import {
   MillInspectionQualityRecord,
   PaymentOperationsVoucher,
   ReportFilterCriteria,
+  ReportGroupDimension,
   ReportTransactionLine,
   ShortExcessSummaryItem,
   SystemReportDataset
 } from '../../types/systemReport.types';
-import { isInvalidAgency } from './systemReportSanitizers';
+import { isInvalidAgency, normalizeToISODate } from './systemReportSanitizers';
 import { resolveBusinessDimensionBroker } from './brokerGroupResolver';
 
 export interface MillInspectionRankingRow {
@@ -44,12 +45,76 @@ export interface MillInspectionRankingRow {
   records: MillInspectionQualityRecord[];
 }
 
+export interface MasterBrokerContributionRow {
+  rank: number;
+  brokerName: string;
+  poCount: number;
+  purchaseQtyMt: number;
+  receivedMt: number;
+  pendingMt: number;
+  avgPurchaseRate: number;
+  purchaseValue: number;
+  qtyContributionPct: number;
+  valueContributionPct: number;
+  receivedContributionPct: number;
+  transactions: ReportTransactionLine[];
+}
+
+export interface DimensionSummaryRow {
+  key: string;
+  poCount: number;
+  quantityMT: number;
+  arrivedMT: number;
+  pendingMT: number;
+  purchaseValue: number;
+  baseRateValue: number;
+  premiumAmount: number;
+  deductionAmount: number;
+  effectiveCost: number;
+  realizationValue: number;
+  grossProfit: number;
+  paidAmount: number;
+  settledAmount: number;
+  txnCount: number;
+  flaggedCount: number;
+  delayedCount: number;
+  settledCount: number;
+  completedArrivalCount: number;
+  sumQtyRate: number;
+  sumQtyBase: number;
+  sumQtyMoist: number;
+  avgPurchaseRate: number;
+  avgBaseRate: number;
+  avgMoisture: number;
+  profitPct: number;
+  premiumPct: number;
+  deductionPct: number;
+  businessSharePct: number;
+  deliveryPct: number;
+  flaggedRatePct: number;
+  onTimePct: number;
+  settlementPct: number;
+  status: 'PROFITABLE' | 'BREAK-EVEN' | 'NON-PROFITABLE' | 'LOSS';
+  transactions: ReportTransactionLine[];
+}
+
+export interface PeriodComparisonMetric {
+  label: string;
+  unitType: 'mt' | 'currency' | 'rate' | 'percent' | 'count';
+  current: number;
+  previous: number;
+  diff: number;
+  pctChange: number;
+  direction: 'up' | 'down' | 'flat';
+}
+
 export function filterByReportCriteria<
   T extends {
     date?: string;
     month?: string;
     financialYear?: string;
     broker?: string;
+    individualBroker?: string;
     supplier?: string;
     agency?: string;
     area?: string;
@@ -58,45 +123,96 @@ export function filterByReportCriteria<
     saudaNo?: string;
     mrNo?: string;
     voucherNo?: string;
+    saudaStatus?: string;
+    arrivalStatus?: string;
+    inspectionStatus?: string;
+    paymentStatus?: string;
+    settlementStatus?: string;
+    deductionType?: string;
+    status?: string;
   }
 >(items: T[], filters: ReportFilterCriteria): T[] {
   if (!items || items.length === 0) return [];
+
+  const qSearch = (filters.searchQuery || '').trim().toLowerCase();
+  const fBroker = (filters.broker || '').trim().toUpperCase();
+  const fIndBroker = (filters.individualBroker || '').trim().toUpperCase();
+  const fSupplier = (filters.supplier || '').trim().toUpperCase();
+  const fAgency = (filters.agency || '').trim();
+  const fArea = (filters.area || '').trim();
+  const fGrade = (filters.grade || '').trim();
+  const fSauda = (filters.sauda || '').trim().toLowerCase();
+  const fPo = (filters.po || '').trim().toLowerCase();
+  const fMr = (filters.mrNo || '').trim().toLowerCase();
+  const fVoucher = (filters.voucherNo || '').trim().toLowerCase();
+  const fSaudaStatus = (filters.saudaStatus || '').trim().toUpperCase();
+  const fArrivalStatus = (filters.arrivalStatus || '').trim().toUpperCase();
+  const fInspStatus = (filters.inspectionStatus || '').trim().toUpperCase();
+  const fPayStatus = (filters.paymentStatus || '').trim().toUpperCase();
+  const fSettStatus = (filters.settlementStatus || '').trim().toUpperCase();
+  const fDedType = (filters.deductionType || '').trim().toLowerCase();
+  const fDateFrom = filters.dateFrom ? normalizeToISODate(filters.dateFrom) : '';
+  const fDateTo = filters.dateTo ? normalizeToISODate(filters.dateTo) : '';
+
   return items.filter(item => {
-    if (filters.searchQuery) {
-      const q = filters.searchQuery.toLowerCase();
+    if (qSearch) {
       const match =
-        (item.saudaNo || '').toLowerCase().includes(q) ||
-        (item.poNo || '').toLowerCase().includes(q) ||
-        (item.mrNo || '').toLowerCase().includes(q) ||
-        (item.voucherNo || '').toLowerCase().includes(q) ||
-        (item.supplier || '').toLowerCase().includes(q) ||
-        (item.broker || '').toLowerCase().includes(q) ||
-        (item.area || '').toLowerCase().includes(q) ||
-        (item.grade || '').toLowerCase().includes(q);
+        (item.saudaNo || '').toLowerCase().includes(qSearch) ||
+        (item.poNo || '').toLowerCase().includes(qSearch) ||
+        (item.mrNo || '').toLowerCase().includes(qSearch) ||
+        (item.voucherNo || '').toLowerCase().includes(qSearch) ||
+        (item.supplier || '').toLowerCase().includes(qSearch) ||
+        (item.broker || '').toLowerCase().includes(qSearch) ||
+        (item.individualBroker || '').toLowerCase().includes(qSearch) ||
+        (item.agency || '').toLowerCase().includes(qSearch) ||
+        (item.area || '').toLowerCase().includes(qSearch) ||
+        (item.grade || '').toLowerCase().includes(qSearch);
       if (!match) return false;
     }
 
-    if (filters.financialYear && item.financialYear && item.financialYear !== filters.financialYear) return false;
-    if (filters.month && item.month && item.month !== filters.month) return false;
-    if (filters.broker && (item.broker || '').trim().toUpperCase() !== filters.broker.trim().toUpperCase()) return false;
-    if (filters.supplier && (item.supplier || '').trim().toUpperCase() !== filters.supplier.trim().toUpperCase()) return false;
-    if (filters.agency) {
-      const aStr = item.agency || '';
-      const parts = aStr.split(',').map(p => p.trim());
-      if (aStr !== filters.agency && !parts.includes(filters.agency)) return false;
+    if (filters.financialYear) {
+      if (!item.financialYear || item.financialYear !== filters.financialYear) return false;
     }
-    if (filters.area && (item.area || '') !== filters.area) return false;
-    if (filters.grade) {
+    if (filters.month) {
+      if (!item.month || item.month !== filters.month) return false;
+    }
+    if (fBroker && (item.broker || '').trim().toUpperCase() !== fBroker) return false;
+    if (fIndBroker) {
+      const itemInd = (item.individualBroker || item.broker || '').trim().toUpperCase();
+      if (itemInd !== fIndBroker) return false;
+    }
+    if (fSupplier && (item.supplier || '').trim().toUpperCase() !== fSupplier) return false;
+    if (fAgency) {
+      const aStr = item.agency || '';
+      const parts = aStr.split(',').map(p => p.trim().toUpperCase());
+      const targetUpper = fAgency.toUpperCase();
+      if (aStr.trim().toUpperCase() !== targetUpper && !parts.includes(targetUpper)) return false;
+    }
+    if (fArea && (item.area || '').trim().toUpperCase() !== fArea.toUpperCase()) return false;
+    if (fGrade) {
       const gStr = item.grade || '';
-      const parts = gStr.split(',').map(p => p.trim());
-      if (gStr !== filters.grade && !parts.includes(filters.grade)) return false;
+      const parts = gStr.split(',').map(p => p.trim().toUpperCase());
+      const targetUpper = fGrade.toUpperCase();
+      if (gStr.trim().toUpperCase() !== targetUpper && !parts.includes(targetUpper)) return false;
     }
 
-    if (filters.dateFrom && item.date) {
-      if (new Date(item.date) < new Date(filters.dateFrom)) return false;
-    }
-    if (filters.dateTo && item.date) {
-      if (new Date(item.date) > new Date(filters.dateTo + 'T23:59:59')) return false;
+    if (fSauda && !(item.saudaNo || '').toLowerCase().includes(fSauda)) return false;
+    if (fPo && !(item.poNo || '').toLowerCase().includes(fPo)) return false;
+    if (fMr && !(item.mrNo || '').toLowerCase().includes(fMr)) return false;
+    if (fVoucher && !(item.voucherNo || '').toLowerCase().includes(fVoucher)) return false;
+
+    if (fSaudaStatus && item.saudaStatus !== undefined && String(item.saudaStatus).trim().toUpperCase() !== fSaudaStatus) return false;
+    if (fArrivalStatus && item.arrivalStatus !== undefined && String(item.arrivalStatus).trim().toUpperCase() !== fArrivalStatus) return false;
+    if (fInspStatus && item.inspectionStatus !== undefined && String(item.inspectionStatus).trim().toUpperCase() !== fInspStatus) return false;
+    if (fPayStatus && item.paymentStatus !== undefined && String(item.paymentStatus).trim().toUpperCase() !== fPayStatus) return false;
+    if (fSettStatus && item.settlementStatus !== undefined && String(item.settlementStatus).trim().toUpperCase() !== fSettStatus) return false;
+    if (fDedType && item.deductionType !== undefined && !String(item.deductionType || '').toLowerCase().includes(fDedType)) return false;
+
+    if (fDateFrom || fDateTo) {
+      const itemIso = normalizeToISODate(item.date);
+      if (!itemIso) return false;
+      if (fDateFrom && itemIso < fDateFrom) return false;
+      if (fDateTo && itemIso > fDateTo) return false;
     }
 
     return true;
@@ -459,6 +575,194 @@ export function calculateMillInspectionRankings(
     .sort((a, b) => b.performanceScore - a.performanceScore || b.totalMt - a.totalMt);
 }
 
+/**
+ * Computes Master Broker Wise Contribution to Total Purchase using complete purchase transactions
+ * (grouped strictly by Master Broker resolved from `broker_gropu`).
+ */
+export function calculateMasterBrokerPurchaseContribution(
+  txns: ReportTransactionLine[],
+  millInspections: MillInspectionQualityRecord[] = []
+): MasterBrokerContributionRow[] {
+  const inspMtByBroker = new Map<string, number>();
+  (millInspections || []).forEach(m => {
+    const clean = String(m.broker || '').trim() || 'Direct';
+    const key = clean.toUpperCase();
+    inspMtByBroker.set(key, (inspMtByBroker.get(key) || 0) + Number(m.receivedMt || 0));
+  });
+
+  const map = new Map<
+    string,
+    {
+      brokerName: string;
+      poSet: Set<string>;
+      purchaseQtyMt: number;
+      receivedMt: number;
+      pendingMt: number;
+      purchaseValue: number;
+      transactions: ReportTransactionLine[];
+    }
+  >();
+
+  (txns || []).forEach(t => {
+    const cleanName = String(t.broker || '').trim() || 'Direct';
+    const key = cleanName.toUpperCase();
+    if (!map.has(key)) {
+      map.set(key, {
+        brokerName: cleanName,
+        poSet: new Set<string>(),
+        purchaseQtyMt: 0,
+        receivedMt: 0,
+        pendingMt: 0,
+        purchaseValue: 0,
+        transactions: []
+      });
+    }
+    const g = map.get(key)!;
+    if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') {
+      g.poSet.add(t.poNo.trim().toUpperCase());
+    }
+    g.purchaseQtyMt += Number(t.quantityMT || 0);
+    g.receivedMt += Number(t.arrivedWeightMT || 0);
+    g.pendingMt += Number(t.pendingWeightMT || 0);
+    g.purchaseValue += Number(t.grossPurchaseValue || 0);
+    g.transactions.push(t);
+  });
+
+  const rowsRaw = Array.from(map.entries()).map(([key, g]) => {
+    const receivedMt = g.receivedMt > 0 ? g.receivedMt : (inspMtByBroker.get(key) || 0);
+    const avgPurchaseRate = g.purchaseQtyMt > 0 ? g.purchaseValue / (g.purchaseQtyMt * 10) : 0;
+    return {
+      brokerName: g.brokerName,
+      poCount: g.poSet.size || g.transactions.length,
+      purchaseQtyMt: g.purchaseQtyMt,
+      receivedMt,
+      pendingMt: g.pendingMt,
+      avgPurchaseRate,
+      purchaseValue: g.purchaseValue,
+      transactions: g.transactions
+    };
+  });
+
+  const totalQty = rowsRaw.reduce((s, r) => s + r.purchaseQtyMt, 0);
+  const totalVal = rowsRaw.reduce((s, r) => s + r.purchaseValue, 0);
+  const totalRec = rowsRaw.reduce((s, r) => s + r.receivedMt, 0);
+
+  return rowsRaw
+    .map(r => ({
+      ...r,
+      qtyContributionPct: totalQty > 0 ? (r.purchaseQtyMt / totalQty) * 100 : 0,
+      valueContributionPct: totalVal > 0 ? (r.purchaseValue / totalVal) * 100 : 0,
+      receivedContributionPct: totalRec > 0 ? (r.receivedMt / totalRec) * 100 : 0
+    }))
+    .sort((a, b) => b.purchaseQtyMt - a.purchaseQtyMt || b.purchaseValue - a.purchaseValue)
+    .map((r, idx) => ({
+      rank: idx + 1,
+      ...r
+    }));
+}
+
+/**
+ * Period-over-Period comparison between two date ranges for Management Comparison reports.
+ */
+export function calculatePeriodComparison(
+  txns: ReportTransactionLine[],
+  curRange: { dateFrom?: string; dateTo?: string },
+  prevRange: { dateFrom?: string; dateTo?: string }
+): {
+  currentTxns: ReportTransactionLine[];
+  previousTxns: ReportTransactionLine[];
+  metrics: PeriodComparisonMetric[];
+} {
+  const filterRange = (range: { dateFrom?: string; dateTo?: string }): ReportTransactionLine[] => {
+    const fromIso = range.dateFrom ? normalizeToISODate(range.dateFrom) : '';
+    const toIso = range.dateTo ? normalizeToISODate(range.dateTo) : '';
+    return (txns || []).filter(t => {
+      const d = normalizeToISODate(t.date);
+      if (!d) return false;
+      if (fromIso && d < fromIso) return false;
+      if (toIso && d > toIso) return false;
+      return true;
+    });
+  };
+
+  const currentTxns = filterRange(curRange);
+  const previousTxns = filterRange(prevRange);
+
+  const summarize = (list: ReportTransactionLine[]) => {
+    const poSet = new Set<string>();
+    let qtyMt = 0;
+    let recMt = 0;
+    let pendMt = 0;
+    let purchaseVal = 0;
+    let premiumAmt = 0;
+    let deductionAmt = 0;
+    let paidAmt = 0;
+
+    list.forEach(t => {
+      if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') poSet.add(t.poNo.trim().toUpperCase());
+      qtyMt += Number(t.quantityMT || 0);
+      recMt += Number(t.arrivedWeightMT || 0);
+      pendMt += Number(t.pendingWeightMT || 0);
+      purchaseVal += Number(t.grossPurchaseValue || 0);
+      premiumAmt += Number(t.premiumAmount || 0);
+      deductionAmt += Number(t.deductionAmount || 0);
+      paidAmt += Number(t.paidAmount || 0);
+    });
+
+    const avgRate = qtyMt > 0 ? purchaseVal / (qtyMt * 10) : 0;
+    const deliveryPct = qtyMt > 0 ? Math.min(100, (recMt / qtyMt) * 100) : 0;
+
+    return {
+      poCount: poSet.size || list.length,
+      qtyMt,
+      recMt,
+      pendMt,
+      avgRate,
+      purchaseVal,
+      premiumAmt,
+      deductionAmt,
+      paidAmt,
+      deliveryPct
+    };
+  };
+
+  const c = summarize(currentTxns);
+  const p = summarize(previousTxns);
+
+  const makeRow = (
+    label: string,
+    unitType: PeriodComparisonMetric['unitType'],
+    current: number,
+    previous: number
+  ): PeriodComparisonMetric => {
+    const diff = current - previous;
+    const pctChange =
+      Math.abs(previous) > 0.0001
+        ? (diff / Math.abs(previous)) * 100
+        : Math.abs(current) > 0.0001
+          ? 100
+          : 0;
+    const direction: PeriodComparisonMetric['direction'] =
+      Math.abs(diff) < 0.0001 ? 'flat' : diff > 0 ? 'up' : 'down';
+    return { label, unitType, current, previous, diff, pctChange, direction };
+  };
+
+  const metrics: PeriodComparisonMetric[] = [
+    makeRow('PO Count', 'count', c.poCount, p.poCount),
+    makeRow('Purchase Quantity (MT)', 'mt', c.qtyMt, p.qtyMt),
+    makeRow('Received Quantity (MT)', 'mt', c.recMt, p.recMt),
+    makeRow('Pending Quantity (MT)', 'mt', c.pendMt, p.pendMt),
+    makeRow('Weighted Avg Rate', 'rate', c.avgRate, p.avgRate),
+    makeRow('Purchase Value', 'currency', c.purchaseVal, p.purchaseVal),
+    makeRow('Quality Premium', 'currency', c.premiumAmt, p.premiumAmt),
+    makeRow('Deductions', 'currency', c.deductionAmt, p.deductionAmt),
+    makeRow('Payment Made', 'currency', c.paidAmt, p.paidAmt),
+    makeRow('Delivery Completion %', 'percent', c.deliveryPct, p.deliveryPct)
+  ];
+
+  return { currentTxns, previousTxns, metrics };
+}
+
 // Compute all aggregated metrics from filtered transaction records
 export function calculateReportMetrics(txns: ReportTransactionLine[]): SystemReportDataset['metrics'] {
   let totalBusinessValue = 0;
@@ -528,7 +832,7 @@ export function calculateReportMetrics(txns: ReportTransactionLine[]): SystemRep
     totalSettlement += (t.settledAmount !== undefined ? t.settledAmount : t.claimSettled);
     totalPayment += t.paidAmount;
     grossProfit += t.grossProfit;
-    
+
     arrivedMT += t.arrivedWeightMT;
     pendingDeliveryMT += t.pendingWeightMT;
 
@@ -627,11 +931,13 @@ export function calculateReportMetrics(txns: ReportTransactionLine[]): SystemRep
 // Group transactions by any dimension for Business Analysis & Rankings
 export function groupTransactionsByDimension(
   txns: ReportTransactionLine[],
-  dimension: 'broker' | 'agency' | 'area' | 'grade' | 'supplier' | 'month' | 'saudaNo' | 'poNo',
+  dimension: ReportGroupDimension,
   options?: { useSupplierForDirectBroker?: boolean }
-) {
+): DimensionSummaryRow[] {
+  let workingTxns = txns || [];
+
   if (dimension === 'agency') {
-    txns = txns.map(t => {
+    workingTxns = workingTxns.map(t => {
       if (isInvalidAgency(t.agency)) {
         return { ...t, agency: 'Direct Purchase / Head Office' };
       }
@@ -640,7 +946,7 @@ export function groupTransactionsByDimension(
   }
 
   if (dimension === 'area') {
-    txns = txns.map(t => {
+    workingTxns = workingTxns.map(t => {
       if (!t.area || t.area === '-' || t.area === 'UNASSIGNED') {
         return { ...t, area: 'Unassigned Area' };
       }
@@ -650,6 +956,7 @@ export function groupTransactionsByDimension(
 
   const map = new Map<string, {
     key: string;
+    poSet: Set<string>;
     quantityMT: number;
     arrivedMT: number;
     pendingMT: number;
@@ -670,23 +977,37 @@ export function groupTransactionsByDimension(
     sumQtyRate: number;
     sumQtyBase: number;
     sumQtyMoist: number;
+    transactions: ReportTransactionLine[];
   }>();
 
-  txns.forEach(t => {
-    const rawVal =
-      dimension === 'broker'
-        ? (options?.useSupplierForDirectBroker
-            ? resolveBusinessDimensionBroker(t.broker, t.supplier)
-            : (String(t.broker || '').trim() || 'Direct'))
-        : (t[dimension] || 'UNASSIGNED');
-    const displayKey = String(rawVal).trim() || (dimension === 'broker' ? 'Direct' : 'UNASSIGNED');
+  workingTxns.forEach(t => {
+    let rawVal: string | undefined;
+    if (dimension === 'broker') {
+      rawVal = options?.useSupplierForDirectBroker
+        ? resolveBusinessDimensionBroker(t.broker, t.supplier)
+        : (String(t.broker || '').trim() || 'Direct');
+    } else if (dimension === 'individualBroker') {
+      rawVal = String(t.individualBroker || t.broker || '').trim() || 'Direct';
+    } else if (dimension === 'month') {
+      rawVal = t.month || 'Missing Date';
+    } else if (dimension === 'date') {
+      rawVal = t.date || 'Missing Date';
+    } else if (dimension === 'mrNo') {
+      rawVal = String(t.mrNo || '').trim() || 'Pending MR';
+    } else {
+      rawVal = String((t as any)[dimension] || '').trim() || 'UNASSIGNED';
+    }
+
+    const displayKey = String(rawVal || '').trim() || (dimension === 'broker' || dimension === 'individualBroker' ? 'Direct' : 'UNASSIGNED');
     const mapKey =
-      dimension === 'broker' || dimension === 'supplier'
+      dimension === 'broker' || dimension === 'individualBroker' || dimension === 'supplier'
         ? displayKey.toUpperCase()
         : displayKey;
+
     if (!map.has(mapKey)) {
       map.set(mapKey, {
         key: displayKey,
+        poSet: new Set<string>(),
         quantityMT: 0,
         arrivedMT: 0,
         pendingMT: 0,
@@ -706,11 +1027,15 @@ export function groupTransactionsByDimension(
         completedArrivalCount: 0,
         sumQtyRate: 0,
         sumQtyBase: 0,
-        sumQtyMoist: 0
+        sumQtyMoist: 0,
+        transactions: []
       });
     }
 
     const cur = map.get(mapKey)!;
+    if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') {
+      cur.poSet.add(t.poNo.trim().toUpperCase());
+    }
     cur.quantityMT += t.quantityMT;
     cur.arrivedMT += t.arrivedWeightMT;
     cur.pendingMT += t.pendingWeightMT;
@@ -731,9 +1056,10 @@ export function groupTransactionsByDimension(
     cur.sumQtyRate += t.quantityMT * t.purchaseRate;
     cur.sumQtyBase += t.quantityMT * t.baseRate;
     cur.sumQtyMoist += t.quantityMT * t.moisturePct;
+    cur.transactions.push(t);
   });
 
-  const totalAllValue = txns.reduce((acc, t) => acc + t.grossPurchaseValue, 0);
+  const totalAllValue = workingTxns.reduce((acc, t) => acc + t.grossPurchaseValue, 0);
 
   return Array.from(map.values()).map(g => {
     const avgPurchaseRate = g.quantityMT > 0 ? g.sumQtyRate / g.quantityMT : 0;
@@ -748,13 +1074,34 @@ export function groupTransactionsByDimension(
     const onTimePct = g.txnCount > 0 ? ((g.txnCount - g.delayedCount) / g.txnCount) * 100 : 100;
     const settlementPct = g.txnCount > 0 ? (g.settledCount / g.txnCount) * 100 : 0;
 
-    let status: 'PROFITABLE' | 'BREAK-EVEN' | 'NON-PROFITABLE' | 'LOSS' = 'PROFITABLE';
+    let status: DimensionSummaryRow['status'] = 'PROFITABLE';
     if (g.grossProfit < -1000) status = 'LOSS';
     else if (Math.abs(g.grossProfit) <= 1000) status = 'BREAK-EVEN';
     else if (profitPct < 1.0) status = 'NON-PROFITABLE';
 
     return {
-      ...g,
+      key: g.key,
+      poCount: g.poSet.size || g.txnCount,
+      quantityMT: g.quantityMT,
+      arrivedMT: g.arrivedMT,
+      pendingMT: g.pendingMT,
+      purchaseValue: g.purchaseValue,
+      baseRateValue: g.baseRateValue,
+      premiumAmount: g.premiumAmount,
+      deductionAmount: g.deductionAmount,
+      effectiveCost: g.effectiveCost,
+      realizationValue: g.realizationValue,
+      grossProfit: g.grossProfit,
+      paidAmount: g.paidAmount,
+      settledAmount: g.settledAmount,
+      txnCount: g.txnCount,
+      flaggedCount: g.flaggedCount,
+      delayedCount: g.delayedCount,
+      settledCount: g.settledCount,
+      completedArrivalCount: g.completedArrivalCount,
+      sumQtyRate: g.sumQtyRate,
+      sumQtyBase: g.sumQtyBase,
+      sumQtyMoist: g.sumQtyMoist,
       avgPurchaseRate,
       avgBaseRate,
       avgMoisture,
@@ -766,10 +1113,11 @@ export function groupTransactionsByDimension(
       flaggedRatePct,
       onTimePct,
       settlementPct,
-      status
+      status,
+      transactions: g.transactions
     };
   }).sort((a, b) => {
-    if (dimension === 'month') {
+    if (dimension === 'month' || dimension === 'date') {
       return a.key.localeCompare(b.key);
     }
     return b.purchaseValue - a.purchaseValue;
