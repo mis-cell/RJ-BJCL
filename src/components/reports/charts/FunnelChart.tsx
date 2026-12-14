@@ -45,7 +45,6 @@ export const FunnelChart: React.FC<FunnelChartProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
         <div>
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             {title}
           </h4>
           {subtitle && <p className="text-[10px] text-slate-500">{subtitle}</p>}

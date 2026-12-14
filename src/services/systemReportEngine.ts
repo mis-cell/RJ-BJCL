@@ -1,7 +1,9 @@
 // System Report Engine - Modularized Entry Barrel
-// Exports all system report types, sanitizers, data loader, and metrics calculators.
-
 export type {
+  FinancialUnit,
+  QuickDatePreset,
+  ReportGroupDimension,
+  PoItemLine,
   ReportTransactionLine,
   ReportFilterCriteria,
   AllPoRecord,
@@ -9,24 +11,54 @@ export type {
   PaymentOperationsVoucher,
   MillInspectionQualityRecord,
   FinalArrivalMrRef,
+  TemporaryArrivalRecord,
   ShortExcessSummaryItem,
+  AdvanceEligibleMrRecord,
+  ApmcDetailRecord,
+  DeliveryClaimRecord,
+  SettlementRegisterRecord,
+  AuditExceptionCategory,
+  AuditExceptionItem,
+  BrokerGroupAssociation,
+  DataCompletenessStatus,
   DashboardPipelineSummary,
   ExecutiveOverviewMetrics,
   SystemReportDataset
 } from '../types/systemReport.types';
 
-export type { MillInspectionRankingRow } from './system-reports/systemReportMetrics';
+export type {
+  MillInspectionRankingRow,
+  MasterBrokerContributionRow,
+  DimensionSummaryRow,
+  PeriodComparisonMetric
+} from './system-reports/systemReportMetrics';
 
 export {
   INVALID_AGENCY_SET,
   isInvalidAgency,
   INVALID_AREA_SET,
   isInvalidArea,
+  parseOptionalISODate,
   normalizeToISODate,
   getTodayISODate,
   parseJsonItems,
   getFinancialYear,
-  getYearMonth
+  getFinancialYearBounds,
+  getYearMonth,
+  resolveQuickDateRange,
+  formatDisplayDate,
+  formatMonthLabel,
+  formatIndianNumber,
+  convertAmountByUnit,
+  getUnitSuffix,
+  getUnitLabel,
+  formatCurrencyINR,
+  formatRateINR,
+  formatQuantityMT,
+  formatQuantityQTL,
+  formatPercent,
+  formatScore,
+  formatCount
 } from './system-reports/systemReportSanitizers';
 
 export {
@@ -38,7 +70,9 @@ export {
   groupTransactionsByDimension,
   filterByReportCriteria,
   calculateExecutiveOverviewMetrics,
-  calculateMillInspectionRankings
+  calculateMillInspectionRankings,
+  calculateMasterBrokerPurchaseContribution,
+  calculatePeriodComparison
 } from './system-reports/systemReportMetrics';
 
 export type {
@@ -52,3 +86,17 @@ export {
   isValidSupplierForDirectFallback,
   resolveBusinessDimensionBroker
 } from './system-reports/brokerGroupResolver';
+
+export type {
+  ExportColumnType,
+  ReportExportColumn,
+  ReportExportMetadata
+} from './system-reports/reportExportService';
+
+export {
+  formatCellForDisplay,
+  computeGrandTotalCellDisplay,
+  exportReportToExcel,
+  exportReportToPDF,
+  printReportTable
+} from './system-reports/reportExportService';

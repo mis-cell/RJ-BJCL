@@ -1,3 +1,5 @@
+import { BrokerGroupAssociation } from '../../types/systemReport.types';
+
 export interface BrokerGroupRow {
   id?: number | string;
   main_broker_name?: string;
@@ -12,6 +14,7 @@ export interface BrokerGroupResolver {
   resolveBroker: (rawBroker?: string | null, rawSupplier?: string | null, defaultValue?: string) => string;
   hasGroups: boolean;
   mainBrokers: string[];
+  getGroupAssociations: () => Record<string, BrokerGroupAssociation>;
 }
 
 const DIRECT_BROKER_VALUES = new Set([
@@ -242,10 +245,6 @@ export function isValidSupplierForDirectFallback(supplier?: string | null): bool
   return exact !== '' && !PLACEHOLDER_SUPPLIER_VALUES.has(exact);
 }
 
-/**
- * Business & Dimensions special rule:
- * When Broker is "Direct" (or unassigned/empty/NO BROKER), use the Supplier name instead.
- */
 export function resolveBusinessDimensionBroker(
   broker?: string | null,
   supplier?: string | null
@@ -270,10 +269,11 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
   const mainExactMap = new Map<string, string>();
   const mainCanonMap = new Map<string, string>();
 
-  // Track supplier -> set of main brokers so unambiguous supplier-as-broker names can map cleanly
   const suppExactMains = new Map<string, Set<string>>();
   const suppCanonMains = new Map<string, Set<string>>();
   const mainBrokersSet = new Map<string, string>();
+
+  const assocMap = new Map<string, { mainBroker: string; subBrokers: Set<string>; suppliers: Set<string> }>();
 
   for (const row of effectiveRows) {
     if (!row) continue;
@@ -289,6 +289,17 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       mainBrokersSet.set(mainExact, mainRaw);
     }
     const canonicalMainDisplay = mainBrokersSet.get(mainExact) || mainRaw;
+
+    if (!assocMap.has(mainExact)) {
+      assocMap.set(mainExact, {
+        mainBroker: canonicalMainDisplay,
+        subBrokers: new Set<string>(),
+        suppliers: new Set<string>()
+      });
+    }
+    const assoc = assocMap.get(mainExact)!;
+    if (subRaw && subRaw !== '-') assoc.subBrokers.add(subRaw);
+    if (suppRaw && suppRaw !== '-') assoc.suppliers.add(suppRaw);
 
     if (!mainExactMap.has(mainExact)) mainExactMap.set(mainExact, canonicalMainDisplay);
     if (mainCanon && !mainCanonMap.has(mainCanon)) mainCanonMap.set(mainCanon, canonicalMainDisplay);
@@ -357,7 +368,6 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
     const suppExact = normalizeExactKey(rawSupplier);
     const suppCanon = normalizeCanonKey(rawSupplier);
 
-    // Priority 1: Exact or canonical match on (sub_broker_name, supp_name)
     if (suppExact) {
       const exactPair = pairExactMap.get(`${brkExact}|||${suppExact}`);
       if (exactPair) return exactPair;
@@ -367,7 +377,6 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       if (canonPair) return canonPair;
     }
 
-    // Priority 2: Exact or canonical match on sub_broker_name (except 'NO BROKER')
     if (brkExact !== 'NO BROKER') {
       const exactSub = subExactMap.get(brkExact);
       if (exactSub) return exactSub;
@@ -377,7 +386,6 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       }
     }
 
-    // Priority 3: Exact or canonical match on main_broker_name (includes 'NO BROKER')
     const exactMain = mainExactMap.get(brkExact);
     if (exactMain) return exactMain;
     if (brkCanon) {
@@ -385,7 +393,6 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       if (canonMain) return canonMain;
     }
 
-    // Priority 4: If broker field holds a supplier name that maps unambiguously to a single main_broker_name
     const uniqueSuppExact = uniqueSuppExactMap.get(brkExact);
     if (uniqueSuppExact) return uniqueSuppExact;
     if (brkCanon) {
@@ -393,13 +400,25 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       if (uniqueSuppCanon) return uniqueSuppCanon;
     }
 
-    // Fallback: keep original trimmed broker name
     return cleanBroker;
+  };
+
+  const getGroupAssociations = (): Record<string, BrokerGroupAssociation> => {
+    const out: Record<string, BrokerGroupAssociation> = {};
+    assocMap.forEach((val, key) => {
+      out[key] = {
+        mainBroker: val.mainBroker,
+        subBrokers: Array.from(val.subBrokers).sort(),
+        suppliers: Array.from(val.suppliers).sort()
+      };
+    });
+    return out;
   };
 
   return {
     resolveBroker,
     hasGroups,
     mainBrokers: Array.from(mainBrokersSet.values()).sort(),
+    getGroupAssociations
   };
 }
