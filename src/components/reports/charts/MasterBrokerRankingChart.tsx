@@ -53,14 +53,14 @@ const METRIC_OPTIONS: Array<{
 ];
 
 const TREEMAP_PALETTE = [
-  '#D94B5A',
-  '#D69E18',
-  '#E85A5A',
-  '#16A34A',
-  '#F06D6C',
-  '#F5B942',
-  '#334155',
-  '#E11D48'
+  '#0F766E',
+  '#2563EB',
+  '#102A43',
+  '#0D9488',
+  '#3B82F6',
+  '#4F46E5',
+  '#0284C7',
+  '#059669'
 ];
 
 const shortBrokerAxisLabel = (name: string): string => {
@@ -107,7 +107,7 @@ const CustomTreemapTile: React.FC<any> = (props) => {
         <text
           x={x + 6}
           y={y + (showLabel ? 30 : 14)}
-          fill="#FFF2CC"
+          fill="#E8F5F3"
           fontSize={10}
           fontWeight={600}
         >
@@ -174,14 +174,14 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
     <div
       className={
         isFullScreen
-          ? 'fixed inset-0 z-50 bg-[#FFFCFB] flex flex-col p-5 overflow-hidden'
-          : 'bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3 shadow-xs'
+          ? 'fixed inset-0 z-50 bg-[#FFFFFF] flex flex-col p-5 overflow-hidden'
+          : 'bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3'
       }
     >
       {/* Header Row */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-[#E5E7EB]">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
         <div>
-          <h3 className="text-[15px] font-bold text-[#171717] tracking-tight uppercase">
+          <h3 className="text-[15px] font-bold text-[#102A43] tracking-tight uppercase">
             MASTER BROKER WISE CONTRIBUTION TO TOTAL PURCHASE
           </h3>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] mt-0.5 tabular-nums">
@@ -197,7 +197,7 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
 
         {/* Metric Toggle Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center bg-[#FFFCFB] border border-[#E5E7EB] rounded-lg p-0.5">
+          <div className="inline-flex items-center bg-[#F5F7FB] border border-[#E2E8F0] rounded-lg p-0.5">
             {METRIC_OPTIONS.map(opt => {
               const active = activeMetric === opt.key;
               return (
@@ -207,8 +207,8 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                   onClick={() => setActiveMetric(opt.key)}
                   className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-[#D94B5A] text-white'
-                      : 'text-[#404040] hover:bg-[#FFF2CC] hover:text-[#111111]'
+                      ? 'bg-[#102A43] text-white'
+                      : 'text-[#64748B] hover:text-[#172B4D]'
                   }`}
                 >
                   {opt.label}
@@ -229,13 +229,13 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search Master Broker..."
-              className="pl-8 pr-7 py-1.5 text-xs border border-[#E5E7EB] focus:border-[#D94B5A] focus:outline-none rounded-lg bg-[#FFFFFF] text-[#111111] w-56"
+              className="pl-8 pr-7 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] w-56"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#111111] cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#172B4D] cursor-pointer"
                 aria-label="Clear broker search"
               >
                 <X className="w-3.5 h-3.5" />
@@ -244,11 +244,11 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
           </div>
 
           {viewMode === 'columns' && (
-            <div className="flex items-center gap-1.5 bg-[#FFFCFB] border border-[#E5E7EB] rounded-lg px-2 py-1">
+            <div className="flex items-center gap-1.5 bg-[#F5F7FB] border border-[#E2E8F0] rounded-lg px-2 py-1">
               <button
                 type="button"
                 onClick={() => setBarWidthPx(w => Math.max(36, w - 8))}
-                className="p-1 text-[#404040] hover:text-[#111111] cursor-pointer"
+                className="p-1 text-[#64748B] hover:text-[#102A43] cursor-pointer"
                 title="Zoom Out"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -260,13 +260,13 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                 step={4}
                 value={barWidthPx}
                 onChange={e => setBarWidthPx(Number(e.target.value))}
-                className="w-20 accent-[#D94B5A] cursor-pointer"
+                className="w-20 accent-[#0F766E] cursor-pointer"
                 aria-label="Column zoom"
               />
               <button
                 type="button"
                 onClick={() => setBarWidthPx(w => Math.min(92, w + 8))}
-                className="p-1 text-[#404040] hover:text-[#111111] cursor-pointer"
+                className="p-1 text-[#64748B] hover:text-[#102A43] cursor-pointer"
                 title="Zoom In"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -281,7 +281,7 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
               <button
                 type="button"
                 onClick={() => scrollHorizontal('left')}
-                className="px-2 py-1.5 text-xs font-medium border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#262626] hover:bg-[#FFF2CC] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-2 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] hover:bg-[#F5F7FB] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Prev</span>
@@ -289,7 +289,7 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
               <button
                 type="button"
                 onClick={() => scrollHorizontal('right')}
-                className="px-2 py-1.5 text-xs font-medium border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#262626] hover:bg-[#FFF2CC] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-2 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] hover:bg-[#F5F7FB] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -297,12 +297,12 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
             </div>
           )}
 
-          <div className="inline-flex items-center bg-[#FFFCFB] border border-[#E5E7EB] rounded-lg p-0.5">
+          <div className="inline-flex items-center bg-[#F5F7FB] border border-[#E2E8F0] rounded-lg p-0.5">
             <button
               type="button"
               onClick={() => setViewMode('columns')}
               className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'columns' ? 'bg-[#D94B5A] text-white' : 'text-[#404040] hover:bg-[#FFF2CC]'
+                viewMode === 'columns' ? 'bg-[#0F766E] text-white' : 'text-[#64748B] hover:text-[#172B4D]'
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
@@ -312,7 +312,7 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
               type="button"
               onClick={() => setViewMode('treemap')}
               className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'treemap' ? 'bg-[#D94B5A] text-white' : 'text-[#404040] hover:bg-[#FFF2CC]'
+                viewMode === 'treemap' ? 'bg-[#0F766E] text-white' : 'text-[#64748B] hover:text-[#172B4D]'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -323,7 +323,7 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
           <button
             type="button"
             onClick={() => setIsFullScreen(fs => !fs)}
-            className="px-2.5 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#171717] hover:bg-[#FFF2CC] hover:border-[#F5B942] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-2.5 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#102A43] hover:bg-[#F5F7FB] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {isFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             <span>{isFullScreen ? 'Exit Full Screen' : 'Full Screen'}</span>
@@ -348,15 +348,15 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                 margin={{ top: 24, right: 16, left: 6, bottom: 16 }}
                 barCategoryGap="22%"
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                 <XAxis
                   dataKey="shortName"
                   interval={0}
                   angle={-38}
                   textAnchor="end"
                   height={92}
-                  tick={{ fontSize: 10.5, fill: '#262626', fontWeight: 600 }}
-                  axisLine={{ stroke: '#D1D5DB' }}
+                  tick={{ fontSize: 10.5, fill: '#172B4D', fontWeight: 600 }}
+                  axisLine={{ stroke: '#CBD5E1' }}
                   tickLine={false}
                 />
                 <YAxis
@@ -367,30 +367,30 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: '#FFF2CC', opacity: 0.65 }}
+                  cursor={{ fill: '#E8F5F3', opacity: 0.55 }}
                   wrapperStyle={{ pointerEvents: 'none', zIndex: 40 }}
                   content={({ active, payload }) => {
                     if (!active || !payload || !payload.length) return null;
                     const row = payload[0].payload as MasterBrokerContributionRow & { displayRank: number };
                     return (
-                      <div className="bg-[#171717] text-white rounded-lg px-3.5 py-2.5 text-xs shadow-lg border border-[#D94B5A] space-y-1.5 min-w-[240px]">
-                        <div className="font-bold text-white border-b border-neutral-700 pb-1">
+                      <div className="bg-[#102A43] text-white rounded-lg px-3.5 py-2.5 text-xs shadow-lg border border-slate-700 space-y-1.5 min-w-[240px]">
+                        <div className="font-bold text-white border-b border-slate-700 pb-1">
                           #{row.displayRank} · {row.brokerName}
                         </div>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
-                          <span className="text-neutral-300">Contribution:</span>
-                          <span className="text-right font-bold text-[#FFE08A]">
+                          <span className="text-slate-300">Contribution:</span>
+                          <span className="text-right font-bold text-[#5EEAD4]">
                             {formatPercent(row[activeMetric])}
                           </span>
-                          <span className="text-neutral-300">Purchase Qty:</span>
+                          <span className="text-slate-300">Purchase Qty:</span>
                           <span className="text-right font-semibold">{formatQuantityMT(row.purchaseQtyMt)} MT</span>
-                          <span className="text-neutral-300">Purchase Value:</span>
+                          <span className="text-slate-300">Purchase Value:</span>
                           <span className="text-right font-semibold">{formatCurrencyINR(row.purchaseValue, financialUnit)}</span>
-                          <span className="text-neutral-300">Received Qty:</span>
+                          <span className="text-slate-300">Received Qty:</span>
                           <span className="text-right font-semibold">{formatQuantityMT(row.receivedMt)} MT</span>
-                          <span className="text-neutral-300">Weighted Rate:</span>
+                          <span className="text-slate-300">Weighted Rate:</span>
                           <span className="text-right font-semibold">{formatRateINR(row.avgPurchaseRate)}</span>
-                          <span className="text-neutral-300">PO Count:</span>
+                          <span className="text-slate-300">PO Count:</span>
                           <span className="text-right font-semibold">{formatCount(row.poCount)}</span>
                         </div>
                       </div>
@@ -413,19 +413,19 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                   <LabelList
                     dataKey="metricLabel"
                     position="top"
-                    style={{ fontSize: 10, fontWeight: 700, fill: '#171717' }}
+                    style={{ fontSize: 10, fontWeight: 700, fill: '#102A43' }}
                   />
                   {visibleRows.map((entry, idx) => {
                     const isSelected =
                       selectedBroker &&
                       entry.brokerName.trim().toUpperCase() === selectedBroker.trim().toUpperCase();
                     const fill = isSelected
-                      ? '#171717'
+                      ? '#102A43'
                       : idx === 0
-                        ? '#D94B5A'
+                        ? '#0F766E'
                         : idx < 5
-                          ? '#E85A5A'
-                          : '#F06D6C';
+                          ? '#2563EB'
+                          : '#0D9488';
                     return <Cell key={`mb-col-${entry.brokerName}-${idx}`} fill={fill} />;
                   })}
                 </Bar>
@@ -455,18 +455,18 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                   const row = payload[0]?.payload?.payload as MasterBrokerContributionRow | undefined;
                   if (!row) return null;
                   return (
-                    <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] space-y-1 min-w-[220px] tabular-nums">
+                    <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 space-y-1 min-w-[220px] tabular-nums">
                       <div className="font-bold text-white">{row.brokerName}</div>
                       <div className="flex justify-between gap-4">
-                        <span className="text-neutral-300">Contribution:</span>
-                        <span className="font-bold text-[#FFE08A]">{formatPercent(row[activeMetric])}</span>
+                        <span className="text-slate-300">Contribution:</span>
+                        <span className="font-bold text-[#5EEAD4]">{formatPercent(row[activeMetric])}</span>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <span className="text-neutral-300">Purchase Qty:</span>
+                        <span className="text-slate-300">Purchase Qty:</span>
                         <span>{formatQuantityMT(row.purchaseQtyMt)} MT</span>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <span className="text-neutral-300">Purchase Value:</span>
+                        <span className="text-slate-300">Purchase Value:</span>
                         <span>{formatCurrencyINR(row.purchaseValue, financialUnit)}</span>
                       </div>
                     </div>

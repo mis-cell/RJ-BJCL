@@ -229,16 +229,16 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
 
     return (
       <div className="space-y-4">
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-[#D94B5A]" />
-            <span className="text-sm font-bold text-[#171717] uppercase">System Edit & Audit Log</span>
+            <History className="w-4 h-4 text-[#0F766E]" />
+            <span className="text-sm font-bold text-[#102A43] uppercase">System Edit & Audit Log</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={logModuleFilter}
               onChange={e => setLogModuleFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#111111]"
+              className="px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF]"
             >
               <option value="ALL">All Sections ({sections.length})</option>
               {sections.map(s => (
@@ -248,7 +248,7 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
             <select
               value={logUserFilter}
               onChange={e => setLogUserFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#111111]"
+              className="px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF]"
             >
               <option value="ALL">All Operators ({users.length})</option>
               {users.map(u => (
@@ -261,7 +261,7 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
                 setLoadingLogs(true);
                 fetchAppAuditLogs({ limit: 1500 }).then(r => setAuditLogs(r || [])).finally(() => setLoadingLogs(false));
               }}
-              className="px-3 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFCFB] hover:bg-[#FFF2CC] hover:border-[#F5B942] text-[#262626] inline-flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#F5F7FB] hover:bg-[#E8F5F3] inline-flex items-center gap-1 cursor-pointer"
             >
               <RefreshCcw className={`w-3.5 h-3.5 ${loadingLogs ? 'animate-spin' : ''}`} />
               <span>Reload Logs</span>
@@ -270,21 +270,21 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Total Logged Updates</div>
-            <div className="text-2xl font-bold text-[#171717] tabular-nums mt-1">{formatCount(filteredAuditLogs.length)}</div>
+            <div className="text-2xl font-bold text-[#102A43] tabular-nums mt-1">{formatCount(filteredAuditLogs.length)}</div>
           </div>
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Active Operators</div>
-            <div className="text-2xl font-bold text-[#D94B5A] tabular-nums mt-1">{formatCount(new Set(filteredAuditLogs.map(l => l.user_name || 'System')).size)}</div>
+            <div className="text-2xl font-bold text-[#0F766E] tabular-nums mt-1">{formatCount(new Set(filteredAuditLogs.map(l => l.user_name || 'System')).size)}</div>
           </div>
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Modules Modified</div>
-            <div className="text-2xl font-bold text-[#D69E18] tabular-nums mt-1">{formatCount(new Set(filteredAuditLogs.map(l => l.module || 'General')).size)}</div>
+            <div className="text-2xl font-bold text-[#2563EB] tabular-nums mt-1">{formatCount(new Set(filteredAuditLogs.map(l => l.module || 'General')).size)}</div>
           </div>
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Distinct Records Touched</div>
-            <div className="text-2xl font-bold text-[#171717] tabular-nums mt-1">{formatCount(new Set(filteredAuditLogs.map(l => l.record_id).filter(Boolean)).size)}</div>
+            <div className="text-2xl font-bold text-[#102A43] tabular-nums mt-1">{formatCount(new Set(filteredAuditLogs.map(l => l.record_id).filter(Boolean)).size)}</div>
           </div>
         </div>
 
@@ -293,7 +293,7 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
             title="Daily Edit Activity Volume"
             data={dailyAuditCols}
             valueFormatter={v => `${formatCount(v)} Edits`}
-            primaryColor="#D94B5A"
+            primaryColor="#2563EB"
             enableTreemapToggle={false}
           />
           <div className="space-y-2">
@@ -301,14 +301,14 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
               <button
                 type="button"
                 onClick={() => setBarMode('section')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded border cursor-pointer ${barMode === 'section' ? 'bg-[#D94B5A] text-white border-[#D94B5A]' : 'bg-[#FFFFFF] border-[#E5E7EB] text-[#404040] hover:bg-[#FFF2CC]'}`}
+                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${barMode === 'section' ? 'bg-[#102A43] text-white' : 'bg-[#FFFFFF] border border-[#E2E8F0] text-[#64748B]'}`}
               >
                 By Section
               </button>
               <button
                 type="button"
                 onClick={() => setBarMode('user')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded border cursor-pointer ${barMode === 'user' ? 'bg-[#D94B5A] text-white border-[#D94B5A]' : 'bg-[#FFFFFF] border-[#E5E7EB] text-[#404040] hover:bg-[#FFF2CC]'}`}
+                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${barMode === 'user' ? 'bg-[#102A43] text-white' : 'bg-[#FFFFFF] border border-[#E2E8F0] text-[#64748B]'}`}
               >
                 By Operator
               </button>
@@ -317,7 +317,7 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
               title={barMode === 'section' ? 'Changes by Module / Section' : 'Changes by Operator'}
               data={entityAuditCols}
               valueFormatter={v => `${formatCount(v)} Edits`}
-              primaryColor="#D69E18"
+              primaryColor="#0F766E"
             />
           </div>
         </div>
@@ -358,21 +358,21 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
     return (
       <div className="space-y-4">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Total Transactions</div>
-            <div className="text-2xl font-bold text-[#171717] tabular-nums mt-1">{formatCount(txns.length)}</div>
+            <div className="text-2xl font-bold text-[#102A43] tabular-nums mt-1">{formatCount(txns.length)}</div>
           </div>
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Contract Quantity MT</div>
-            <div className="text-2xl font-bold text-[#D94B5A] tabular-nums mt-1">{formatQuantityMT(txns.reduce((s, t) => s + t.quantityMT, 0))} MT</div>
+            <div className="text-2xl font-bold text-[#2563EB] tabular-nums mt-1">{formatQuantityMT(txns.reduce((s, t) => s + t.quantityMT, 0))} MT</div>
           </div>
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Received Quantity MT</div>
-            <div className="text-2xl font-bold text-[#16A34A] tabular-nums mt-1">{formatQuantityMT(txns.reduce((s, t) => s + t.arrivedWeightMT, 0))} MT</div>
+            <div className="text-2xl font-bold text-[#0F766E] tabular-nums mt-1">{formatQuantityMT(txns.reduce((s, t) => s + t.arrivedWeightMT, 0))} MT</div>
           </div>
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
             <div className="text-xs text-[#64748B]">Purchase Value</div>
-            <div className="text-2xl font-bold text-[#171717] tabular-nums mt-1">{formatCurrencyINR(txns.reduce((s, t) => s + t.grossPurchaseValue, 0), financialUnit)}</div>
+            <div className="text-2xl font-bold text-[#102A43] tabular-nums mt-1">{formatCurrencyINR(txns.reduce((s, t) => s + t.grossPurchaseValue, 0), financialUnit)}</div>
           </div>
         </div>
         <EnterpriseDataTable
@@ -437,7 +437,7 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
     { key: 'description', label: 'Details', getValue: r => r.description }
   ];
 
-  const COLORS = ['#D94B5A', '#D69E18', '#16A34A', '#F06D6C', '#F5B942', '#334155', '#DC2626', '#92400E'];
+  const COLORS = ['#E5484D', '#D97706', '#2563EB', '#7C3AED', '#0F766E', '#0284C7', '#4F46E5', '#64748B'];
 
   return (
     <div className="space-y-4">
@@ -445,26 +445,26 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
         <button
           type="button"
           onClick={() => onOpenDrillDown({ type: 'audit_exceptions', title: report.title.toUpperCase(), reportingPeriod: reportingPeriodLabel, records: filteredExceptions })}
-          className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-3.5 text-left cursor-pointer transition-colors"
+          className="bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#E5484D] rounded-xl p-3.5 text-left cursor-pointer"
         >
           <div className="text-xs text-[#64748B]">Matching Exceptions</div>
-          <div className="text-2xl font-bold text-[#DC2626] tabular-nums mt-1">{formatCount(filteredExceptions.length)}</div>
+          <div className="text-2xl font-bold text-[#E5484D] tabular-nums mt-1">{formatCount(filteredExceptions.length)}</div>
         </button>
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
           <div className="text-xs text-[#64748B]">Rate & Qty Mismatches</div>
-          <div className="text-2xl font-bold text-[#D69E18] tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#D97706] tabular-nums mt-1">
             {formatCount(allExceptions.filter(e => e.category === 'rate_mismatch' || e.category === 'qty_mismatch').length)}
           </div>
         </div>
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
           <div className="text-xs text-[#64748B]">Unlinked POs & MRs</div>
-          <div className="text-2xl font-bold text-[#D94B5A] tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#2563EB] tabular-nums mt-1">
             {formatCount(allExceptions.filter(e => e.category === 'unlinked_po' || e.category === 'unlinked_mr').length)}
           </div>
         </div>
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5">
+        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5">
           <div className="text-xs text-[#64748B]">Exposure / Impact Value</div>
-          <div className="text-2xl font-bold text-[#171717] tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#102A43] tabular-nums mt-1">
             {formatCurrencyINR(filteredExceptions.reduce((s, e) => s + e.amount, 0), financialUnit)}
           </div>
         </div>
@@ -476,7 +476,7 @@ export const ExceptionAuditWorkspace: React.FC<ExceptionAuditWorkspaceProps> = (
             title="Master Broker Wise Exception Count"
             data={brokerExceptions.map(b => ({ name: b.name, value: b.count, label: formatCount(b.count), payload: b.list }))}
             valueFormatter={v => `${formatCount(v)} Exceptions`}
-            primaryColor="#D94B5A"
+            primaryColor="#E5484D"
             onBarClick={item =>
               onOpenDrillDown({
                 type: 'audit_exceptions',

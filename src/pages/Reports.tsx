@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCcw, Star } from 'lucide-react';
+import { RefreshCcw } from 'lucide-react';
 import LegacyLayout from '../components/LegacyLayout';
 import {
   FinancialUnit,
@@ -11,7 +11,6 @@ import {
   exportReportToExcel,
   exportReportToPDF,
   filterByReportCriteria,
-  formatCount,
   formatDisplayDate,
   loadAndProcessSystemReportData,
   printReportTable
@@ -19,18 +18,14 @@ import {
 import { LoadedSystemReportData } from '../services/system-reports/systemReportDataLoader';
 import { screenDraftService } from '../services/screenDraftService';
 import { useLiveAutoRefresh } from '../hooks/useLiveAutoRefresh';
-import {
-  OPERATIONS_REPORT_IDS,
-  REPORT_CATEGORIES,
-  resolveReportById
-} from '../components/system-reports/reportCatalog';
+import { resolveReportById } from '../components/system-reports/reportCatalog';
+import { ReportSidebar } from '../components/system-reports/ReportSidebar';
 import { ReportHeaderControls } from '../components/system-reports/ReportHeaderControls';
 import { ReportGlobalFilterBar } from '../components/system-reports/ReportGlobalFilterBar';
 import { ActiveReportExportPayload, ExecutiveOverviewView } from '../components/system-reports/ExecutiveOverviewView';
 import { BrokerRankingView } from '../components/system-reports/BrokerRankingView';
 import { ManagementComparisonView } from '../components/system-reports/ManagementComparisonView';
 import { SubjectAnalyticsWorkspace } from '../components/system-reports/SubjectAnalyticsWorkspace';
-import { OperationalReportsView } from '../components/system-reports/OperationalReportsView';
 import { ExceptionAuditWorkspace } from '../components/system-reports/ExceptionAuditWorkspace';
 import { CustomReportBuilderView } from '../components/system-reports/CustomReportBuilderView';
 import { DrillDownNode, EnterpriseDrillDownModal } from '../components/system-reports/EnterpriseDrillDownModal';
@@ -41,6 +36,7 @@ interface ReportsProps {
 }
 
 const FAVOURITES_KEY = 'bjcl_report_favourites_v1';
+const RECENT_KEY = 'bjcl_report_recent_v1';
 const UNIT_KEY = 'bjcl_report_unit_v1';
 
 const EMPTY_LOADED: LoadedSystemReportData = {
@@ -119,6 +115,18 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     }
   });
 
+  const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_KEY);
+      const parsed = raw ? JSON.parse(raw) : ['executive_overview'];
+      return Array.isArray(parsed) ? parsed : ['executive_overview'];
+    } catch {
+      return ['executive_overview'];
+    }
+  });
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -139,6 +147,12 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favourites));
     } catch {}
   }, [favourites]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recentlyViewed));
+    } catch {}
+  }, [recentlyViewed]);
 
   useEffect(() => {
     try {
@@ -194,6 +208,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     const resolved = resolveReportById(id);
     setActiveReportId(resolved.id);
     setGroupBy(resolved.defaultGroupBy);
+    setRecentlyViewed(prev => [resolved.id, ...prev.filter(x => x !== resolved.id)].slice(0, 8));
   }, []);
 
   const handleToggleFavourite = useCallback((id: string) => {
@@ -407,304 +422,148 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     setModalStack([]);
   }, []);
 
-  const isOperationsActive = OPERATIONS_REPORT_IDS.includes(activeReport.id);
-  const activeCategory = useMemo(
-    () => REPORT_CATEGORIES.find(c => c.id === activeReport.categoryId),
-    [activeReport.categoryId]
-  );
-
-  // Sub-reports to display when browsing an Analytics category (exclude Operations pills since they live directly in Row 2)
-  const subReportsForCategory = useMemo(() => {
-    if (isOperationsActive) return [];
-    if (activeReport.id === 'executive_overview' || activeReport.id === 'broker_ranking') return [];
-    if (!activeCategory) return [];
-    return activeCategory.reports.filter(r => !OPERATIONS_REPORT_IDS.includes(r.id));
-  }, [isOperationsActive, activeReport.id, activeCategory]);
-
-  const operationsReports = useMemo(
-    () => OPERATIONS_REPORT_IDS.map(id => resolveReportById(id)),
-    []
-  );
-
-  const analyticsQuickTabs = useMemo(
-    () => [
-      { id: 'executive_overview', label: 'Executive Overview', count: filteredTransactions.length, isCategory: false },
-      { id: 'broker_ranking', label: 'Broker Ranking', isCategory: false },
-      ...REPORT_CATEGORIES.map(cat => ({
-        id: cat.id,
-        label: cat.label.replace(/ Reports$/i, ''),
-        firstReportId:
-          cat.id === 'management'
-            ? 'daily_management'
-            : cat.id === 'broker'
-              ? 'master_broker_summary'
-              : (cat.reports.find(r => !OPERATIONS_REPORT_IDS.includes(r.id)) || cat.reports[0]).id,
-        count: cat.id === 'exception_audit' ? filteredAuditExceptions.length : undefined,
-        isCategory: true
-      }))
-    ],
-    [filteredTransactions.length, filteredAuditExceptions.length]
-  );
-
   const shellContent = (
     <div
       className={
         isFullScreen
-          ? 'fixed inset-0 z-40 bg-[#FFFCFB] p-4 overflow-y-auto'
-          : 'bg-[#FFFCFB] -m-2 sm:-m-4 p-2 sm:p-4 rounded-xl min-h-[calc(100vh-110px)]'
+          ? 'fixed inset-0 z-40 bg-[#F5F7FB] p-4 overflow-y-auto'
+          : 'bg-[#F5F7FB] -m-2 sm:-m-4 p-2 sm:p-4 rounded-xl min-h-[calc(100vh-110px)]'
       }
     >
-      <div className="w-full space-y-3">
-        {/* Top Coral Banner */}
-        <ReportHeaderControls
-          reportTitle={activeReport.title}
-          financialYearLabel={financialYearLabel}
-          reportingPeriodLabel={reportingPeriodLabel}
-          financialUnit={financialUnit}
-          loading={loading}
-          isFullScreen={isFullScreen}
-          showFilters={showFilters}
-          dataStatus={loaded.dataStatus}
-          onFinancialUnitChange={setFinancialUnit}
-          onToggleFilters={() => setShowFilters(s => !s)}
-          onRefresh={() => loadData(true)}
-          onExportExcel={handleHeaderExcel}
-          onExportPDF={handleHeaderPDF}
-          onPrint={handleHeaderPrint}
-          onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
+      <div className="flex flex-col lg:flex-row gap-4 items-start">
+        <ReportSidebar
+          activeReportId={activeReport.id}
+          favourites={favourites}
+          recentlyViewed={recentlyViewed}
+          collapsed={sidebarCollapsed}
+          mobileOpen={mobileMenuOpen}
+          onSelectReport={handleSelectReport}
+          onToggleFavourite={handleToggleFavourite}
+          onToggleCollapse={() => setSidebarCollapsed(c => !c)}
+          onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        {/* Top Horizontal Navigation (No Left Sidebar) */}
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5 shadow-xs">
-          {/* Row 1: ANALYTICS */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
-              ANALYTICS
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5 flex-1">
-              {analyticsQuickTabs.map(tab => {
-                const isActive = !isOperationsActive && (
-                  !tab.isCategory
-                    ? activeReport.id === tab.id
-                    : activeReport.categoryId === tab.id &&
-                      activeReport.id !== 'executive_overview' &&
-                      activeReport.id !== 'broker_ranking'
-                );
-                const targetId = tab.isCategory ? (tab as any).firstReportId : tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectReport(targetId)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
-                      isActive
-                        ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
-                        : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count !== undefined && (
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-[10px] font-bold tabular-nums ${
-                          isActive ? 'bg-white/20 text-white' : 'bg-[#FDE7E6] text-[#D94B5A]'
-                        }`}
-                      >
-                        {formatCount(tab.count)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        <main className="flex-1 min-w-0 w-full space-y-4">
+          <ReportHeaderControls
+            reportTitle={activeReport.title}
+            financialYearLabel={financialYearLabel}
+            reportingPeriodLabel={reportingPeriodLabel}
+            financialUnit={financialUnit}
+            loading={loading}
+            isFullScreen={isFullScreen}
+            showFilters={showFilters}
+            dataStatus={loaded.dataStatus}
+            onFinancialUnitChange={setFinancialUnit}
+            onToggleFilters={() => setShowFilters(s => !s)}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            onRefresh={() => loadData(true)}
+            onExportExcel={handleHeaderExcel}
+            onExportPDF={handleHeaderPDF}
+            onPrint={handleHeaderPrint}
+            onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
+          />
 
-          {/* Inline Sub-Reports Strip when an Analytics Category is selected */}
-          {subReportsForCategory.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#FBCFCB]/60 bg-[#FFFCFB] rounded-lg px-2.5 py-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#D94B5A] mr-1">
-                {activeCategory?.label}:
-              </span>
-              {subReportsForCategory.map(rep => {
-                const isActive = rep.id === activeReport.id;
-                const isFav = favourites.includes(rep.id);
-                return (
-                  <div
-                    key={rep.id}
-                    className={`inline-flex items-center rounded-md border text-xs transition-colors ${
-                      isActive
-                        ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                        : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FFF2CC] hover:border-[#F5B942]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleSelectReport(rep.id)}
-                      className="px-2.5 py-1 font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      {rep.title}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFavourite(rep.id)}
-                      title={isFav ? 'Remove Favourite' : 'Pin Favourite'}
-                      className="pr-2 pl-0.5 py-1 cursor-pointer opacity-80 hover:opacity-100"
-                    >
-                      <Star
-                        className={`w-3 h-3 ${
-                          isFav
-                            ? isActive
-                              ? 'fill-[#FFE08A] text-[#FFE08A]'
-                              : 'fill-[#D69E18] text-[#D69E18]'
-                            : ''
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+          {showFilters && activeReport.filterKeys.length > 0 && (
+            <ReportGlobalFilterBar
+              filters={filters}
+              masterLists={loaded.masterLists}
+              allowedFilterKeys={activeReport.filterKeys}
+              allowedGroupBy={activeReport.allowedGroupBy}
+              activeGroupBy={
+                activeReport.allowedGroupBy.includes(groupBy)
+                  ? groupBy
+                  : activeReport.defaultGroupBy
+              }
+              onFilterChange={setFilters}
+              onGroupByChange={setGroupBy}
+              onReset={() => setFilters({})}
+            />
           )}
 
-          {/* Row 2: OPERATIONS (Preserved 6 Core Operational Reports + System Change Log) */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E5E7EB]">
-            <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
-              OPERATIONS
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5 flex-1">
-              {operationsReports.map(rep => {
-                const isActive = activeReport.id === rep.id;
-                return (
-                  <button
-                    key={rep.id}
-                    type="button"
-                    onClick={() => handleSelectReport(rep.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
-                      isActive
-                        ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
-                        : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
-                    }`}
-                  >
-                    {rep.title}
-                  </button>
-                );
-              })}
+          {loading ? (
+            <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl py-20 text-center space-y-3">
+              <RefreshCcw className="w-8 h-8 animate-spin text-[#0F766E] mx-auto" />
+              <div className="text-sm font-semibold text-[#102A43]">Loading Report Data...</div>
             </div>
-          </div>
-        </div>
+          ) : (
+            <>
+              {activeReport.workspace === 'executive_overview' && (
+                <ExecutiveOverviewView
+                  dataset={dataset}
+                  financialUnit={financialUnit}
+                  reportingPeriodLabel={reportingPeriodLabel}
+                  onOpenDrillDown={pushDrillDown}
+                  onExportReady={handleExportReady}
+                />
+              )}
 
-        {/* Global Filter Bar */}
-        {showFilters && activeReport.filterKeys.length > 0 && (
-          <ReportGlobalFilterBar
-            filters={filters}
-            masterLists={loaded.masterLists}
-            allowedFilterKeys={activeReport.filterKeys}
-            allowedGroupBy={activeReport.allowedGroupBy}
-            activeGroupBy={
-              activeReport.allowedGroupBy.includes(groupBy)
-                ? groupBy
-                : activeReport.defaultGroupBy
-            }
-            onFilterChange={setFilters}
-            onGroupByChange={setGroupBy}
-            onReset={() => setFilters({})}
-          />
-        )}
+              {activeReport.workspace === 'broker_ranking' && (
+                <BrokerRankingView
+                  dataset={dataset}
+                  financialUnit={financialUnit}
+                  reportingPeriodLabel={reportingPeriodLabel}
+                  ratingFilter={filters.rating}
+                  selectedBroker={filters.broker}
+                  onOpenDrillDown={pushDrillDown}
+                  onExportReady={handleExportReady}
+                />
+              )}
 
-        {/* Active Report Workspace */}
-        {loading ? (
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl py-20 text-center space-y-3">
-            <RefreshCcw className="w-8 h-8 animate-spin text-[#D94B5A] mx-auto" />
-            <div className="text-sm font-semibold text-[#171717]">Loading Report Data...</div>
-          </div>
-        ) : (
-          <>
-            {activeReport.workspace === 'executive_overview' && (
-              <ExecutiveOverviewView
-                dataset={dataset}
-                financialUnit={financialUnit}
-                reportingPeriodLabel={reportingPeriodLabel}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
+              {activeReport.workspace === 'management_comparison' && (
+                <ManagementComparisonView
+                  subjectKey={activeReport.subjectKey as any}
+                  dataset={dataset}
+                  financialUnit={financialUnit}
+                  reportingPeriodLabel={reportingPeriodLabel}
+                  onOpenDrillDown={pushDrillDown}
+                  onExportReady={handleExportReady}
+                />
+              )}
 
-            {activeReport.workspace === 'broker_ranking' && (
-              <BrokerRankingView
-                dataset={dataset}
-                financialUnit={financialUnit}
-                reportingPeriodLabel={reportingPeriodLabel}
-                ratingFilter={filters.rating}
-                selectedBroker={filters.broker}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
+              {activeReport.workspace === 'subject_analytics' && (
+                <SubjectAnalyticsWorkspace
+                  report={activeReport}
+                  dataset={dataset}
+                  financialUnit={financialUnit}
+                  groupBy={
+                    activeReport.allowedGroupBy.includes(groupBy)
+                      ? groupBy
+                      : activeReport.defaultGroupBy
+                  }
+                  reportingPeriodLabel={reportingPeriodLabel}
+                  ratingFilter={filters.rating}
+                  onOpenDrillDown={pushDrillDown}
+                  onExportReady={handleExportReady}
+                />
+              )}
 
-            {activeReport.workspace === 'management_comparison' && (
-              <ManagementComparisonView
-                subjectKey={activeReport.subjectKey as any}
-                dataset={dataset}
-                financialUnit={financialUnit}
-                reportingPeriodLabel={reportingPeriodLabel}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
+              {activeReport.workspace === 'exception_audit' && (
+                <ExceptionAuditWorkspace
+                  report={activeReport}
+                  dataset={dataset}
+                  financialUnit={financialUnit}
+                  reportingPeriodLabel={reportingPeriodLabel}
+                  onOpenDrillDown={pushDrillDown}
+                  onExportReady={handleExportReady}
+                />
+              )}
 
-            {activeReport.workspace === 'operational_report' && (
-              <OperationalReportsView
-                report={activeReport}
-                dataset={dataset}
-                financialUnit={financialUnit}
-                reportingPeriodLabel={reportingPeriodLabel}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
-
-            {activeReport.workspace === 'subject_analytics' && (
-              <SubjectAnalyticsWorkspace
-                report={activeReport}
-                dataset={dataset}
-                financialUnit={financialUnit}
-                groupBy={
-                  activeReport.allowedGroupBy.includes(groupBy)
-                    ? groupBy
-                    : activeReport.defaultGroupBy
-                }
-                reportingPeriodLabel={reportingPeriodLabel}
-                ratingFilter={filters.rating}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
-
-            {activeReport.workspace === 'exception_audit' && (
-              <ExceptionAuditWorkspace
-                report={activeReport}
-                dataset={dataset}
-                financialUnit={financialUnit}
-                reportingPeriodLabel={reportingPeriodLabel}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
-
-            {activeReport.workspace === 'custom_builder' && (
-              <CustomReportBuilderView
-                subjectKey={activeReport.subjectKey as any}
-                dataset={dataset}
-                financialUnit={financialUnit}
-                reportingPeriodLabel={reportingPeriodLabel}
-                favourites={favourites}
-                onSelectStandardReport={handleSelectReport}
-                onToggleFavourite={handleToggleFavourite}
-                onOpenDrillDown={pushDrillDown}
-                onExportReady={handleExportReady}
-              />
-            )}
-          </>
-        )}
+              {activeReport.workspace === 'custom_builder' && (
+                <CustomReportBuilderView
+                  subjectKey={activeReport.subjectKey as any}
+                  dataset={dataset}
+                  financialUnit={financialUnit}
+                  reportingPeriodLabel={reportingPeriodLabel}
+                  favourites={favourites}
+                  onSelectStandardReport={handleSelectReport}
+                  onToggleFavourite={handleToggleFavourite}
+                  onOpenDrillDown={pushDrillDown}
+                  onExportReady={handleExportReady}
+                />
+              )}
+            </>
+          )}
+        </main>
       </div>
 
       {modalStack.length > 0 && (

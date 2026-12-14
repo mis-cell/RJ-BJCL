@@ -129,10 +129,10 @@ function groupGenericRecords<
 }
 
 const RATING_BADGE_CLASSES: Record<MillInspectionRankingRow['tier'], string> = {
-  Excellent: 'bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]',
-  Good: 'bg-[#FDE7E6] text-[#D94B5A] border border-[#FBCFCB]',
-  Watch: 'bg-[#FFF2CC] text-[#92400E] border border-[#F5B942]',
-  Poor: 'bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]'
+  Excellent: 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]',
+  Good: 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]',
+  Watch: 'bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]',
+  Poor: 'bg-[#FEE2E2] text-[#E5484D] border border-[#FECACA]'
 };
 
 export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps> = ({
@@ -228,7 +228,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
               name: r.key,
               value: r.performanceScore,
               label: r.performanceScore.toFixed(1),
-              color: r.tier === 'Excellent' ? '#16A34A' : r.tier === 'Good' ? '#D94B5A' : r.tier === 'Watch' ? '#D69E18' : '#DC2626',
+              color: r.tier === 'Excellent' ? '#059669' : r.tier === 'Good' ? '#2563EB' : r.tier === 'Watch' ? '#D97706' : '#E5484D',
               payload: r,
               meta: { 'Insp MRs': formatCount(r.mrCount), 'Received MT': `${formatQuantityMT(r.totalMt)} MT`, Rating: r.tier }
             }))}
@@ -280,10 +280,10 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
 
       // Ageing Histogram Bins
       const bins: HistogramBinItem[] = [
-        { binRange: '0–15 Days', count: 0, pct: 0, color: '#16A34A' },
-        { binRange: '16–30 Days', count: 0, pct: 0, color: '#D69E18' },
-        { binRange: '31–60 Days', count: 0, pct: 0, color: '#F06D6C' },
-        { binRange: '60+ Days', count: 0, pct: 0, color: '#DC2626' }
+        { binRange: '0–15 Days', count: 0, pct: 0, color: '#059669' },
+        { binRange: '16–30 Days', count: 0, pct: 0, color: '#2563EB' },
+        { binRange: '31–60 Days', count: 0, pct: 0, color: '#D97706' },
+        { binRange: '60+ Days', count: 0, pct: 0, color: '#E5484D' }
       ];
       filteredOpen.forEach(t => {
         const age = t.date ? Math.max(0, Math.round((Date.now() - new Date(t.date).getTime()) / 86400000)) : 0;
@@ -326,7 +326,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
         ],
         charts: (
           <div className="space-y-3">
-            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
+            <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'all', label: `All Outstanding (${openPos.length})` },
                 { id: 'not_received', label: 'Not Received' },
@@ -339,10 +339,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   key={btn.id}
                   type="button"
                   onClick={() => setOutstandingFilter(btn.id as any)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                    outstandingFilter === btn.id
-                      ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                      : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:text-[#D94B5A]'
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                    outstandingFilter === btn.id ? 'bg-[#102A43] text-white' : 'bg-[#F5F7FB] text-[#64748B] hover:text-[#172B4D]'
                   }`}
                 >
                   {btn.label}
@@ -355,7 +353,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   title={`${dimLabel} Wise Pending Quantity (MT)`}
                   data={grouped.map(g => ({ name: g.key, value: Number(g.pendingMt.toFixed(3)), label: `${g.pendingMt.toFixed(1)} MT`, payload: g }))}
                   valueFormatter={v => `${formatQuantityMT(v)} MT`}
-                  primaryColor="#D94B5A"
+                  primaryColor="#D97706"
                   onBarClick={item => item.payload && openGroupPopup(item.payload)}
                 />
               </div>
@@ -439,7 +437,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
         ],
         charts: (
           <div className="space-y-3">
-            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
+            <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'avg', label: 'Avg Moisture %' },
                 { id: 'excess_mrs', label: 'Excess Moisture MRs' },
@@ -451,10 +449,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   key={m.id}
                   type="button"
                   onClick={() => setMoistureMetric(m.id as any)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                    moistureMetric === m.id
-                      ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                      : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:text-[#D94B5A]'
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                    moistureMetric === m.id ? 'bg-[#0F766E] text-white' : 'bg-[#F5F7FB] text-[#64748B]'
                   }`}
                 >
                   {m.label}
@@ -478,7 +474,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   name: g.key,
                   value: Number(val.toFixed(2)),
                   label: moistureMetric === 'ded_amt' ? formatCurrencyINR(val, financialUnit) : moistureMetric === 'excess_mrs' ? formatCount(val) : `${val.toFixed(2)}%`,
-                  color: moistureMetric === 'ded_amt' || moistureMetric === 'excess_mrs' ? '#DC2626' : '#D94B5A',
+                  color: moistureMetric === 'ded_amt' || moistureMetric === 'excess_mrs' ? '#E5484D' : '#2563EB',
                   payload: g,
                   meta: { 'Insp MRs': formatCount(g.mrCount), 'Excess MRs': formatCount(g.excessMrs), 'Deduction': formatCurrencyINR(g.dedAmt, financialUnit) }
                 };
@@ -555,7 +551,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
         ],
         charts: (
           <div className="space-y-3">
-            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
+            <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'ded', label: 'Grade Down Deduction Amt' },
                 { id: 'pct', label: 'Avg Grade Down %' },
@@ -567,10 +563,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   key={m.id}
                   type="button"
                   onClick={() => setGdMetric(m.id as any)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                    gdMetric === m.id
-                      ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                      : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:text-[#D94B5A]'
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                    gdMetric === m.id ? 'bg-[#7C3AED] text-white' : 'bg-[#F5F7FB] text-[#64748B]'
                   }`}
                 >
                   {m.label}
@@ -594,7 +588,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   name: g.key,
                   value: Number(val.toFixed(2)),
                   label: gdMetric === 'ded' ? formatCurrencyINR(val, financialUnit) : gdMetric === 'mrs' ? formatCount(val) : gdMetric === 'mt' ? `${val.toFixed(1)} MT` : `${val.toFixed(2)}%`,
-                  color: '#D94B5A',
+                  color: '#7C3AED',
                   payload: g
                 };
               })}
@@ -735,7 +729,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                     ? `${v.toFixed(1)} Kg`
                     : formatCurrencyINR(v, financialUnit)
               }
-              primaryColor="#D94B5A"
+              primaryColor="#0F766E"
               onBarClick={item => item.payload && openQPopup(item.payload)}
             />
             {sk === 'consolidated_quality' && matrixData.rows.length > 0 && matrixData.cols.length > 0 && (
@@ -829,7 +823,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   data={grouped.filter(g => g.premium > 0).map(g => ({ name: g.key, value: g.premium, payload: g }))}
                   valueFormatter={v => formatCurrencyINR(v, financialUnit)}
                   yAxisFormatter={v => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
-                  primaryColor="#D94B5A"
+                  primaryColor="#4F46E5"
                   onBarClick={item => item.payload && openPayPopup(item.payload)}
                 />
               ) : (
@@ -839,8 +833,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   xKey="key"
                   stacked
                   series={[
-                    { dataKey: 'paid', label: 'Payment Made', color: '#16A34A' },
-                    { dataKey: 'outstanding', label: 'Outstanding', color: '#D69E18' }
+                    { dataKey: 'paid', label: 'Payment Made', color: '#059669' },
+                    { dataKey: 'outstanding', label: 'Outstanding', color: '#D97706' }
                   ]}
                   valueFormatter={v => formatCurrencyINR(v, financialUnit)}
                   yAxisFormatter={v => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
@@ -851,8 +845,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             <ModernDoughnutChart
               title="Paid vs Outstanding Split"
               slices={[
-                { name: 'Payment Made', value: totPaid, color: '#16A34A' },
-                { name: 'Outstanding Payable', value: totOut, color: '#D69E18' }
+                { name: 'Payment Made', value: totPaid, color: '#059669' },
+                { name: 'Outstanding Payable', value: totOut, color: '#D97706' }
               ]}
               centerValue={`${(totPayable > 0 ? (totPaid / totPayable) * 100 : 0).toFixed(1)}%`}
               centerLabel="Paid Ratio"
@@ -908,8 +902,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             xKey="key"
             stacked
             series={[
-              { dataKey: 'paidAmt', label: 'Paid Advance', color: '#16A34A' },
-              { dataKey: 'pendingAmt', label: 'Pending Advance', color: '#D69E18' }
+              { dataKey: 'paidAmt', label: 'Paid Advance', color: '#059669' },
+              { dataKey: 'pendingAmt', label: 'Pending Advance', color: '#D97706' }
             ]}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
             onCategoryClick={row => openAdvPopup(row as ARow)}
@@ -951,7 +945,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   title={`${dimLabel} Wise Unsettled Inspected MRs`}
                   data={grouped.map(g => ({ name: g.key, value: g.mrCount, payload: g }))}
                   valueFormatter={v => `${formatCount(v)} MRs`}
-                  primaryColor="#D94B5A"
+                  primaryColor="#7C3AED"
                   onBarClick={item => item.payload && openUnPopup(item.payload)}
                 />
               </div>
@@ -962,7 +956,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 primaryValue={formatCount(millInsp.length - unsettled.length)}
                 secondaryLabel="Pending MRs"
                 secondaryValue={formatCount(unsettled.length)}
-                accentColor="#D94B5A"
+                accentColor="#7C3AED"
               />
             </div>
           ),
@@ -1007,7 +1001,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 title={`${dimLabel} Wise Net Settlement Amount`}
                 data={grouped.map(g => ({ name: g.key, value: g.netPayable, payload: g }))}
                 valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-                primaryColor="#D94B5A"
+                primaryColor="#0F766E"
                 onBarClick={item => item.payload && openSettPopup(item.payload)}
               />
             </div>
@@ -1064,8 +1058,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             data={grouped.slice(0, 30)}
             xKey="key"
             series={[
-              { dataKey: 'challanApmc', label: 'Challan APMC', color: '#D69E18' },
-              { dataKey: 'actualApmc', label: 'Actual APMC', color: '#D94B5A' }
+              { dataKey: 'challanApmc', label: 'Challan APMC', color: '#2563EB' },
+              { dataKey: 'actualApmc', label: 'Actual APMC', color: '#0F766E' }
             ]}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
             onCategoryClick={row => openApmcPopup(row as ApmcRow)}
@@ -1126,8 +1120,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             xKey="key"
             is100Pct
             series={[
-              { dataKey: 'onTime', label: 'On-Time Deliveries', color: '#16A34A' },
-              { dataKey: 'delayedCount', label: 'Delayed Deliveries', color: '#D94B5A' }
+              { dataKey: 'onTime', label: 'On-Time Deliveries', color: '#059669' },
+              { dataKey: 'delayedCount', label: 'Delayed Deliveries', color: '#E5484D' }
             ]}
             valueFormatter={v => formatCount(v)}
             onCategoryClick={row => openDelPopup(row as DRow)}
@@ -1185,8 +1179,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             data={grouped.slice(0, 30)}
             xKey="key"
             series={[
-              { dataKey: 'shortQty', label: 'Short Qty (MT)', color: '#D94B5A' },
-              { dataKey: 'excessQty', label: 'Excess Qty (MT)', color: '#D69E18' }
+              { dataKey: 'shortQty', label: 'Short Qty (MT)', color: '#E5484D' },
+              { dataKey: 'excessQty', label: 'Excess Qty (MT)', color: '#2563EB' }
             ]}
             valueFormatter={v => `${formatQuantityMT(v)} MT`}
             onCategoryClick={row => openSePopup(row as SeRow)}
@@ -1268,10 +1262,10 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 xKey="key"
                 stacked
                 series={[
-                  { dataKey: 'moist', label: 'Moisture', color: '#D94B5A' },
-                  { dataKey: 'gd', label: 'Grade Down', color: '#D69E18' },
-                  { dataKey: 'qualityOther', label: 'Quality / Other', color: '#F06D6C' },
-                  { dataKey: 'se', label: 'Short/Excess', color: '#F5B942' }
+                  { dataKey: 'moist', label: 'Moisture', color: '#2563EB' },
+                  { dataKey: 'gd', label: 'Grade Down', color: '#7C3AED' },
+                  { dataKey: 'qualityOther', label: 'Quality / Other', color: '#0F766E' },
+                  { dataKey: 'se', label: 'Short/Excess', color: '#D97706' }
                 ]}
                 valueFormatter={v => formatCurrencyINR(v, financialUnit)}
                 onCategoryClick={row => openTdPopup(row as TdRow)}
@@ -1280,10 +1274,10 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             <ModernDoughnutChart
               title="Deduction Share"
               slices={[
-                { name: 'Moisture', value: grand.moist, color: '#D94B5A' },
-                { name: 'Grade Down', value: grand.gd, color: '#D69E18' },
-                { name: 'Quality / Other', value: grand.qualityOther, color: '#F06D6C' },
-                { name: 'Short & Excess', value: grand.se, color: '#F5B942' }
+                { name: 'Moisture', value: grand.moist, color: '#2563EB' },
+                { name: 'Grade Down', value: grand.gd, color: '#7C3AED' },
+                { name: 'Quality / Other', value: grand.qualityOther, color: '#0F766E' },
+                { name: 'Short & Excess', value: grand.se, color: '#D97706' }
               ]}
               centerValue={formatCurrencyINR(grand.total, financialUnit)}
               centerLabel="Total Ded."
@@ -1335,7 +1329,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
               title={`${dimLabel} Wise ${report.title}`}
               data={grouped.map(g => ({ name: g.key, value: Number(g.weightMt.toFixed(3)), label: `${g.weightMt.toFixed(1)} MT`, payload: g }))}
               valueFormatter={v => `${formatQuantityMT(v)} MT`}
-              primaryColor="#D94B5A"
+              primaryColor="#0284C7"
               onBarClick={item => item.payload && openTempPopup(item.payload)}
             />
           ),
@@ -1394,7 +1388,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 title={`${dimLabel} Wise ${report.title}`}
                 data={grouped.map(g => ({ name: g.key, value: Number(g.receivedMt.toFixed(3)), label: `${g.receivedMt.toFixed(1)} MT`, payload: g }))}
                 valueFormatter={v => `${formatQuantityMT(v)} MT`}
-                primaryColor="#D94B5A"
+                primaryColor="#0F766E"
                 onBarClick={item => item.payload && openFinalPopup(item.payload)}
               />
               {dailyCounts.length > 0 && (
@@ -1441,7 +1435,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
         charts: (
           <div className="space-y-3">
             {sk === 'procurement_pipeline' && (
-              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 flex flex-wrap gap-1.5">
+              <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3 flex flex-wrap gap-1.5">
                 {[
                   { id: 'overview', label: 'Stage Summary' },
                   { id: 'temp', label: `Temporary Arrivals (${tempArrivals.length})` },
@@ -1461,10 +1455,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                         onOpenDrillDown({ type: 'final_arrivals', title: 'PENDING MILL INSPECTION', reportingPeriod: reportingPeriodLabel, records: finalMrs.filter(f => !f.hasMillInspection) });
                       }
                     }}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                      pipelineTab === t.id
-                        ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                        : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:text-[#D94B5A]'
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                      pipelineTab === t.id ? 'bg-[#102A43] text-white' : 'bg-[#F5F7FB] text-[#64748B]'
                     }`}
                   >
                     {t.label}
@@ -1478,8 +1470,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
               xKey="key"
               stacked
               series={[
-                { dataKey: 'arrivedMT', label: 'Received MT', color: '#16A34A' },
-                { dataKey: 'pendingMT', label: 'Pending MT', color: '#D69E18' }
+                { dataKey: 'arrivedMT', label: 'Received MT', color: '#0F766E' },
+                { dataKey: 'pendingMT', label: 'Pending MT', color: '#D97706' }
               ]}
               valueFormatter={v => `${formatQuantityMT(v)} MT`}
               onCategoryClick={row => openPipePopup(row as typeof grouped[number])}
@@ -1537,7 +1529,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             title="Area Wise Purchase Quantity (MT)"
             data={grouped.map(g => ({ name: g.key, value: Number(g.quantityMT.toFixed(3)), label: `${g.quantityMT.toFixed(1)} MT`, payload: g }))}
             valueFormatter={v => `${formatQuantityMT(v)} MT`}
-            primaryColor="#D94B5A"
+            primaryColor="#0F766E"
             onBarClick={item => item.payload && openDimPopup(item.payload)}
           />
         </div>
@@ -1546,10 +1538,10 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
           <VerticalWaterfallChart
             title="Effective Purchase Cost Bridge"
             steps={[
-              { name: 'Gross Purchase', value: totalVal, isTotal: true, color: '#D94B5A' },
-              { name: 'Premium (+)', value: totalPrem, color: '#D69E18' },
-              { name: 'Deductions (-)', value: -totalDed, color: '#DC2626' },
-              { name: 'Effective Cost', value: Math.max(0, totalVal + totalPrem - totalDed), isTotal: true, color: '#171717' }
+              { name: 'Gross Purchase', value: totalVal, isTotal: true, color: '#2563EB' },
+              { name: 'Premium (+)', value: totalPrem, color: '#4F46E5' },
+              { name: 'Deductions (-)', value: -totalDed, color: '#E5484D' },
+              { name: 'Effective Cost', value: Math.max(0, totalVal + totalPrem - totalDed), isTotal: true, color: '#0F766E' }
             ]}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
           />
@@ -1557,7 +1549,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             title={`${dimLabel} Wise Effective Purchase Cost`}
             data={grouped.map(g => ({ name: g.key, value: g.effectiveCost, payload: g }))}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-            primaryColor="#D94B5A"
+            primaryColor="#0F766E"
             onBarClick={item => item.payload && openDimPopup(item.payload)}
           />
         </div>
@@ -1576,7 +1568,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   x: Number(g.avgPurchaseRate.toFixed(2)),
                   y: rk ? rk.performanceScore : 75,
                   z: Math.max(10, g.quantityMT),
-                  color: rk?.tier === 'Excellent' ? '#16A34A' : rk?.tier === 'Poor' ? '#DC2626' : '#D94B5A',
+                  color: rk?.tier === 'Excellent' ? '#059669' : rk?.tier === 'Poor' ? '#E5484D' : '#2563EB',
                   payload: g
                 };
               })}
@@ -1586,13 +1578,13 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             title="Master Broker Wise Purchase Value"
             data={grouped.map(g => ({ name: g.key, value: g.purchaseValue, payload: g }))}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-            primaryColor="#D94B5A"
+            primaryColor="#2563EB"
             onBarClick={item => item.payload && openDimPopup(item.payload)}
           />
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
             {[
               { id: 'value', label: 'Purchase Value' },
               { id: 'qty', label: 'Purchase Quantity (MT)' },
@@ -1602,10 +1594,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 key={m.id}
                 type="button"
                 onClick={() => setPurchaseMetric(m.id as any)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                  purchaseMetric === m.id
-                    ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                    : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:text-[#D94B5A]'
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                  purchaseMetric === m.id ? 'bg-[#0F766E] text-white' : 'bg-[#F5F7FB] text-[#64748B]'
                 }`}
               >
                 {m.label}
@@ -1645,7 +1635,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                   ? `${formatQuantityMT(v)} MT`
                   : formatCurrencyINR(v, financialUnit)
             }
-            primaryColor="#D94B5A"
+            primaryColor="#2563EB"
             onBarClick={item => item.payload && openDimPopup(item.payload)}
           />
         </div>
@@ -1726,12 +1716,12 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             type="button"
             disabled={!k.onClick}
             onClick={k.onClick}
-            className={`bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5 text-left transition-colors ${
-              k.onClick ? 'hover:border-[#D94B5A] cursor-pointer' : 'cursor-default'
+            className={`bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5 text-left transition-colors ${
+              k.onClick ? 'hover:border-[#0F766E] cursor-pointer' : 'cursor-default'
             }`}
           >
             <div className="text-xs font-medium text-[#64748B] truncate">{k.label}</div>
-            <div className="text-xl font-bold text-[#171717] tabular-nums mt-1 truncate">{k.value}</div>
+            <div className="text-xl font-bold text-[#102A43] tabular-nums mt-1 truncate">{k.value}</div>
             {k.sub && <div className="text-[11px] text-[#64748B] truncate mt-0.5">{k.sub}</div>}
           </button>
         ))}

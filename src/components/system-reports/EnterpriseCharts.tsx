@@ -60,7 +60,7 @@ const shortLabel = (name: string): string => {
   return `${clean.slice(0, 13)}…`;
 };
 
-const TREEMAP_COLORS = ['#D94B5A', '#D69E18', '#16A34A', '#F06D6C', '#F5B942', '#334155', '#DC2626', '#E11D48'];
+const TREEMAP_COLORS = ['#0F766E', '#2563EB', '#102A43', '#4F46E5', '#7C3AED', '#059669', '#D97706', '#0284C7'];
 
 const TreemapNode: React.FC<any> = (props) => {
   const { x, y, width, height, index, name, formattedVal, originalItem, onSelect } = props;
@@ -86,7 +86,7 @@ const TreemapNode: React.FC<any> = (props) => {
         </text>
       )}
       {width > 46 && height > 40 && formattedVal && (
-        <text x={x + 6} y={y + 30} fill="#FFF2CC" fontSize={10} fontWeight={600}>
+        <text x={x + 6} y={y + 30} fill="#E8F5F3" fontSize={10} fontWeight={600}>
           {formattedVal}
         </text>
       )}
@@ -99,7 +99,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
   data,
   valueFormatter = (v) => v.toLocaleString('en-IN'),
   yAxisFormatter = (v) => v.toLocaleString('en-IN'),
-  primaryColor = '#D94B5A',
+  primaryColor = '#2563EB',
   selectedKey,
   enableTreemapToggle = true,
   height = 330,
@@ -134,13 +134,13 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
     <div
       className={
         fullScreen
-          ? 'fixed inset-0 z-50 bg-[#FFFCFB] p-5 flex flex-col overflow-hidden'
-          : 'bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3 shadow-xs'
+          ? 'fixed inset-0 z-50 bg-[#FFFFFF] p-5 flex flex-col overflow-hidden'
+          : 'bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3'
       }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E5E7EB]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
         <div className="flex items-center gap-2">
-          <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+          <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
           <span className="text-xs text-[#64748B] tabular-nums">· {formatCount(visibleData.length)}</span>
         </div>
 
@@ -153,13 +153,13 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search..."
-                className="pl-7 pr-6 py-1 text-xs border border-[#E5E7EB] focus:border-[#D94B5A] focus:outline-none rounded-lg bg-[#FFFFFF] text-[#111111] w-40"
+                className="pl-7 pr-6 py-1 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] w-40"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#111111] cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#172B4D] cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -172,7 +172,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
               <button
                 type="button"
                 onClick={() => setBarWidthPx(w => Math.max(36, w - 8))}
-                className="p-1.5 border border-[#E5E7EB] rounded-lg text-[#404040] hover:text-[#111111] hover:bg-[#FFF2CC] cursor-pointer"
+                className="p-1.5 border border-[#E2E8F0] rounded-lg text-[#64748B] hover:text-[#102A43] cursor-pointer"
                 title="Zoom Out"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -180,7 +180,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
               <button
                 type="button"
                 onClick={() => setBarWidthPx(w => Math.min(88, w + 8))}
-                className="p-1.5 border border-[#E5E7EB] rounded-lg text-[#404040] hover:text-[#111111] hover:bg-[#FFF2CC] cursor-pointer"
+                className="p-1.5 border border-[#E2E8F0] rounded-lg text-[#64748B] hover:text-[#102A43] cursor-pointer"
                 title="Zoom In"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -188,7 +188,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
               <button
                 type="button"
                 onClick={() => scrollBy('left')}
-                className="p-1.5 border border-[#E5E7EB] rounded-lg text-[#262626] hover:bg-[#FFF2CC] cursor-pointer"
+                className="p-1.5 border border-[#E2E8F0] rounded-lg text-[#172B4D] hover:bg-[#F5F7FB] cursor-pointer"
                 title="Previous"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -196,7 +196,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
               <button
                 type="button"
                 onClick={() => scrollBy('right')}
-                className="p-1.5 border border-[#E5E7EB] rounded-lg text-[#262626] hover:bg-[#FFF2CC] cursor-pointer"
+                className="p-1.5 border border-[#E2E8F0] rounded-lg text-[#172B4D] hover:bg-[#F5F7FB] cursor-pointer"
                 title="Next"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -205,12 +205,12 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
           )}
 
           {enableTreemapToggle && (
-            <div className="inline-flex items-center bg-[#FFFCFB] border border-[#E5E7EB] rounded-lg p-0.5">
+            <div className="inline-flex items-center bg-[#F5F7FB] border border-[#E2E8F0] rounded-lg p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode('columns')}
                 className={`px-2 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                  viewMode === 'columns' ? 'bg-[#D94B5A] text-white' : 'text-[#404040] hover:bg-[#FFF2CC]'
+                  viewMode === 'columns' ? 'bg-[#0F766E] text-white' : 'text-[#64748B]'
                 }`}
               >
                 <BarChart3 className="w-3 h-3" />
@@ -220,7 +220,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
                 type="button"
                 onClick={() => setViewMode('treemap')}
                 className={`px-2 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                  viewMode === 'treemap' ? 'bg-[#D94B5A] text-white' : 'text-[#404040] hover:bg-[#FFF2CC]'
+                  viewMode === 'treemap' ? 'bg-[#0F766E] text-white' : 'text-[#64748B]'
                 }`}
               >
                 <LayoutGrid className="w-3 h-3" />
@@ -232,7 +232,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
           <button
             type="button"
             onClick={() => setFullScreen(fs => !fs)}
-            className="p-1.5 border border-[#E5E7EB] rounded-lg text-[#171717] hover:bg-[#FFF2CC] hover:border-[#F5B942] cursor-pointer"
+            className="p-1.5 border border-[#E2E8F0] rounded-lg text-[#102A43] hover:bg-[#F5F7FB] cursor-pointer"
             title={fullScreen ? 'Exit Full Screen' : 'Full Screen'}
           >
             {fullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -247,15 +247,15 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
           <div style={{ width: chartWidth, minWidth: '100%', height: effectiveHeight }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={visibleData} margin={{ top: 22, right: 16, left: 6, bottom: 12 }} barCategoryGap="24%">
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                 <XAxis
                   dataKey="shortName"
                   interval={0}
                   angle={visibleData.length > 10 ? -36 : -18}
                   textAnchor="end"
                   height={visibleData.length > 10 ? 84 : 56}
-                  tick={{ fontSize: 10.5, fill: '#262626', fontWeight: 600 }}
-                  axisLine={{ stroke: '#D1D5DB' }}
+                  tick={{ fontSize: 10.5, fill: '#172B4D', fontWeight: 600 }}
+                  axisLine={{ stroke: '#CBD5E1' }}
                   tickLine={false}
                 />
                 <YAxis
@@ -266,22 +266,22 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: '#FFF2CC', opacity: 0.65 }}
+                  cursor={{ fill: '#E8F5F3', opacity: 0.55 }}
                   wrapperStyle={{ pointerEvents: 'none', zIndex: 40 }}
                   content={({ active, payload }) => {
                     if (!active || !payload || !payload.length) return null;
                     const item = payload[0].payload as ColumnDatum;
                     return (
-                      <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] space-y-1 min-w-[195px] tabular-nums">
+                      <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 space-y-1 min-w-[195px] tabular-nums">
                         <div className="font-bold text-white">{item.name}</div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-neutral-300">Value:</span>
-                          <span className="font-bold text-[#FFE08A]">{valueFormatter(item.value)}</span>
+                          <span className="text-slate-300">Value:</span>
+                          <span className="font-bold text-[#5EEAD4]">{valueFormatter(item.value)}</span>
                         </div>
                         {item.meta &&
                           Object.entries(item.meta).map(([k, v]) => (
                             <div key={k} className="flex justify-between gap-4">
-                              <span className="text-neutral-300">{k}:</span>
+                              <span className="text-slate-300">{k}:</span>
                               <span>{v}</span>
                             </div>
                           ))}
@@ -304,7 +304,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
                     <LabelList
                       dataKey="displayLabel"
                       position="top"
-                      style={{ fontSize: 9.5, fontWeight: 700, fill: '#171717' }}
+                      style={{ fontSize: 9.5, fontWeight: 700, fill: '#102A43' }}
                     />
                   )}
                   {visibleData.map((entry, idx) => {
@@ -312,7 +312,7 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
                     return (
                       <Cell
                         key={`col-${entry.name}-${idx}`}
-                        fill={isSel ? '#171717' : entry.color || primaryColor}
+                        fill={isSel ? '#102A43' : entry.color || primaryColor}
                       />
                     );
                   })}
@@ -343,9 +343,9 @@ export const FullDatasetVerticalColumnChart: React.FC<FullDatasetVerticalColumnC
                   const orig = payload[0]?.payload?.originalItem as ColumnDatum | undefined;
                   if (!orig) return null;
                   return (
-                    <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] space-y-1 tabular-nums">
+                    <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 space-y-1 tabular-nums">
                       <div className="font-bold">{orig.name}</div>
-                      <div className="text-[#FFE08A] font-semibold">{valueFormatter(orig.value)}</div>
+                      <div className="text-[#5EEAD4] font-semibold">{valueFormatter(orig.value)}</div>
                     </div>
                   );
                 }}
@@ -405,12 +405,12 @@ export const GroupedVerticalColumnChart: React.FC<GroupedOrStackedColumnChartPro
   const minWidth = preparedData.length > 14 ? Math.max(700, preparedData.length * 52) : '100%';
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E5E7EB]">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
         <div className="flex flex-wrap items-center gap-3 text-xs text-[#64748B]">
           {series.map(s => (
-            <span key={s.dataKey} className="inline-flex items-center gap-1.5 font-medium text-[#262626]">
+            <span key={s.dataKey} className="inline-flex items-center gap-1.5 font-medium text-[#172B4D]">
               <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: s.color }} />
               {s.label}
             </span>
@@ -425,15 +425,15 @@ export const GroupedVerticalColumnChart: React.FC<GroupedOrStackedColumnChartPro
           <div style={{ width: minWidth, minWidth: '100%', height }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={preparedData} margin={{ top: 14, right: 16, left: 6, bottom: 10 }} barCategoryGap="22%">
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                 <XAxis
                   dataKey={xKey}
                   interval={0}
                   angle={preparedData.length > 8 ? -32 : -15}
                   textAnchor="end"
                   height={preparedData.length > 8 ? 78 : 50}
-                  tick={{ fontSize: 10.5, fill: '#262626', fontWeight: 600 }}
-                  axisLine={{ stroke: '#D1D5DB' }}
+                  tick={{ fontSize: 10.5, fill: '#172B4D', fontWeight: 600 }}
+                  axisLine={{ stroke: '#CBD5E1' }}
                   tickLine={false}
                 />
                 <YAxis
@@ -445,18 +445,18 @@ export const GroupedVerticalColumnChart: React.FC<GroupedOrStackedColumnChartPro
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: '#FFF2CC', opacity: 0.65 }}
+                  cursor={{ fill: '#E8F5F3', opacity: 0.45 }}
                   wrapperStyle={{ pointerEvents: 'none', zIndex: 40 }}
                   content={({ active, payload }) => {
                     if (!active || !payload || !payload.length) return null;
                     const row = payload[0].payload;
                     const rawRow = row._raw || row;
                     return (
-                      <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] space-y-1 min-w-[200px] tabular-nums">
-                        <div className="font-bold border-b border-neutral-700 pb-1 text-[#FFE08A]">{rawRow[xKey]}</div>
+                      <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 space-y-1 min-w-[200px] tabular-nums">
+                        <div className="font-bold border-b border-slate-700 pb-1">{rawRow[xKey]}</div>
                         {series.map(sr => (
                           <div key={sr.dataKey} className="flex justify-between gap-4">
-                            <span className="text-neutral-300">{sr.label}:</span>
+                            <span className="text-slate-300">{sr.label}:</span>
                             <span className="font-semibold">
                               {is100Pct
                                 ? `${Number(row[sr.dataKey] || 0).toFixed(2)}% (${valueFormatter(Number(rawRow[sr.dataKey] || 0))})`
@@ -530,9 +530,9 @@ export const ModernDoughnutChart: React.FC<ModernDoughnutChartProps> = ({
   const total = useMemo(() => nonZero.reduce((s, d) => s + d.value, 0), [nonZero]);
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 flex flex-col justify-between h-full space-y-2 shadow-xs">
-      <div className="pb-2 border-b border-[#E5E7EB]">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 flex flex-col justify-between h-full space-y-2">
+      <div className="pb-2 border-b border-[#E2E8F0]">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
       </div>
 
       {nonZero.length === 0 ? (
@@ -571,9 +571,9 @@ export const ModernDoughnutChart: React.FC<ModernDoughnutChartProps> = ({
                     const s = payload[0].payload as DoughnutSlice;
                     const pct = total > 0 ? (s.value / total) * 100 : 0;
                     return (
-                      <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] tabular-nums">
+                      <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 tabular-nums">
                         <div className="font-bold">{s.name}</div>
-                        <div className="text-[#FFE08A] font-semibold">
+                        <div className="text-[#5EEAD4] font-semibold">
                           {valueFormatter(s.value)} ({pct.toFixed(2)}%)
                         </div>
                       </div>
@@ -583,7 +583,7 @@ export const ModernDoughnutChart: React.FC<ModernDoughnutChartProps> = ({
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
-              <span className="text-lg font-bold text-[#111111] tabular-nums leading-tight">{centerValue}</span>
+              <span className="text-lg font-bold text-[#102A43] tabular-nums leading-tight">{centerValue}</span>
               <span className="text-[11px] font-medium text-[#64748B] mt-0.5">{centerLabel}</span>
             </div>
           </div>
@@ -596,14 +596,14 @@ export const ModernDoughnutChart: React.FC<ModernDoughnutChartProps> = ({
                   key={`leg-${s.name}-${idx}`}
                   type="button"
                   onClick={() => onSliceClick && onSliceClick(s)}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] hover:bg-[#FFF2CC] hover:border-[#F5B942] transition-colors text-left cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#E8F5F3] transition-colors text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: s.color }} />
-                    <span className="text-xs font-semibold text-[#262626] truncate">{s.name}</span>
+                    <span className="text-xs font-semibold text-[#172B4D] truncate">{s.name}</span>
                   </div>
                   <div className="text-right shrink-0 tabular-nums">
-                    <div className="text-xs font-bold text-[#111111]">{valueFormatter(s.value)}</div>
+                    <div className="text-xs font-bold text-[#102A43]">{valueFormatter(s.value)}</div>
                     <div className="text-[10px] text-[#64748B]">{pct.toFixed(2)}%</div>
                   </div>
                 </button>
@@ -633,9 +633,9 @@ export const AreaTreemapChart: React.FC<AreaTreemapChartProps> = ({
 }) => {
   const positiveItems = useMemo(() => items.filter(i => i.value > 0), [items]);
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3 h-full flex flex-col shadow-xs">
-      <div className="pb-2 border-b border-[#E5E7EB] flex items-center justify-between">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3 h-full flex flex-col">
+      <div className="pb-2 border-b border-[#E2E8F0] flex items-center justify-between">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
         <span className="text-xs text-[#64748B] tabular-nums">{formatCount(positiveItems.length)}</span>
       </div>
       {positiveItems.length === 0 ? (
@@ -662,13 +662,13 @@ export const AreaTreemapChart: React.FC<AreaTreemapChartProps> = ({
                   const orig = payload[0]?.payload?.originalItem as ColumnDatum | undefined;
                   if (!orig) return null;
                   return (
-                    <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] space-y-1 tabular-nums">
+                    <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 space-y-1 tabular-nums">
                       <div className="font-bold">{orig.name}</div>
-                      <div className="text-[#FFE08A] font-semibold">{valueFormatter(orig.value)}</div>
+                      <div className="text-[#5EEAD4] font-semibold">{valueFormatter(orig.value)}</div>
                       {orig.meta &&
                         Object.entries(orig.meta).map(([k, v]) => (
                           <div key={k} className="flex justify-between gap-4">
-                            <span className="text-neutral-300">{k}:</span>
+                            <span className="text-slate-300">{k}:</span>
                             <span>{v}</span>
                           </div>
                         ))}
@@ -702,7 +702,7 @@ export const HalfDoughnutProgress: React.FC<HalfDoughnutProgressProps> = ({
   primaryValue,
   secondaryLabel,
   secondaryValue,
-  accentColor = '#D94B5A',
+  accentColor = '#0F766E',
   onClick
 }) => {
   const clamped = Math.max(0, Math.min(100, Number.isFinite(percentage) ? percentage : 0));
@@ -714,12 +714,12 @@ export const HalfDoughnutProgress: React.FC<HalfDoughnutProgressProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 flex flex-col justify-between h-full shadow-xs ${
-        onClick ? 'cursor-pointer hover:border-[#D94B5A] transition-colors' : ''
+      className={`bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 flex flex-col justify-between h-full ${
+        onClick ? 'cursor-pointer hover:border-[#0F766E] transition-colors' : ''
       }`}
     >
-      <div className="pb-2 border-b border-[#E5E7EB]">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+      <div className="pb-2 border-b border-[#E2E8F0]">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
       </div>
 
       <div className="relative flex items-center justify-center" style={{ width: '100%', height: 220 }}>
@@ -739,24 +739,24 @@ export const HalfDoughnutProgress: React.FC<HalfDoughnutProgressProps> = ({
               isAnimationActive={false}
             >
               <Cell fill={accentColor} />
-              <Cell fill="#FDE7E6" />
+              <Cell fill="#E2E8F0" />
             </Pie>
           </PieChart>
         </ResponsiveContainer>
         <div className="absolute bottom-5 inset-x-0 text-center pointer-events-none tabular-nums">
-          <div className="text-3xl font-bold text-[#111111] leading-none">{clamped.toFixed(1)}%</div>
+          <div className="text-3xl font-bold text-[#102A43] leading-none">{clamped.toFixed(1)}%</div>
           <div className="text-xs font-medium text-[#64748B] mt-1">Completion Rate</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#E5E7EB] text-xs tabular-nums">
+      <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#E2E8F0] text-xs tabular-nums">
         <div>
           <span className="text-[#64748B] block">{primaryLabel}</span>
-          <span className="font-bold text-[#111111] text-sm">{primaryValue}</span>
+          <span className="font-bold text-[#102A43] text-sm">{primaryValue}</span>
         </div>
         <div className="text-right">
           <span className="text-[#64748B] block">{secondaryLabel}</span>
-          <span className="font-bold text-[#262626] text-sm">{secondaryValue}</span>
+          <span className="font-bold text-[#172B4D] text-sm">{secondaryValue}</span>
         </div>
       </div>
     </div>
@@ -787,7 +787,7 @@ export const VerticalWaterfallChart: React.FC<{
         base: 0,
         amount: Math.abs(val),
         displayVal: val,
-        fill: step.color || '#171717'
+        fill: step.color || '#102A43'
       };
     }
     const isNeg = step.value < 0;
@@ -799,31 +799,31 @@ export const VerticalWaterfallChart: React.FC<{
       base: Math.max(0, base),
       amount,
       displayVal: step.value,
-      fill: step.color || (isNeg ? '#DC2626' : '#16A34A')
+      fill: step.color || (isNeg ? '#E5484D' : '#059669')
     };
   });
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-2 shadow-xs">
-      <div className="pb-2 border-b border-[#E5E7EB]">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-2">
+      <div className="pb-2 border-b border-[#E2E8F0]">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
       </div>
       <div style={{ width: '100%', height }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={processed} margin={{ top: 18, right: 16, left: 10, bottom: 20 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-            <XAxis dataKey="name" tick={{ fontSize: 10.5, fill: '#262626', fontWeight: 600 }} interval={0} angle={-15} textAnchor="end" height={54} />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <XAxis dataKey="name" tick={{ fontSize: 10.5, fill: '#172B4D', fontWeight: 600 }} interval={0} angle={-15} textAnchor="end" height={54} />
             <YAxis tick={{ fontSize: 10.5, fill: '#64748B' }} tickFormatter={(v) => valueFormatter(v)} width={76} />
             <Tooltip
-              cursor={{ fill: '#FFF2CC', opacity: 0.6 }}
+              cursor={{ fill: '#E8F5F3', opacity: 0.4 }}
               wrapperStyle={{ pointerEvents: 'none', zIndex: 40 }}
               content={({ active, payload }) => {
                 if (!active || !payload || !payload.length) return null;
                 const p = payload[0].payload;
                 return (
-                  <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] tabular-nums">
+                  <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 tabular-nums">
                     <div className="font-bold">{p.name}</div>
-                    <div className="text-[#FFE08A] font-semibold">
+                    <div className="text-[#5EEAD4] font-semibold">
                       {p.isTotal ? '' : p.displayVal >= 0 ? '+' : '-'}
                       {valueFormatter(Math.abs(p.displayVal))}
                     </div>
@@ -868,26 +868,26 @@ export const VerticalHistogramChart: React.FC<{
   height?: number;
   onBinClick?: (bin: HistogramBinItem) => void;
 }> = ({ title, bins, height = 270, onBinClick }) => (
-  <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-2 shadow-xs">
-    <div className="pb-2 border-b border-[#E5E7EB]">
-      <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+  <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-2">
+    <div className="pb-2 border-b border-[#E2E8F0]">
+      <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
     </div>
     <div style={{ width: '100%', height }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={bins} margin={{ top: 18, right: 16, left: 6, bottom: 16 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-          <XAxis dataKey="binRange" tick={{ fontSize: 10.5, fill: '#262626', fontWeight: 600 }} interval={0} />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+          <XAxis dataKey="binRange" tick={{ fontSize: 10.5, fill: '#172B4D', fontWeight: 600 }} interval={0} />
           <YAxis tick={{ fontSize: 10.5, fill: '#64748B' }} />
           <Tooltip
-            cursor={{ fill: '#FFF2CC', opacity: 0.65 }}
+            cursor={{ fill: '#E8F5F3', opacity: 0.45 }}
             wrapperStyle={{ pointerEvents: 'none', zIndex: 40 }}
             content={({ active, payload }) => {
               if (!active || !payload || !payload.length) return null;
               const p = payload[0].payload as HistogramBinItem;
               return (
-                <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] tabular-nums">
+                <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 tabular-nums">
                   <div className="font-bold">{p.binRange}</div>
-                  <div className="text-[#FFE08A] font-semibold">
+                  <div className="text-[#5EEAD4] font-semibold">
                     {formatCount(p.count)} records ({p.pct.toFixed(1)}%)
                   </div>
                 </div>
@@ -905,9 +905,9 @@ export const VerticalHistogramChart: React.FC<{
             }}
             className={onBinClick ? 'cursor-pointer' : undefined}
           >
-            <LabelList dataKey="count" position="top" style={{ fontSize: 10, fontWeight: 700, fill: '#171717' }} />
+            <LabelList dataKey="count" position="top" style={{ fontSize: 10, fontWeight: 700, fill: '#102A43' }} />
             {bins.map((b, i) => (
-              <Cell key={`h-${i}`} fill={b.color || '#D94B5A'} />
+              <Cell key={`h-${i}`} fill={b.color || '#2563EB'} />
             ))}
           </Bar>
         </BarChart>
@@ -925,9 +925,9 @@ export const CalendarHeatmapGrid: React.FC<{
   const sorted = useMemo(() => [...dailyCounts].sort((a, b) => a.date.localeCompare(b.date)).slice(-60), [dailyCounts]);
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3 shadow-xs">
-      <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+      <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
         <span className="text-xs text-[#64748B] tabular-nums">{formatCount(sorted.length)} Active Days</span>
       </div>
       {sorted.length === 0 ? (
@@ -938,12 +938,12 @@ export const CalendarHeatmapGrid: React.FC<{
             const ratio = d.count / max;
             const bg =
               ratio > 0.75
-                ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
+                ? 'bg-[#0F766E] text-white border-[#0F766E]'
                 : ratio > 0.45
-                  ? 'bg-[#F06D6C] text-white border-[#E85A5A]'
+                  ? 'bg-[#14B8A6] text-white border-[#0D9488]'
                   : ratio > 0.15
-                    ? 'bg-[#FDE7E6] text-[#D94B5A] border-[#FBCFCB]'
-                    : 'bg-[#FFF2CC] text-[#111111] border-[#F5B942]';
+                    ? 'bg-[#CCFBF1] text-[#0F766E] border-[#99F6E4]'
+                    : 'bg-[#F5F7FB] text-[#172B4D] border-[#E2E8F0]';
             const [y, m, day] = d.date.split('-');
             return (
               <button
@@ -953,7 +953,7 @@ export const CalendarHeatmapGrid: React.FC<{
                 title={`${day}-${m}-${y}: ${d.count} records${d.valueLabel ? ` (${d.valueLabel})` : ''}`}
                 className={`p-1.5 rounded-lg border text-center transition-opacity hover:opacity-90 cursor-pointer tabular-nums ${bg}`}
               >
-                <div className="text-[10px] opacity-85">{day}/{m}</div>
+                <div className="text-[10px] opacity-80">{day}/{m}</div>
                 <div className="text-xs font-bold">{d.count}</div>
               </button>
             );
@@ -972,9 +972,9 @@ export const QualityScatterMatrix: React.FC<{
   height?: number;
   onPointClick?: (pt: any) => void;
 }> = ({ title, points, xLabel, yLabel, height = 300, onPointClick }) => (
-  <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-2 shadow-xs">
-    <div className="pb-2 border-b border-[#E5E7EB]">
-      <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+  <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-2">
+    <div className="pb-2 border-b border-[#E2E8F0]">
+      <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
     </div>
     {points.length === 0 ? (
       <div className="py-12 text-center text-xs text-[#64748B]">No scatter points available.</div>
@@ -982,31 +982,31 @@ export const QualityScatterMatrix: React.FC<{
       <div style={{ width: '100%', height }}>
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 12, right: 20, bottom: 22, left: 10 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
             <XAxis
               type="number"
               dataKey="x"
               name={xLabel}
               tick={{ fontSize: 10.5, fill: '#64748B' }}
-              label={{ value: xLabel, position: 'insideBottom', offset: -12, fontSize: 11, fill: '#262626', fontWeight: 600 }}
+              label={{ value: xLabel, position: 'insideBottom', offset: -12, fontSize: 11, fill: '#172B4D', fontWeight: 600 }}
             />
             <YAxis
               type="number"
               dataKey="y"
               name={yLabel}
               tick={{ fontSize: 10.5, fill: '#64748B' }}
-              label={{ value: yLabel, angle: -90, position: 'insideLeft', fontSize: 11, fill: '#262626', fontWeight: 600 }}
+              label={{ value: yLabel, angle: -90, position: 'insideLeft', fontSize: 11, fill: '#172B4D', fontWeight: 600 }}
             />
             <ZAxis type="number" dataKey="z" range={[60, 380]} />
             <Tooltip
-              cursor={{ strokeDasharray: '3 3', stroke: '#D94B5A' }}
+              cursor={{ strokeDasharray: '3 3' }}
               wrapperStyle={{ pointerEvents: 'none', zIndex: 40 }}
               content={({ active, payload }) => {
                 if (!active || !payload || !payload.length) return null;
                 const pt = payload[0].payload;
                 return (
-                  <div className="bg-[#171717] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-[#D94B5A] tabular-nums space-y-1">
-                    <div className="font-bold text-[#FFE08A]">{pt.name}</div>
+                  <div className="bg-[#102A43] text-white rounded-lg px-3 py-2 text-xs shadow-lg border border-slate-700 tabular-nums space-y-1">
+                    <div className="font-bold">{pt.name}</div>
                     <div>{xLabel}: {Number(pt.x).toFixed(2)}</div>
                     <div>{yLabel}: {Number(pt.y).toFixed(2)}</div>
                   </div>
@@ -1015,7 +1015,7 @@ export const QualityScatterMatrix: React.FC<{
             />
             <Scatter
               data={points}
-              fill="#D94B5A"
+              fill="#0F766E"
               isAnimationActive={false}
               onClick={(entry: any) => {
                 const pt = entry?.payload || entry;
@@ -1024,7 +1024,7 @@ export const QualityScatterMatrix: React.FC<{
               className={onPointClick ? 'cursor-pointer' : undefined}
             >
               {points.map((p, i) => (
-                <Cell key={`sc-${i}`} fill={p.color || '#D94B5A'} />
+                <Cell key={`sc-${i}`} fill={p.color || '#0F766E'} />
               ))}
             </Scatter>
           </ScatterChart>
@@ -1049,9 +1049,9 @@ export const MatrixHeatmapGrid: React.FC<{
   const maxVal = useMemo(() => Math.max(1, ...cells.map(c => c.value)), [cells]);
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3 shadow-xs">
-      <div className="pb-2 border-b border-[#E5E7EB] flex items-center justify-between">
-        <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+      <div className="pb-2 border-b border-[#E2E8F0] flex items-center justify-between">
+        <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
       </div>
       {rows.length === 0 || cols.length === 0 ? (
         <div className="py-10 text-center text-xs text-[#64748B]">No matrix data available.</div>
@@ -1060,27 +1060,27 @@ export const MatrixHeatmapGrid: React.FC<{
           <table className="clean-print-table w-full border-collapse text-xs">
             <thead>
               <tr>
-                <th className="p-2 text-left bg-[#FDE7E6] text-[#111111] font-bold border-b-2 border-[#FBCFCB] rounded-tl-md">Entity</th>
+                <th className="p-2 text-left bg-[#102A43] text-white font-semibold rounded-tl-md">Entity</th>
                 {cols.map(c => (
-                  <th key={c} className="p-2 text-center bg-[#FDE7E6] text-[#111111] font-bold border-b-2 border-[#FBCFCB] whitespace-nowrap">
+                  <th key={c} className="p-2 text-center bg-[#102A43] text-white font-semibold whitespace-nowrap">
                     {c}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
+            <tbody className="divide-y divide-[#E2E8F0]">
               {rows.map(r => (
-                <tr key={r} className="hover:bg-[#FFF2CC] transition-colors">
-                  <td className="p-2 font-semibold text-[#111111] whitespace-nowrap">{r}</td>
+                <tr key={r}>
+                  <td className="p-2 font-semibold text-[#172B4D] whitespace-nowrap">{r}</td>
                   {cols.map(c => {
                     const cell = map.get(`${r}__${c}`);
                     const val = cell?.value || 0;
                     const ratio = val > 0 ? val / maxVal : 0;
                     const bg =
                       val <= 0
-                        ? '#FFFCFB'
-                        : `rgba(217, 75, 90, ${(0.14 + ratio * 0.78).toFixed(2)})`;
-                    const fg = ratio > 0.52 ? '#FFFFFF' : '#111111';
+                        ? '#F8FAFC'
+                        : `rgba(15, 118, 110, ${(0.14 + ratio * 0.78).toFixed(2)})`;
+                    const fg = ratio > 0.52 ? '#FFFFFF' : '#172B4D';
                     return (
                       <td key={c} className="p-1 text-center">
                         <button

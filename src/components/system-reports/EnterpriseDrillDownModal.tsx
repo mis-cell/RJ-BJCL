@@ -165,10 +165,10 @@ interface EnterpriseDrillDownModalProps {
 const norm = (s?: string): string => String(s || '').trim().toUpperCase();
 
 const ratingBadgeClass = (tier: string): string => {
-  if (tier === 'Excellent') return 'bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]';
-  if (tier === 'Good') return 'bg-[#FDE7E6] text-[#D94B5A] border border-[#FBCFCB]';
-  if (tier === 'Watch') return 'bg-[#FFF2CC] text-[#92400E] border border-[#F5B942]';
-  return 'bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]';
+  if (tier === 'Excellent') return 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]';
+  if (tier === 'Good') return 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]';
+  if (tier === 'Watch') return 'bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]';
+  return 'bg-[#FEE2E2] text-[#E5484D] border border-[#FECACA]';
 };
 
 export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> = ({
@@ -419,8 +419,8 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           gradeOptions: grades,
           exportFileName: `${rr.key}_associated_brokers`,
           extraContent: assocInfo && assocInfo.subBrokers.length > 0 ? (
-            <div className="text-xs text-[#404040] px-1">
-              Mapped Associated Brokers ({assocInfo.subBrokers.length}): <span className="font-semibold text-[#111111]">{assocInfo.subBrokers.join(', ')}</span>
+            <div className="text-xs text-[#64748B] px-1">
+              Mapped Associated Brokers ({assocInfo.subBrokers.length}): <span className="font-semibold text-[#172B4D]">{assocInfo.subBrokers.join(', ')}</span>
             </div>
           ) : undefined
         };
@@ -1116,7 +1116,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#171717]/60 flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
       <div
@@ -1126,22 +1126,22 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         className={
           isFullScreen
             ? 'absolute inset-0 bg-[#FFFFFF] flex flex-col overflow-hidden'
-            : 'bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl shadow-2xl w-[94vw] h-[90vh] flex flex-col overflow-hidden'
+            : 'bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl shadow-2xl w-[94vw] h-[90vh] flex flex-col overflow-hidden'
         }
       >
         {/* Modal Header */}
-        <div className="px-5 py-3.5 bg-gradient-to-r from-[#E85A5A] to-[#D94B5A] text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 bg-[#102A43] text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-white/85 mb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300 mb-0.5">
               <span>Report</span>
               {stack.map((node, idx) => (
                 <React.Fragment key={`${node.type}-${idx}`}>
-                  <ChevronRight className="w-3 h-3 text-white/70" />
+                  <ChevronRight className="w-3 h-3 text-slate-400" />
                   <button
                     type="button"
                     onClick={() => onPopToIndex(idx)}
                     className={`hover:text-white cursor-pointer truncate max-w-[210px] ${
-                      idx === stack.length - 1 ? 'text-[#FFE08A] font-bold' : ''
+                      idx === stack.length - 1 ? 'text-[#5EEAD4] font-semibold' : ''
                     }`}
                   >
                     {node.title.split('—')[0].trim()}
@@ -1151,7 +1151,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
             </div>
             <h3 className="text-base font-bold text-white tracking-tight truncate">{current.title}</h3>
             {current.reportingPeriod && (
-              <div className="text-xs text-white/90">{current.reportingPeriod}</div>
+              <div className="text-xs text-slate-300">{current.reportingPeriod}</div>
             )}
           </div>
 
@@ -1162,7 +1162,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                 exportReportToExcel(viewModel.exportFileName, exportMeta, viewModel.columns, viewModel.rows)
               }
               disabled={viewModel.rows.length === 0}
-              className="px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#FFF2CC] text-[#166534] border border-[#86EFAC] text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="px-2.5 py-1.5 bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Excel</span>
@@ -1173,7 +1173,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                 exportReportToPDF(viewModel.exportFileName, exportMeta, viewModel.columns, viewModel.rows)
               }
               disabled={viewModel.rows.length === 0}
-              className="px-2.5 py-1.5 bg-[#FFF2CC] hover:bg-[#FFE08A] text-[#111111] border border-[#F5B942] text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>PDF</span>
@@ -1182,7 +1182,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
               type="button"
               onClick={() => printReportTable(exportMeta, viewModel.columns, viewModel.rows)}
               disabled={viewModel.rows.length === 0}
-              className="px-2.5 py-1.5 bg-[#FFFFFF]/15 hover:bg-[#FFFFFF]/25 text-white border border-white/30 text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -1190,7 +1190,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
             <button
               type="button"
               onClick={() => setIsFullScreen(fs => !fs)}
-              className="p-1.5 bg-[#FFFFFF]/15 hover:bg-[#FFFFFF]/25 text-white border border-white/30 rounded-lg cursor-pointer"
+              className="p-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg cursor-pointer"
               title={isFullScreen ? 'Exit Full Screen' : 'Full Screen'}
             >
               {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -1198,7 +1198,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 bg-[#171717]/25 hover:bg-[#171717]/45 text-white border border-white/30 rounded-lg cursor-pointer"
+              className="p-1.5 bg-slate-800 hover:bg-[#E5484D] text-white rounded-lg cursor-pointer"
               title="Close"
             >
               <X className="w-4 h-4" />
@@ -1208,18 +1208,18 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
 
         {/* Summary KPI Strip */}
         {viewModel.summaryCards.length > 0 && (
-          <div className="px-5 py-3 bg-[#FFFCFB] border-b border-[#E5E7EB] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0">
+          <div className="px-5 py-3 bg-[#F5F7FB] border-b border-[#E2E8F0] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0">
             {viewModel.summaryCards.map(card => {
               const isTier = ['Excellent', 'Good', 'Watch', 'Poor'].includes(card.value);
               return (
                 <div
                   key={card.label}
                   onClick={card.onClick}
-                  className={`border rounded-lg px-3 py-2 transition-colors ${
+                  className={`bg-[#FFFFFF] border rounded-lg px-3 py-2 transition-colors ${
                     card.active
-                      ? 'border-[#D94B5A] bg-[#FDE7E6]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF]'
-                  } ${card.onClick ? 'cursor-pointer hover:border-[#D94B5A]' : ''}`}
+                      ? 'border-[#0F766E] bg-[#E8F5F3]'
+                      : 'border-[#E2E8F0]'
+                  } ${card.onClick ? 'cursor-pointer hover:border-[#0F766E]' : ''}`}
                 >
                   <div className="text-[11px] font-medium text-[#64748B] truncate">{card.label}</div>
                   <div className="mt-0.5 tabular-nums">
@@ -1228,7 +1228,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                         {card.value}
                       </span>
                     ) : (
-                      <span className="text-sm font-bold text-[#111111]">{card.value}</span>
+                      <span className="text-sm font-bold text-[#102A43]">{card.value}</span>
                     )}
                   </div>
                 </div>
@@ -1239,7 +1239,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
 
         {/* 5 Tabs for Broker Performance Popup */}
         {current.type === 'broker_performance' && (
-          <div className="px-5 py-2 bg-[#FFFFFF] border-b border-[#E5E7EB] flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="px-5 py-2 bg-[#FFFFFF] border-b border-[#E2E8F0] flex flex-wrap items-center gap-1.5 shrink-0">
             {(
               [
                 { id: 'mr_wise', label: 'MR Wise Inspection Details' },
@@ -1255,8 +1255,8 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                 onClick={() => setPerfTab(tab.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   perfTab === tab.id
-                    ? 'bg-[#D94B5A] text-white'
-                    : 'bg-[#FFFCFB] border border-[#E5E7EB] text-[#404040] hover:bg-[#FFF2CC] hover:text-[#111111]'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-[#F5F7FB] text-[#64748B] hover:text-[#172B4D]'
                 }`}
               >
                 {tab.label}
@@ -1284,7 +1284,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                   <select
                     value={subSupplierFilter}
                     onChange={e => setSubSupplierFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#111111] max-w-[180px]"
+                    className="px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] max-w-[180px]"
                   >
                     <option value="">All Suppliers ({viewModel.supplierOptions.length})</option>
                     {viewModel.supplierOptions.map(s => (
@@ -1296,7 +1296,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                   <select
                     value={subGradeFilter}
                     onChange={e => setSubGradeFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#111111] max-w-[150px]"
+                    className="px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] max-w-[150px]"
                   >
                     <option value="">All Grades ({viewModel.gradeOptions.length})</option>
                     {viewModel.gradeOptions.map(g => (
@@ -1311,7 +1311,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
                       setSubSupplierFilter('');
                       setSubGradeFilter('');
                     }}
-                    className="px-2 py-1.5 text-xs border border-[#E5E7EB] rounded-lg text-[#404040] hover:bg-[#FFF2CC] hover:text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1.5 text-xs border border-[#E2E8F0] rounded-lg text-[#64748B] hover:text-[#172B4D] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Reset</span>
@@ -1323,11 +1323,11 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-[#FFFCFB] border-t border-[#E5E7EB] flex items-center justify-between shrink-0">
+        <div className="px-5 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={stack.length > 1 ? onBack : onClose}
-            className="px-3.5 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#262626] hover:bg-[#FFF2CC] hover:border-[#F5B942] inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] hover:bg-[#F5F7FB] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{stack.length > 1 ? 'Back' : 'Return to Report'}</span>
@@ -1336,7 +1336,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#D94B5A] text-white hover:bg-[#C43C4B] cursor-pointer"
+            className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#102A43] text-white hover:bg-[#1E3A5F] cursor-pointer"
           >
             Close
           </button>

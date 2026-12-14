@@ -168,30 +168,30 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
   if (subjectKey === 'favourites') {
     const favList = favourites.map(id => ALL_REPORTS_FLAT.find(r => r.id === id)).filter(Boolean);
     return (
-      <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-5 space-y-4">
-        <h3 className="text-sm font-bold text-[#171717] uppercase">Pinned Favourite Reports ({favList.length})</h3>
+      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+        <h3 className="text-sm font-bold text-[#102A43] uppercase">Pinned Favourite Reports ({favList.length})</h3>
         {favList.length === 0 ? (
           <div className="py-10 text-center text-xs text-[#64748B]">
-            Star any report from the top category strip to pin it here for quick access.
+            Star any report from the left menu to pin it here for quick access.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {favList.map(rep => rep && (
-              <div key={rep.id} className="border border-[#E5E7EB] rounded-xl p-3.5 flex items-center justify-between gap-2 hover:border-[#D94B5A] hover:bg-[#FFFCFB] transition-colors">
+              <div key={rep.id} className="border border-[#E2E8F0] rounded-xl p-3.5 flex items-center justify-between gap-2 hover:border-[#0F766E]">
                 <button
                   type="button"
                   onClick={() => onSelectStandardReport(rep.id)}
                   className="text-left flex-1 min-w-0 cursor-pointer"
                 >
-                  <div className="text-xs font-bold text-[#171717] truncate">{rep.title}</div>
+                  <div className="text-xs font-bold text-[#102A43] truncate">{rep.title}</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleFavourite(rep.id)}
-                  className="text-[#D69E18] cursor-pointer shrink-0"
+                  className="text-[#D97706] cursor-pointer shrink-0"
                   title="Remove favourite"
                 >
-                  <Star className="w-4 h-4 fill-[#D69E18]" />
+                  <Star className="w-4 h-4 fill-[#D97706]" />
                 </button>
               </div>
             ))}
@@ -203,13 +203,13 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
 
   if (subjectKey === 'saved') {
     return (
-      <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-5 space-y-4">
+      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#171717] uppercase">Saved Custom Reports ({savedDefs.length})</h3>
+          <h3 className="text-sm font-bold text-[#102A43] uppercase">Saved Custom Reports ({savedDefs.length})</h3>
           <button
             type="button"
             onClick={() => onSelectStandardReport('custom_builder')}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#D94B5A] hover:bg-[#C43C4B] text-white cursor-pointer"
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F766E] text-white cursor-pointer"
           >
             Open Builder
           </button>
@@ -221,10 +221,10 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {savedDefs.map(def => (
-              <div key={def.id} className="border border-[#E5E7EB] rounded-xl p-3.5 space-y-2 bg-[#FFFFFF]">
+              <div key={def.id} className="border border-[#E2E8F0] rounded-xl p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-xs font-bold text-[#171717]">{def.name}</div>
+                    <div className="text-xs font-bold text-[#102A43]">{def.name}</div>
                     <div className="text-[11px] text-[#64748B] mt-0.5">
                       {GROUP_DIMENSION_LABELS[def.dimension]} · Created {def.createdAt}
                     </div>
@@ -232,7 +232,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
                   <button
                     type="button"
                     onClick={() => handleDeleteSaved(def.id)}
-                    className="text-[#DC2626] hover:bg-[#FEE2E2] p-1 rounded cursor-pointer"
+                    className="text-[#E5484D] hover:bg-[#FEE2E2] p-1 rounded cursor-pointer"
                     title="Delete"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -246,7 +246,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
                     setChartMetric(def.metric);
                     onSelectStandardReport('custom_builder');
                   }}
-                  className="w-full py-1.5 text-xs font-semibold rounded-lg bg-[#FDE7E6] text-[#D94B5A] hover:bg-[#D94B5A] hover:text-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-1.5 text-xs font-semibold rounded-lg bg-[#E8F5F3] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3 h-3" />
                   <span>Run Report</span>
@@ -268,7 +268,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3">
+      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-3 flex-1">
             <div className="min-w-[200px]">
@@ -277,7 +277,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
                 type="text"
                 value={reportName}
                 onChange={e => setReportName(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs border border-[#E5E7EB] focus:border-[#D94B5A] focus:outline-none rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-3 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF]"
               />
             </div>
 
@@ -286,7 +286,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
               <select
                 value={dimension}
                 onChange={e => setDimension(e.target.value as ReportGroupDimension)}
-                className="px-3 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFCFB] text-[#171717]"
+                className="px-3 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#F5F7FB] text-[#102A43]"
               >
                 {(Object.keys(GROUP_DIMENSION_LABELS) as ReportGroupDimension[]).map(d => (
                   <option key={d} value={d}>{GROUP_DIMENSION_LABELS[d]}</option>
@@ -299,7 +299,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
               <select
                 value={chartMetric}
                 onChange={e => setChartMetric(e.target.value as CustomMetricKey)}
-                className="px-3 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFCFB] text-[#171717]"
+                className="px-3 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#F5F7FB] text-[#102A43]"
               >
                 {METRIC_OPTIONS.map(m => (
                   <option key={m.id} value={m.id}>{m.label}</option>
@@ -312,7 +312,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
             <button
               type="button"
               onClick={handleSave}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#D94B5A] hover:bg-[#C43C4B] text-white inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F766E] text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save Definition</span>
@@ -320,7 +320,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
             <button
               type="button"
               onClick={() => onSelectStandardReport('saved_reports')}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] hover:bg-[#FFF2CC] hover:border-[#F5B942] text-[#171717] inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E2E8F0] text-[#102A43] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>Saved ({formatCount(savedDefs.length)})</span>
@@ -328,7 +328,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
           </div>
         </div>
 
-        <div className="pt-2 border-t border-[#E5E7EB] flex flex-wrap items-center gap-1.5">
+        <div className="pt-2 border-t border-[#E2E8F0] flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-semibold text-[#64748B] mr-1">Columns:</span>
           {METRIC_OPTIONS.map(m => {
             const active = selectedMetrics.includes(m.id);
@@ -337,10 +337,8 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
                 key={m.id}
                 type="button"
                 onClick={() => toggleMetric(m.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md border cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[#FDE7E6] text-[#D94B5A] border-[#FBCFCB] font-semibold'
-                    : 'bg-[#FFFFFF] text-[#404040] border-[#E5E7EB] hover:bg-[#FFF2CC]'
+                className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
+                  active ? 'bg-[#E8F5F3] text-[#0F766E] border border-[#0F766E]/40' : 'bg-[#F5F7FB] text-[#64748B]'
                 }`}
               >
                 {m.label}
@@ -354,7 +352,7 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
         title={`${reportName} — ${GROUP_DIMENSION_LABELS[dimension]}`}
         data={grouped.map(g => ({ name: g.key, value: Number((g[chartMetric] || 0).toFixed(2)), payload: g }))}
         valueFormatter={fmtVal}
-        primaryColor="#D94B5A"
+        primaryColor="#2563EB"
         onBarClick={item =>
           item.payload &&
           onOpenDrillDown({

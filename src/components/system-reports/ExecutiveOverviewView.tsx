@@ -202,11 +202,11 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
     const weight = shortExcess.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0);
     const rate = shortExcess.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0);
     return [
-      { name: 'Moisture Deduction', value: moisture, color: '#D94B5A' },
-      { name: 'Grade Down Deduction', value: gradeDown, color: '#D69E18' },
-      { name: 'Dust / NCV / Quality', value: dustNcvOther, color: '#F06D6C' },
-      { name: 'Short Weight Deduction', value: weight, color: '#F5B942' },
-      { name: 'Rate Deduction', value: rate, color: '#DC2626' }
+      { name: 'Moisture Deduction', value: moisture, color: '#2563EB' },
+      { name: 'Grade Down Deduction', value: gradeDown, color: '#7C3AED' },
+      { name: 'Dust / NCV / Quality', value: dustNcvOther, color: '#0F766E' },
+      { name: 'Short Weight Deduction', value: weight, color: '#D97706' },
+      { name: 'Rate Deduction', value: rate, color: '#E5484D' }
     ];
   }, [millInsp, shortExcess]);
 
@@ -259,7 +259,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCount(kpis.totalPoCount),
       sub: `${formatCount(txns.length)} Order Lines`,
       icon: Briefcase,
-      accent: 'text-[#D94B5A] bg-[#FDE7E6]',
+      accent: 'text-[#2563EB] bg-[#EFF6FF]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -273,7 +273,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: `${formatQuantityMT(kpis.contractQty)} MT`,
       sub: 'Total Contracted Volume',
       icon: Package,
-      accent: 'text-[#D94B5A] bg-[#FDE7E6]',
+      accent: 'text-[#2563EB] bg-[#EFF6FF]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -287,7 +287,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: `${formatQuantityMT(kpis.receivedQty)} MT`,
       sub: `${formatCount(finalMrs.length)} Final Arrival MRs`,
       icon: Truck,
-      accent: 'text-[#166534] bg-[#DCFCE7]',
+      accent: 'text-[#0F766E] bg-[#E8F5F3]',
       onClick: () =>
         onOpenDrillDown({
           type: 'final_arrivals',
@@ -301,7 +301,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: `${formatQuantityMT(kpis.pendingMt)} MT`,
       sub: `${formatCount(actionPending.pendingArrivalTxns.length)} Pending POs`,
       icon: Clock,
-      accent: 'text-[#92400E] bg-[#FFF2CC]',
+      accent: 'text-[#D97706] bg-[#FEF3C7]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -315,7 +315,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatRateINR(kpis.weightedAvgRate),
       sub: 'Per Quintal',
       icon: TrendingUp,
-      accent: 'text-[#92400E] bg-[#FFF2CC]',
+      accent: 'text-[#4F46E5] bg-[#EEF2FF]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -329,7 +329,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.purchaseValue, financialUnit),
       sub: 'Gross Contract Value',
       icon: IndianRupee,
-      accent: 'text-[#D94B5A] bg-[#FDE7E6]',
+      accent: 'text-[#2563EB] bg-[#EFF6FF]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -346,7 +346,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.payableAmount, financialUnit),
       sub: `${formatCount(payOps.length)} Payment Vouchers`,
       icon: CreditCard,
-      accent: 'text-[#171717] bg-[#FFFCFB] border border-[#E5E7EB]',
+      accent: 'text-[#102A43] bg-[#F1F5F9]',
       onClick: () =>
         onOpenDrillDown({
           type: 'payment_vouchers',
@@ -360,7 +360,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.paymentMade, financialUnit),
       sub: 'Disbursed to Suppliers',
       icon: CheckCircle2,
-      accent: 'text-[#166534] bg-[#DCFCE7]',
+      accent: 'text-[#059669] bg-[#ECFDF5]',
       onClick: () =>
         onOpenDrillDown({
           type: 'payment_vouchers',
@@ -374,7 +374,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.outstandingPayment, financialUnit),
       sub: `${formatCount(actionPending.unpaidPayVouchers.length)} Unpaid Obligations`,
       icon: AlertTriangle,
-      accent: 'text-[#92400E] bg-[#FFF2CC]',
+      accent: 'text-[#D97706] bg-[#FEF3C7]',
       onClick: () =>
         onOpenDrillDown({
           type: 'payment_vouchers',
@@ -388,7 +388,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.totalPremium, financialUnit),
       sub: 'Quality / Grade Premium',
       icon: Percent,
-      accent: 'text-[#92400E] bg-[#FFF2CC]',
+      accent: 'text-[#4F46E5] bg-[#EEF2FF]',
       onClick: () =>
         onOpenDrillDown({
           type: 'payment_vouchers',
@@ -402,7 +402,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.totalDeduction, financialUnit),
       sub: 'Quality + Short/Excess',
       icon: ShieldAlert,
-      accent: 'text-[#991B1B] bg-[#FEE2E2]',
+      accent: 'text-[#E5484D] bg-[#FEE2E2]',
       onClick: () =>
         onOpenDrillDown({
           type: 'moisture_detail',
@@ -416,7 +416,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       value: formatCurrencyINR(kpis.effectivePurchaseCost, financialUnit),
       sub: 'Purchase + Premium − Deduction',
       icon: Award,
-      accent: 'text-[#D94B5A] bg-[#FDE7E6]',
+      accent: 'text-[#0F766E] bg-[#E8F5F3]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -432,6 +432,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: '1. Sauda',
       count: new Set(txns.map(t => t.saudaNo).filter(s => s && s !== '-')).size,
       sub: 'Contracts',
+      color: 'border-[#2563EB] text-[#2563EB]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -444,6 +445,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: '2. Purchase Order',
       count: kpis.totalPoCount,
       sub: `${formatQuantityMT(kpis.contractQty, 1)} MT`,
+      color: 'border-[#4F46E5] text-[#4F46E5]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -456,6 +458,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: '3. Arrival (MR)',
       count: finalMrs.length,
       sub: `${formatQuantityMT(kpis.receivedQty, 1)} MT`,
+      color: 'border-[#0F766E] text-[#0F766E]',
       onClick: () =>
         onOpenDrillDown({
           type: 'final_arrivals',
@@ -468,6 +471,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: '4. Mill Inspection',
       count: millInsp.length,
       sub: `${formatQuantityMT(millInsp.reduce((s, m) => s + m.receivedMt, 0), 1)} MT`,
+      color: 'border-[#7C3AED] text-[#7C3AED]',
       onClick: () =>
         onOpenDrillDown({
           type: 'moisture_detail',
@@ -480,6 +484,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: '5. Payment',
       count: payOps.length,
       sub: formatCurrencyINR(kpis.paymentMade, financialUnit),
+      color: 'border-[#059669] text-[#059669]',
       onClick: () =>
         onOpenDrillDown({
           type: 'payment_vouchers',
@@ -492,6 +497,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: '6. Settlement',
       count: settlements.length,
       sub: formatCurrencyINR(settlements.reduce((s, st) => s + st.netPayableAmt, 0), financialUnit),
+      color: 'border-[#102A43] text-[#102A43]',
       onClick: () =>
         onOpenDrillDown({
           type: 'settlement_mrs',
@@ -507,7 +513,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Overdue Purchase Orders',
       count: formatCount(kpis.overdueCount),
       detail: `${formatQuantityMT(kpis.overdueMt)} MT`,
-      tone: 'text-[#DC2626]',
+      tone: 'text-[#E5484D]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -520,7 +526,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Pending Arrival',
       count: formatCount(actionPending.pendingArrivalTxns.length),
       detail: `${formatQuantityMT(actionPending.pendingArrivalMt)} MT`,
-      tone: 'text-[#D69E18]',
+      tone: 'text-[#D97706]',
       onClick: () =>
         onOpenDrillDown({
           type: 'transactions',
@@ -533,7 +539,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Pending Inspection',
       count: formatCount(actionPending.pendingInspMrs.length),
       detail: `${formatCount(tempArrivals.filter(t => !t.isPromoted).length)} In-Transit`,
-      tone: 'text-[#D69E18]',
+      tone: 'text-[#D97706]',
       onClick: () =>
         onOpenDrillDown({
           type: 'final_arrivals',
@@ -546,7 +552,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Pending Advance',
       count: formatCount(actionPending.unpaidAdvMrs.length),
       detail: formatCurrencyINR(actionPending.unpaidAdvAmt, financialUnit),
-      tone: 'text-[#D94B5A]',
+      tone: 'text-[#2563EB]',
       onClick: () =>
         onOpenDrillDown({
           type: 'advance_mrs',
@@ -559,7 +565,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Pending Payment',
       count: formatCount(actionPending.unpaidPayVouchers.length),
       detail: formatCurrencyINR(actionPending.unpaidPayAmt, financialUnit),
-      tone: 'text-[#D69E18]',
+      tone: 'text-[#D97706]',
       onClick: () =>
         onOpenDrillDown({
           type: 'payment_vouchers',
@@ -572,7 +578,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Pending Settlement',
       count: formatCount(actionPending.pendingSettInsp.length),
       detail: 'Unsettled Inspected MRs',
-      tone: 'text-[#D94B5A]',
+      tone: 'text-[#7C3AED]',
       onClick: () =>
         onOpenDrillDown({
           type: 'moisture_detail',
@@ -585,7 +591,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       label: 'Unresolved Mismatch',
       count: formatCount(actionPending.exceptions.length),
       detail: 'Audit Exceptions',
-      tone: 'text-[#DC2626]',
+      tone: 'text-[#E5484D]',
       onClick: () =>
         onOpenDrillDown({
           type: 'audit_exceptions',
@@ -609,7 +615,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
+              className="bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#0F766E] rounded-xl p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#64748B] truncate">{card.label}</span>
@@ -617,7 +623,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
                   <Icon className="w-3.5 h-3.5" />
                 </span>
               </div>
-              <div className="text-[22px] font-bold text-[#171717] tabular-nums leading-tight truncate">
+              <div className="text-[22px] font-bold text-[#102A43] tabular-nums leading-tight truncate">
                 {card.value}
               </div>
               <div className="text-[11px] text-[#64748B] tabular-nums truncate">{card.sub}</div>
@@ -635,7 +641,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
+              className="bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#0F766E] rounded-xl p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#64748B] truncate">{card.label}</span>
@@ -643,7 +649,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
                   <Icon className="w-3.5 h-3.5" />
                 </span>
               </div>
-              <div className="text-[22px] font-bold text-[#171717] tabular-nums leading-tight truncate">
+              <div className="text-[22px] font-bold text-[#102A43] tabular-nums leading-tight truncate">
                 {card.value}
               </div>
               <div className="text-[11px] text-[#64748B] tabular-nums truncate">{card.sub}</div>
@@ -660,8 +666,8 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             data={monthlyProcurement}
             xKey="monthLabel"
             series={[
-              { dataKey: 'purchaseMt', label: 'Purchase MT', color: '#D94B5A' },
-              { dataKey: 'receivedMt', label: 'Received MT', color: '#D69E18' }
+              { dataKey: 'purchaseMt', label: 'Purchase MT', color: '#2563EB' },
+              { dataKey: 'receivedMt', label: 'Received MT', color: '#0F766E' }
             ]}
             valueFormatter={(v) => `${formatQuantityMT(v)} MT`}
             yAxisFormatter={(v) => `${v} MT`}
@@ -743,8 +749,8 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           xKey="monthLabel"
           stacked
           series={[
-            { dataKey: 'paid', label: 'Payment Made', color: '#16A34A' },
-            { dataKey: 'outstanding', label: 'Outstanding Payable', color: '#D94B5A' }
+            { dataKey: 'paid', label: 'Payment Made', color: '#059669' },
+            { dataKey: 'outstanding', label: 'Outstanding Payable', color: '#D97706' }
           ]}
           valueFormatter={(v) => formatCurrencyINR(v, financialUnit)}
           yAxisFormatter={(v) => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
@@ -802,8 +808,8 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       </div>
 
       {/* ROW 6 — PROCUREMENT LIFECYCLE */}
-      <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3">
-        <h3 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">
+      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+        <h3 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">
           Procurement Lifecycle
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -812,15 +818,15 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
               key={st.label}
               type="button"
               onClick={st.onClick}
-              className="relative bg-[#FFFCFB] hover:bg-[#FDE7E6] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-3 text-left transition-colors cursor-pointer"
+              className="relative bg-[#F5F7FB] hover:bg-[#E8F5F3] border border-[#E2E8F0] hover:border-[#0F766E] rounded-xl p-3 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-xs font-bold text-[#171717]">{st.label}</span>
+                <span className="text-xs font-bold text-[#102A43]">{st.label}</span>
                 {idx < lifecycleStages.length - 1 && (
                   <ArrowRight className="w-3.5 h-3.5 text-[#64748B] hidden xl:block" />
                 )}
               </div>
-              <div className="text-xl font-bold text-[#D94B5A] tabular-nums mt-1">
+              <div className="text-xl font-bold text-[#0F766E] tabular-nums mt-1">
                 {formatCount(st.count)}
               </div>
               <div className="text-[11px] text-[#64748B] tabular-nums truncate mt-0.5">{st.sub}</div>
@@ -830,8 +836,8 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       </div>
 
       {/* ROW 7 — ACTION REQUIRED */}
-      <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-3">
-        <h3 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">
+      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+        <h3 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">
           Action Required
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2.5">
@@ -840,11 +846,11 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
               key={ac.label}
               type="button"
               onClick={ac.onClick}
-              className="bg-[#FFFCFB] hover:bg-[#FFF2CC] border border-[#E5E7EB] hover:border-[#F5B942] rounded-xl p-3 text-left transition-colors cursor-pointer"
+              className="bg-[#F8FAFC] hover:bg-[#E8F5F3] border border-[#E2E8F0] hover:border-[#0F766E] rounded-xl p-3 text-left transition-colors cursor-pointer"
             >
               <div className="text-[11px] font-semibold text-[#64748B] truncate">{ac.label}</div>
               <div className={`text-xl font-bold tabular-nums mt-1 ${ac.tone}`}>{ac.count}</div>
-              <div className="text-[11px] text-[#262626] tabular-nums truncate mt-0.5">{ac.detail}</div>
+              <div className="text-[11px] text-[#172B4D] tabular-nums truncate mt-0.5">{ac.detail}</div>
             </button>
           ))}
         </div>

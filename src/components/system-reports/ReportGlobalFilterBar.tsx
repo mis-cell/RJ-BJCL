@@ -99,7 +99,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
   ).length;
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5 space-y-3 shadow-xs">
+    <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-3.5 space-y-3">
       {/* Row 1: Quick Date Presets + Group By */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
         {hasKey('dateRange') || hasKey('financialYear') ? (
@@ -111,10 +111,10 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
                   key={p.id}
                   type="button"
                   onClick={() => applyPreset(p.id)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                      : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
+                      ? 'bg-[#102A43] text-white'
+                      : 'bg-[#F5F7FB] text-[#64748B] hover:text-[#172B4D]'
                   }`}
                 >
                   {p.label}
@@ -128,14 +128,14 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
         {allowedGroupBy.length > 0 && (
           <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#404040]">
-              <Layers className="w-3.5 h-3.5 text-[#D94B5A]" />
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748B]">
+              <Layers className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Group By:</span>
             </span>
             <select
               value={activeGroupBy}
               onChange={e => onGroupByChange(e.target.value as ReportGroupDimension)}
-              className="px-2.5 py-1.5 text-xs font-semibold border border-[#FBCFCB] rounded-lg bg-[#FDE7E6] text-[#D94B5A] cursor-pointer"
+              className="px-2.5 py-1.5 text-xs font-semibold border border-[#0F766E]/40 rounded-lg bg-[#E8F5F3] text-[#0F766E] cursor-pointer"
             >
               {allowedGroupBy.map(dim => (
                 <option key={dim} value={dim}>
@@ -150,7 +150,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
       {/* Row 2: Primary Contextual Filters */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
         <div>
-          <label className="block text-[11px] font-semibold text-[#404040] mb-1">Search</label>
+          <label className="block text-[11px] font-medium text-[#64748B] mb-1">Search</label>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -158,13 +158,13 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
               value={filters.searchQuery || ''}
               onChange={e => onFilterChange({ ...filters, searchQuery: e.target.value || undefined })}
               placeholder="Broker, Supplier, PO, MR..."
-              className="w-full pl-8 pr-7 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+              className="w-full pl-8 pr-7 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
             />
             {filters.searchQuery && (
               <button
                 type="button"
                 onClick={() => onFilterChange({ ...filters, searchQuery: undefined })}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#D94B5A] cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#172B4D] cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -174,7 +174,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
         {hasKey('financialYear') && (
           <div>
-            <label className="block text-[11px] font-semibold text-[#404040] mb-1">Financial Year</label>
+            <label className="block text-[11px] font-medium text-[#64748B] mb-1">Financial Year</label>
             <select
               value={filters.financialYear || ''}
               onChange={e =>
@@ -184,7 +184,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
                   financialYear: e.target.value || undefined
                 })
               }
-              className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+              className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
             >
               <option value="">All Financial Years</option>
               {masterLists.financialYears.map(fy => (
@@ -199,7 +199,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
         {hasKey('dateRange') && (
           <>
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">From Date</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">From Date</label>
               <input
                 type="date"
                 value={filters.dateFrom || ''}
@@ -210,11 +210,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
                     dateFrom: e.target.value || undefined
                   })
                 }
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">To Date</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">To Date</label>
               <input
                 type="date"
                 value={filters.dateTo || ''}
@@ -225,7 +225,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
                     dateTo: e.target.value || undefined
                   })
                 }
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               />
             </div>
           </>
@@ -233,11 +233,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
         {hasKey('broker') && (
           <div>
-            <label className="block text-[11px] font-semibold text-[#404040] mb-1">Master Broker</label>
+            <label className="block text-[11px] font-medium text-[#64748B] mb-1">Master Broker</label>
             <select
               value={filters.broker || ''}
               onChange={e => onFilterChange({ ...filters, broker: e.target.value || undefined })}
-              className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+              className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
             >
               <option value="">All Master Brokers ({masterLists.brokers.length})</option>
               {masterLists.brokers.map(b => (
@@ -249,11 +249,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
         {hasKey('supplier') && (
           <div>
-            <label className="block text-[11px] font-semibold text-[#404040] mb-1">Supplier</label>
+            <label className="block text-[11px] font-medium text-[#64748B] mb-1">Supplier</label>
             <select
               value={filters.supplier || ''}
               onChange={e => onFilterChange({ ...filters, supplier: e.target.value || undefined })}
-              className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+              className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
             >
               <option value="">All Suppliers ({masterLists.suppliers.length})</option>
               {masterLists.suppliers.map(s => (
@@ -265,15 +265,15 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
       </div>
 
       {/* Row 3: Advanced Toggle & Reset */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E5E7EB]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E2E8F0]/70">
         <div className="flex flex-wrap items-center gap-2">
           {advancedKeysPresent && (
             <button
               type="button"
               onClick={() => setShowAdvanced(s => !s)}
-              className="px-2.5 py-1 text-xs font-semibold text-[#D94B5A] bg-[#FDE7E6] border border-[#FBCFCB] hover:bg-[#FBCFCB] rounded-md inline-flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2.5 py-1 text-xs font-semibold text-[#0F766E] hover:bg-[#E8F5F3] rounded-md inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>More Business Filters</span>
+              <span>Advanced Filters</span>
               {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           )}
@@ -281,7 +281,7 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
             <button
               type="button"
               onClick={onReset}
-              className="px-2.5 py-1 text-xs font-semibold text-[#991B1B] bg-[#FEE2E2] hover:bg-[#FECACA] rounded-md inline-flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2.5 py-1 text-xs font-semibold text-[#E5484D] hover:bg-[#FEE2E2] rounded-md inline-flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Filters ({activeFilterCount})</span>
@@ -292,14 +292,14 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
       {/* Collapsible Advanced Filters */}
       {showAdvanced && advancedKeysPresent && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-[#E5E7EB]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-[#E2E8F0]">
           {hasKey('individualBroker') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Associated Broker</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Associated Broker</label>
               <select
                 value={filters.individualBroker || ''}
                 onChange={e => onFilterChange({ ...filters, individualBroker: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Associated Brokers</option>
                 {(masterLists.individualBrokers || []).map(ib => (
@@ -311,11 +311,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('area') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Area</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Area</label>
               <select
                 value={filters.area || ''}
                 onChange={e => onFilterChange({ ...filters, area: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Areas ({masterLists.areas.length})</option>
                 {masterLists.areas.map(a => (
@@ -327,11 +327,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('agency') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Agency</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Agency</label>
               <select
                 value={filters.agency || ''}
                 onChange={e => onFilterChange({ ...filters, agency: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Agencies ({masterLists.agencies.length})</option>
                 {masterLists.agencies.map(a => (
@@ -343,11 +343,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('grade') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Grade</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Grade</label>
               <select
                 value={filters.grade || ''}
                 onChange={e => onFilterChange({ ...filters, grade: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Grades ({masterLists.grades.length})</option>
                 {masterLists.grades.map(g => (
@@ -359,63 +359,63 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('sauda') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Sauda No</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Sauda No</label>
               <input
                 type="text"
                 value={filters.sauda || ''}
                 onChange={e => onFilterChange({ ...filters, sauda: e.target.value || undefined })}
                 placeholder="Filter Sauda No..."
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               />
             </div>
           )}
 
           {hasKey('po') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">PO Number</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">PO Number</label>
               <input
                 type="text"
                 value={filters.po || ''}
                 onChange={e => onFilterChange({ ...filters, po: e.target.value || undefined })}
                 placeholder="Filter PO No..."
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               />
             </div>
           )}
 
           {hasKey('mrNo') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">MR Number</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">MR Number</label>
               <input
                 type="text"
                 value={filters.mrNo || ''}
                 onChange={e => onFilterChange({ ...filters, mrNo: e.target.value || undefined })}
                 placeholder="Filter MR No..."
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               />
             </div>
           )}
 
           {hasKey('voucherNo') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Voucher No</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Voucher No</label>
               <input
                 type="text"
                 value={filters.voucherNo || ''}
                 onChange={e => onFilterChange({ ...filters, voucherNo: e.target.value || undefined })}
                 placeholder="Filter Voucher..."
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               />
             </div>
           )}
 
           {hasKey('paymentStatus') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Payment Status</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Payment Status</label>
               <select
                 value={filters.paymentStatus || ''}
                 onChange={e => onFilterChange({ ...filters, paymentStatus: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Payment Statuses</option>
                 <option value="PAID">Paid</option>
@@ -427,11 +427,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('settlementStatus') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Settlement Status</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Settlement Status</label>
               <select
                 value={filters.settlementStatus || ''}
                 onChange={e => onFilterChange({ ...filters, settlementStatus: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Settlement Statuses</option>
                 <option value="SETTLED">Settled</option>
@@ -442,11 +442,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('deductionType') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Deduction Type</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Deduction Type</label>
               <select
                 value={filters.deductionType || ''}
                 onChange={e => onFilterChange({ ...filters, deductionType: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Deduction Types</option>
                 <option value="Moisture">Moisture</option>
@@ -461,11 +461,11 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
           {hasKey('rating') && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#404040] mb-1">Rating Tier</label>
+              <label className="block text-[11px] font-medium text-[#64748B] mb-1">Rating Tier</label>
               <select
                 value={filters.rating || ''}
                 onChange={e => onFilterChange({ ...filters, rating: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-[#FFFFFF] text-[#111111]"
+                className="w-full px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D]"
               >
                 <option value="">All Ratings</option>
                 <option value="Excellent">Excellent (85+)</option>

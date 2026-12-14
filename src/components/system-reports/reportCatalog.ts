@@ -5,7 +5,6 @@ export type ReportWorkspaceType =
   | 'broker_ranking'
   | 'management_comparison'
   | 'subject_analytics'
-  | 'operational_report'
   | 'exception_audit'
   | 'custom_builder';
 
@@ -210,7 +209,7 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'sauda_wise', categoryId: 'purchase', title: 'Sauda Wise Report', workspace: 'subject_analytics', subjectKey: 'sauda_wise', allowedGroupBy: ['saudaNo', 'broker', 'supplier', 'month'], defaultGroupBy: 'saudaNo', filterKeys: CORE_FILTERS },
       { id: 'sauda_checkpoint', categoryId: 'purchase', title: 'Sauda Check Point Report', workspace: 'subject_analytics', subjectKey: 'sauda_checkpoint', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'po_register', categoryId: 'purchase', title: 'Purchase Order Register', workspace: 'subject_analytics', subjectKey: 'po_register', allowedGroupBy: ['poNo', 'broker', 'supplier', 'area', 'agency', 'grade', 'month'], defaultGroupBy: 'poNo', filterKeys: CORE_FILTERS },
-      { id: 'outstanding_po', categoryId: 'purchase', title: 'Outstanding P.O List', workspace: 'operational_report', subjectKey: 'outstanding_po', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: [...CORE_FILTERS, 'arrivalStatus'] },
+      { id: 'outstanding_po', categoryId: 'purchase', title: 'Outstanding P.O List', workspace: 'subject_analytics', subjectKey: 'outstanding_po', allowedGroupBy: ['broker', 'supplier', 'area', 'agency', 'grade', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: [...CORE_FILTERS, 'arrivalStatus'] },
       { id: 'purchase_qty_analysis', categoryId: 'purchase', title: 'Purchase Quantity Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_qty', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'purchase_value_analysis', categoryId: 'purchase', title: 'Purchase Value Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_value', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'purchase_rate_analysis', categoryId: 'purchase', title: 'Purchase Rate Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_rate', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'grade', filterKeys: CORE_FILTERS },
@@ -276,7 +275,7 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'grade_purchase', categoryId: 'grade_quality', title: 'Grade Wise Purchase', workspace: 'subject_analytics', subjectKey: 'purchase_summary', allowedGroupBy: ['grade', 'broker', 'area', 'agency', 'month'], defaultGroupBy: 'grade', filterKeys: CORE_FILTERS },
       { id: 'grade_arrival', categoryId: 'grade_quality', title: 'Grade Wise Arrival', workspace: 'subject_analytics', subjectKey: 'arrival_summary', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'grade', filterKeys: QUALITY_FILTERS },
       { id: 'grade_rate', categoryId: 'grade_quality', title: 'Grade Wise Rate', workspace: 'subject_analytics', subjectKey: 'purchase_rate', allowedGroupBy: ['grade', 'area', 'broker', 'month'], defaultGroupBy: 'grade', filterKeys: CORE_FILTERS },
-      { id: 'grade_down_wise', categoryId: 'grade_quality', title: 'Grade Down Wise Report', workspace: 'operational_report', subjectKey: 'grade_down_wise', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
+      { id: 'grade_down_wise', categoryId: 'grade_quality', title: 'Grade Down Report', workspace: 'subject_analytics', subjectKey: 'grade_down', allowedGroupBy: QUALITY_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'moisture_report', categoryId: 'grade_quality', title: 'Moisture Report', workspace: 'subject_analytics', subjectKey: 'moisture', allowedGroupBy: QUALITY_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'dust_report', categoryId: 'grade_quality', title: 'Dust Report', workspace: 'subject_analytics', subjectKey: 'dust', allowedGroupBy: QUALITY_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'ncv_report', categoryId: 'grade_quality', title: 'NCV Report', workspace: 'subject_analytics', subjectKey: 'ncv', allowedGroupBy: QUALITY_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
@@ -300,7 +299,7 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'pending_inspection', categoryId: 'arrival_delivery', title: 'Pending Inspection', workspace: 'subject_analytics', subjectKey: 'pending_inspection', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'in_transit_material', categoryId: 'arrival_delivery', title: 'In-Transit Material', workspace: 'subject_analytics', subjectKey: 'in_transit', allowedGroupBy: ['broker', 'supplier', 'area', 'grade', 'date'], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'delivery_delay', categoryId: 'arrival_delivery', title: 'Delivery Delay', workspace: 'subject_analytics', subjectKey: 'delivery_delay', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
-      { id: 'mr_delivery_claim', categoryId: 'arrival_delivery', title: 'MR Wise Delivery Claim', workspace: 'operational_report', subjectKey: 'mr_delivery_claim', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
+      { id: 'mr_delivery_claim', categoryId: 'arrival_delivery', title: 'MR Wise Delivery Claim', workspace: 'subject_analytics', subjectKey: 'delivery_claim', allowedGroupBy: ['broker', 'supplier', 'mrNo', 'poNo', 'month'], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'delivery_compliance', categoryId: 'arrival_delivery', title: 'Delivery Compliance', workspace: 'subject_analytics', subjectKey: 'delivery_delay', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'arrival_reconciliation', categoryId: 'arrival_delivery', title: 'Arrival Reconciliation', workspace: 'subject_analytics', subjectKey: 'arrival_summary', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS }
     ]
@@ -313,13 +312,13 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'purchase_value_summary', categoryId: 'financial', title: 'Purchase Value Summary', workspace: 'subject_analytics', subjectKey: 'purchase_value', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'payment_summary', categoryId: 'financial', title: 'Payment Summary', workspace: 'subject_analytics', subjectKey: 'payment_summary', allowedGroupBy: PAYMENT_DIMS, defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
       { id: 'payment_register', categoryId: 'financial', title: 'Payment Register', workspace: 'subject_analytics', subjectKey: 'payment_register', allowedGroupBy: PAYMENT_DIMS, defaultGroupBy: 'poNo', filterKeys: PAYMENT_FILTERS },
-      { id: 'mr_advance_eligible', categoryId: 'financial', title: 'MR Eligible for Advance', workspace: 'operational_report', subjectKey: 'mr_advance_eligible', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
+      { id: 'mr_advance_eligible', categoryId: 'financial', title: 'MR Eligible for Advance', workspace: 'subject_analytics', subjectKey: 'advance_report', allowedGroupBy: ['broker', 'supplier', 'mrNo', 'poNo', 'month'], defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
       { id: 'advance_payment', categoryId: 'financial', title: 'Advance Payment', workspace: 'subject_analytics', subjectKey: 'advance_report', allowedGroupBy: PAYMENT_DIMS, defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
       { id: 'outstanding_payment', categoryId: 'financial', title: 'Outstanding Payment', workspace: 'subject_analytics', subjectKey: 'outstanding_payment', allowedGroupBy: PAYMENT_DIMS, defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
       { id: 'settlement_register', categoryId: 'financial', title: 'Settlement Register', workspace: 'subject_analytics', subjectKey: 'settlement_report', allowedGroupBy: ['broker', 'supplier', 'mrNo', 'poNo', 'month'], defaultGroupBy: 'broker', filterKeys: [...PAYMENT_FILTERS, 'settlementStatus'] },
       { id: 'pending_settlement', categoryId: 'financial', title: 'Pending Settlement', workspace: 'subject_analytics', subjectKey: 'pending_settlement', allowedGroupBy: QUALITY_DIMS, defaultGroupBy: 'broker', filterKeys: [...QUALITY_FILTERS, 'settlementStatus'] },
       { id: 'premium_analysis', categoryId: 'financial', title: 'Premium Report', workspace: 'subject_analytics', subjectKey: 'premium_report', allowedGroupBy: PAYMENT_DIMS, defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
-      { id: 'mr_apmc_details', categoryId: 'financial', title: 'MR Wise APMC Details', workspace: 'operational_report', subjectKey: 'mr_apmc_details', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
+      { id: 'mr_apmc_details', categoryId: 'financial', title: 'MR Wise APMC Details', workspace: 'subject_analytics', subjectKey: 'apmc_report', allowedGroupBy: ['broker', 'supplier', 'mrNo', 'poNo', 'month'], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'effective_purchase_cost', categoryId: 'financial', title: 'Effective Purchase Cost', workspace: 'subject_analytics', subjectKey: 'effective_cost', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'financial_reconciliation', categoryId: 'financial', title: 'Financial Reconciliation', workspace: 'subject_analytics', subjectKey: 'effective_cost', allowedGroupBy: ['broker', 'supplier', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS }
     ]
@@ -329,7 +328,7 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
     code: '09',
     label: 'Deduction & Claim Reports',
     reports: [
-      { id: 'short_excess_deduction', categoryId: 'deduction_claim', title: 'Short & Excess Deduction', workspace: 'operational_report', subjectKey: 'short_excess_deduction', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
+      { id: 'short_excess_deduction', categoryId: 'deduction_claim', title: 'Short & Excess Deduction', workspace: 'subject_analytics', subjectKey: 'short_excess', allowedGroupBy: ['broker', 'supplier', 'area', 'agency', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'weight_deduction', categoryId: 'deduction_claim', title: 'Weight Deduction', workspace: 'subject_analytics', subjectKey: 'weight_deduction', allowedGroupBy: ['broker', 'supplier', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'rate_deduction', categoryId: 'deduction_claim', title: 'Rate Deduction', workspace: 'subject_analytics', subjectKey: 'rate_deduction', allowedGroupBy: ['broker', 'supplier', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'moisture_deduction', categoryId: 'deduction_claim', title: 'Moisture Deduction', workspace: 'subject_analytics', subjectKey: 'moisture', allowedGroupBy: QUALITY_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
@@ -407,13 +406,3 @@ export const GROUP_DIMENSION_LABELS: Record<ReportGroupDimension, string> = {
   poNo: 'PO Wise',
   mrNo: 'MR Wise'
 };
-
-export const OPERATIONS_REPORT_IDS: string[] = [
-  'outstanding_po',
-  'mr_advance_eligible',
-  'mr_apmc_details',
-  'mr_delivery_claim',
-  'short_excess_deduction',
-  'grade_down_wise',
-  'change_log'
-];

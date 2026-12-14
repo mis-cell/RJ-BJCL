@@ -176,15 +176,15 @@ export function EnterpriseDataTable<T = any>({
     <div
       className={
         isFullScreen
-          ? 'fixed inset-0 z-50 bg-[#FFFCFB] p-4 flex flex-col overflow-hidden'
-          : 'bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl overflow-hidden flex flex-col shadow-xs'
+          ? 'fixed inset-0 z-50 bg-[#FFFFFF] p-4 flex flex-col overflow-hidden'
+          : 'bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl overflow-hidden flex flex-col'
       }
     >
       {/* Top Toolbar */}
-      <div className="px-4 py-3 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 bg-[#FFFFFF]">
+      <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 bg-[#FFFFFF]">
         <div className="flex flex-wrap items-center gap-2">
           {title && (
-            <h4 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">{title}</h4>
+            <h4 className="text-[14px] font-bold text-[#102A43] uppercase tracking-tight">{title}</h4>
           )}
           <span className="text-xs text-[#64748B] tabular-nums">
             {formatCount(sortedRows.length)} Records
@@ -205,7 +205,7 @@ export function EnterpriseDataTable<T = any>({
                   setPage(1);
                 }}
                 placeholder="Search table..."
-                className="pl-8 pr-7 py-1.5 text-xs border border-[#E5E7EB] focus:border-[#D94B5A] focus:outline-none rounded-lg bg-[#FFFFFF] text-[#111111] w-48"
+                className="pl-8 pr-7 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] w-48"
               />
               {search && (
                 <button
@@ -214,7 +214,7 @@ export function EnterpriseDataTable<T = any>({
                     setSearch('');
                     setPage(1);
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#111111] cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#172B4D] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -229,7 +229,7 @@ export function EnterpriseDataTable<T = any>({
                 setSearch('');
                 setPage(1);
               }}
-              className="px-2.5 py-1.5 text-xs font-medium border border-[#E5E7EB] rounded-lg text-[#404040] hover:text-[#111111] hover:bg-[#FFF2CC] inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-lg text-[#64748B] hover:text-[#172B4D] inline-flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset</span>
@@ -241,24 +241,24 @@ export function EnterpriseDataTable<T = any>({
               <button
                 type="button"
                 onClick={() => setShowColMenu(s => !s)}
-                className="px-2.5 py-1.5 text-xs font-medium border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#262626] hover:bg-[#FFF2CC] hover:border-[#F5B942] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#172B4D] hover:bg-[#F5F7FB] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Columns className="w-3.5 h-3.5" />
                 <span>Columns</span>
               </button>
               {showColMenu && (
-                <div className="absolute right-0 mt-1 w-56 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl shadow-lg p-2 z-40 max-h-72 overflow-y-auto space-y-1">
+                <div className="absolute right-0 mt-1 w-56 bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl shadow-lg p-2 z-40 max-h-72 overflow-y-auto space-y-1">
                   {columns.map(col => (
                     <label
                       key={col.key}
-                      className="flex items-center gap-2 px-2 py-1 text-xs text-[#262626] hover:bg-[#FFF2CC] rounded cursor-pointer"
+                      className="flex items-center gap-2 px-2 py-1 text-xs text-[#172B4D] hover:bg-[#F5F7FB] rounded cursor-pointer"
                     >
                       <input
                         type="checkbox"
                         disabled={col.lockedVisible}
                         checked={col.lockedVisible || !hiddenCols.has(col.key)}
                         onChange={() => toggleCol(col.key)}
-                        className="accent-[#D94B5A]"
+                        className="accent-[#0F766E]"
                       />
                       <span className="truncate">{col.label}</span>
                     </label>
@@ -274,7 +274,7 @@ export function EnterpriseDataTable<T = any>({
                 type="button"
                 onClick={() => exportReportToExcel(exportFileName, activeMeta, activeExportCols, sortedRows)}
                 disabled={sortedRows.length === 0}
-                className="px-2.5 py-1.5 text-xs font-semibold border border-[#86EFAC] rounded-lg bg-[#DCFCE7] text-[#166534] hover:bg-[#BBF7D0] disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#0F766E] hover:bg-[#E8F5F3] disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 title="Export Excel"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -284,7 +284,7 @@ export function EnterpriseDataTable<T = any>({
                 type="button"
                 onClick={() => exportReportToPDF(exportFileName, activeMeta, activeExportCols, sortedRows)}
                 disabled={sortedRows.length === 0}
-                className="px-2.5 py-1.5 text-xs font-semibold border border-[#FBCFCB] rounded-lg bg-[#FDE7E6] text-[#D94B5A] hover:bg-[#FBCFCB] disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#2563EB] hover:bg-[#F5F7FB] disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 title="Export PDF"
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -294,7 +294,7 @@ export function EnterpriseDataTable<T = any>({
                 type="button"
                 onClick={() => printReportTable(activeMeta, activeExportCols, sortedRows)}
                 disabled={sortedRows.length === 0}
-                className="px-2.5 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#171717] hover:bg-[#FFF2CC] hover:border-[#F5B942] disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#102A43] hover:bg-[#F5F7FB] disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 title="Print A4"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -306,7 +306,7 @@ export function EnterpriseDataTable<T = any>({
           <button
             type="button"
             onClick={() => setIsFullScreen(f => !f)}
-            className="p-1.5 border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#171717] hover:bg-[#FFF2CC] hover:border-[#F5B942] cursor-pointer"
+            className="p-1.5 border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#102A43] hover:bg-[#F5F7FB] cursor-pointer"
             title={isFullScreen ? 'Exit Full Screen' : 'Full Screen Table'}
           >
             {isFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -336,7 +336,7 @@ export function EnterpriseDataTable<T = any>({
                     <th
                       key={col.key}
                       onClick={() => handleSort(col.key)}
-                      className={`px-3 py-2.5 bg-[#FDE7E6] text-[#111111] font-bold border-b-2 border-[#FBCFCB] whitespace-nowrap select-none cursor-pointer hover:bg-[#FBCFCB] transition-colors ${
+                      className={`px-3 py-2.5 bg-[#102A43] text-white font-semibold border-b border-slate-700 whitespace-nowrap select-none cursor-pointer hover:bg-[#1E3A5F] transition-colors ${
                         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
                       } ${col.widthClass || ''}`}
                     >
@@ -344,12 +344,12 @@ export function EnterpriseDataTable<T = any>({
                         <span>{col.label}</span>
                         {isSorted ? (
                           sortDir === 'asc' ? (
-                            <ArrowUp className="w-3 h-3 text-[#D94B5A]" />
+                            <ArrowUp className="w-3 h-3 text-[#5EEAD4]" />
                           ) : (
-                            <ArrowDown className="w-3 h-3 text-[#D94B5A]" />
+                            <ArrowDown className="w-3 h-3 text-[#5EEAD4]" />
                           )
                         ) : (
-                          <ArrowUpDown className="w-3 h-3 opacity-45 text-[#404040]" />
+                          <ArrowUpDown className="w-3 h-3 opacity-40" />
                         )}
                       </span>
                     </th>
@@ -358,7 +358,7 @@ export function EnterpriseDataTable<T = any>({
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-[#E5E7EB]">
+            <tbody className="divide-y divide-[#E2E8F0]">
               {pagedRows.map((row, pIdx) => {
                 const absIdx = (safePage - 1) * effectivePageSize + pIdx;
                 const rowKey = getRowKey ? getRowKey(row, absIdx) : `row-${absIdx}`;
@@ -368,8 +368,8 @@ export function EnterpriseDataTable<T = any>({
                     key={rowKey}
                     onClick={() => onRowClick && onRowClick(row)}
                     className={`${
-                      isTopHighlight ? 'bg-[#FFFBEB]' : absIdx % 2 === 1 ? 'bg-[#FFFCFB]' : 'bg-[#FFFFFF]'
-                    } hover:bg-[#FFF2CC] transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
+                      isTopHighlight ? 'bg-[#F0FDF9]' : absIdx % 2 === 1 ? 'bg-[#F8FAFC]' : 'bg-[#FFFFFF]'
+                    } hover:bg-[#E8F5F3] transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
                   >
                     {visibleColumns.map(col => {
                       const align =
@@ -392,11 +392,11 @@ export function EnterpriseDataTable<T = any>({
                         <td
                           key={col.key}
                           onClick={col.onClick ? handleCellClick : undefined}
-                          className={`px-3 py-2 text-[#111111] tabular-nums whitespace-nowrap ${
+                          className={`px-3 py-2 text-[#172B4D] tabular-nums whitespace-nowrap ${
                             align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
                           } ${
                             col.clickable || col.onClick
-                              ? 'font-semibold text-[#D94B5A] hover:underline cursor-pointer'
+                              ? 'font-semibold text-[#0F766E] hover:underline cursor-pointer'
                               : ''
                           }`}
                         >
@@ -411,7 +411,7 @@ export function EnterpriseDataTable<T = any>({
 
             {hasTotals && (
               <tfoot className="sticky bottom-0 z-20">
-                <tr className="bg-[#FFE08A] border-t-2 border-[#D69E18] font-bold text-[#111111]">
+                <tr className="bg-[#E8F5F3] border-t-2 border-[#102A43] font-bold text-[#102A43]">
                   {visibleColumns.map((col, idx) => {
                     const align =
                       col.align ||
@@ -425,7 +425,7 @@ export function EnterpriseDataTable<T = any>({
                     return (
                       <td
                         key={`tot-${col.key}`}
-                        className={`px-3 py-2.5 tabular-nums whitespace-nowrap bg-[#FFE08A] text-[#111111] ${
+                        className={`px-3 py-2.5 tabular-nums whitespace-nowrap bg-[#E8F5F3] ${
                           align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
                         }`}
                       >
@@ -442,7 +442,7 @@ export function EnterpriseDataTable<T = any>({
 
       {/* Footer Pagination */}
       {sortedRows.length > 0 && (
-        <div className="px-4 py-2.5 border-t border-[#E5E7EB] bg-[#FFFCFB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#404040] tabular-nums">
+        <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] tabular-nums">
           <div className="flex items-center gap-2">
             <span>Rows per page:</span>
             <select
@@ -451,7 +451,7 @@ export function EnterpriseDataTable<T = any>({
                 setPageSize(Number(e.target.value));
                 setPage(1);
               }}
-              className="px-2 py-1 text-xs border border-[#E5E7EB] rounded bg-[#FFFFFF] text-[#111111]"
+              className="px-2 py-1 text-xs border border-[#E2E8F0] rounded bg-[#FFFFFF] text-[#172B4D]"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>
@@ -469,7 +469,7 @@ export function EnterpriseDataTable<T = any>({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage(p => Math.max(1, p - 1))}
-                className="p-1 border border-[#E5E7EB] rounded bg-[#FFFFFF] text-[#171717] hover:bg-[#FFF2CC] disabled:opacity-40 cursor-pointer"
+                className="p-1 border border-[#E2E8F0] rounded bg-[#FFFFFF] text-[#172B4D] disabled:opacity-40 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -477,7 +477,7 @@ export function EnterpriseDataTable<T = any>({
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                className="p-1 border border-[#E5E7EB] rounded bg-[#FFFFFF] text-[#171717] hover:bg-[#FFF2CC] disabled:opacity-40 cursor-pointer"
+                className="p-1 border border-[#E2E8F0] rounded bg-[#FFFFFF] text-[#172B4D] disabled:opacity-40 cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>

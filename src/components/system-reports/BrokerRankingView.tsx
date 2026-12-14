@@ -26,10 +26,10 @@ interface BrokerRankingViewProps {
 }
 
 const RATING_BADGE_CLASSES: Record<MillInspectionRankingRow['tier'], string> = {
-  Excellent: 'bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]',
-  Good: 'bg-[#FDE7E6] text-[#D94B5A] border border-[#FBCFCB]',
-  Watch: 'bg-[#FFF2CC] text-[#92400E] border border-[#F5B942]',
-  Poor: 'bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]'
+  Excellent: 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]',
+  Good: 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]',
+  Watch: 'bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]',
+  Poor: 'bg-[#FEE2E2] text-[#E5484D] border border-[#FECACA]'
 };
 
 export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
@@ -93,11 +93,11 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
           <span
             className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold tabular-nums text-xs ${
               r.rank === 1
-                ? 'bg-[#FFE08A] text-[#92400E] border border-[#F5B942]'
+                ? 'bg-[#FEF3C7] text-[#B45309] border border-[#F59E0B]'
                 : r.rank === 2
-                  ? 'bg-[#FDE7E6] text-[#D94B5A] border border-[#FBCFCB]'
+                  ? 'bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]'
                   : r.rank === 3
-                    ? 'bg-[#FFF2CC] text-[#92400E] border border-[#F5B942]'
+                    ? 'bg-[#FFEDD5] text-[#C2410C] border border-[#FDBA74]'
                     : 'text-[#64748B]'
             }`}
           >

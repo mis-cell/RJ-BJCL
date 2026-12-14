@@ -279,16 +279,16 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
 
     return (
       <div className="space-y-4">
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[#171717] uppercase">Daily Activity Snapshot</h3>
+            <h3 className="text-sm font-bold text-[#102A43] uppercase">Daily Activity Snapshot</h3>
             <p className="text-xs text-[#64748B]">Selected Business Date: {formatDisplayDate(dailyDate)}</p>
           </div>
           <input
             type="date"
             value={dailyDate}
             onChange={e => e.target.value && setDailyDate(e.target.value)}
-            className="px-3 py-1.5 text-xs border border-[#E5E7EB] focus:border-[#D94B5A] focus:outline-none rounded-lg bg-[#FFFFFF] text-[#171717] font-semibold"
+            className="px-3 py-1.5 text-xs border border-[#E2E8F0] rounded-lg bg-[#FFFFFF] text-[#102A43] font-semibold"
           />
         </div>
 
@@ -298,10 +298,10 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
               key={c.label}
               type="button"
               onClick={c.onClick}
-              className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] hover:bg-[#FFFCFB] rounded-xl p-4 text-left cursor-pointer transition-colors"
+              className="bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#0F766E] rounded-xl p-4 text-left cursor-pointer transition-colors"
             >
               <div className="text-xs font-medium text-[#64748B]">{c.label}</div>
-              <div className="text-2xl font-bold text-[#171717] tabular-nums mt-1">{c.value}</div>
+              <div className="text-2xl font-bold text-[#102A43] tabular-nums mt-1">{c.value}</div>
             </button>
           ))}
         </div>
@@ -355,8 +355,8 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
             data={monthlyRows}
             xKey="monthLabel"
             series={[
-              { dataKey: 'purchaseMt', label: 'Purchase MT', color: '#D94B5A' },
-              { dataKey: 'receivedMt', label: 'Received MT', color: '#D69E18' }
+              { dataKey: 'purchaseMt', label: 'Purchase MT', color: '#2563EB' },
+              { dataKey: 'receivedMt', label: 'Received MT', color: '#0F766E' }
             ]}
             valueFormatter={v => `${formatQuantityMT(v)} MT`}
             yAxisFormatter={v => `${v} MT`}
@@ -367,7 +367,7 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
             data={monthlyRows.map(m => ({ name: m.monthLabel, value: m.purchaseValue, payload: m }))}
             valueFormatter={v => formatCurrencyINR(v, financialUnit)}
             yAxisFormatter={v => `₹${convertAmountByUnit(v, financialUnit).toFixed(0)}${unitSuffix}`}
-            primaryColor="#D94B5A"
+            primaryColor="#0F766E"
             enableTreemapToggle={false}
             onBarClick={item => onOpenDrillDown({ type: 'transactions', title: `${item.name} — TRANSACTIONS`, reportingPeriod: item.name, records: item.payload?.transactions || [] })}
           />
@@ -410,8 +410,8 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
           data={fyRows}
           xKey="fy"
           series={[
-            { dataKey: 'purchaseMt', label: 'Purchase MT', color: '#D94B5A' },
-            { dataKey: 'receivedMt', label: 'Received MT', color: '#D69E18' }
+            { dataKey: 'purchaseMt', label: 'Purchase MT', color: '#2563EB' },
+            { dataKey: 'receivedMt', label: 'Received MT', color: '#0F766E' }
           ]}
           valueFormatter={v => `${formatQuantityMT(v)} MT`}
           onCategoryClick={row => onOpenDrillDown({ type: 'transactions', title: `${row.fy} — TRANSACTIONS`, reportingPeriod: row.fy, records: row.transactions })}
@@ -439,7 +439,7 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: 'today_yest', label: 'Today vs Yesterday' },
@@ -452,10 +452,8 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
               key={p.id}
               type="button"
               onClick={() => setCompPreset(p.id as any)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                compPreset === p.id
-                  ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                  : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB]'
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                compPreset === p.id ? 'bg-[#102A43] text-white' : 'bg-[#F5F7FB] text-[#64748B] hover:text-[#172B4D]'
               }`}
             >
               {p.label}
@@ -465,12 +463,12 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
 
         {compPreset === 'custom' && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-[#171717]">Current:</span>
-            <input type="date" value={curFrom} onChange={e => setCurFrom(e.target.value)} className="px-2 py-1 border border-[#E5E7EB] rounded" />
-            <input type="date" value={curTo} onChange={e => setCurTo(e.target.value)} className="px-2 py-1 border border-[#E5E7EB] rounded" />
+            <span className="font-semibold text-[#102A43]">Current:</span>
+            <input type="date" value={curFrom} onChange={e => setCurFrom(e.target.value)} className="px-2 py-1 border border-[#E2E8F0] rounded" />
+            <input type="date" value={curTo} onChange={e => setCurTo(e.target.value)} className="px-2 py-1 border border-[#E2E8F0] rounded" />
             <span className="font-semibold text-[#64748B] ml-2">Previous:</span>
-            <input type="date" value={prevFrom} onChange={e => setPrevFrom(e.target.value)} className="px-2 py-1 border border-[#E5E7EB] rounded" />
-            <input type="date" value={prevTo} onChange={e => setPrevTo(e.target.value)} className="px-2 py-1 border border-[#E5E7EB] rounded" />
+            <input type="date" value={prevFrom} onChange={e => setPrevFrom(e.target.value)} className="px-2 py-1 border border-[#E2E8F0] rounded" />
+            <input type="date" value={prevTo} onChange={e => setPrevTo(e.target.value)} className="px-2 py-1 border border-[#E2E8F0] rounded" />
           </div>
         )}
       </div>
@@ -480,8 +478,8 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
         data={comparison.metrics.filter(m => m.unitType === 'mt')}
         xKey="label"
         series={[
-          { dataKey: 'current', label: 'Current Period', color: '#D94B5A' },
-          { dataKey: 'previous', label: 'Previous Period', color: '#D69E18' }
+          { dataKey: 'current', label: 'Current Period', color: '#0F766E' },
+          { dataKey: 'previous', label: 'Previous Period', color: '#94A3B8' }
         ]}
         valueFormatter={v => `${formatQuantityMT(v)} MT`}
       />
@@ -528,10 +526,10 @@ export const ManagementComparisonView: React.FC<ManagementComparisonViewProps> =
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold ${
                   r.direction === 'up'
-                    ? 'bg-[#DCFCE7] text-[#166534]'
+                    ? 'bg-[#ECFDF5] text-[#059669]'
                     : r.direction === 'down'
-                      ? 'bg-[#FEE2E2] text-[#991B1B]'
-                      : 'bg-[#FFFCFB] text-[#64748B] border border-[#E5E7EB]'
+                      ? 'bg-[#FEE2E2] text-[#E5484D]'
+                      : 'bg-[#F1F5F9] text-[#64748B]'
                 }`}
               >
                 {r.direction === 'up' ? (
