@@ -6,7 +6,6 @@ import {
   MillInspectionRankingRow,
   ReportExportColumn,
   SystemReportDataset,
-  UNGROUPED_BROKER_GROUP_LABEL,
   calculateBrokerGroupWiseReport,
   calculateMasterBrokerPurchaseContribution,
   formatCount,
@@ -55,29 +54,29 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
   const [groupScope, setGroupScope] = useState<GroupScope>('ALL');
   const [expandedRowKeys, setExpandedRowKeys] = useState<Set<string>>(() => new Set());
 
-  // Complete group-wise consolidation across 100% of filtered transactions & inspections
+  // Complete Associated Broker Wise consolidation across 100% of filtered transactions & inspections
   const allGroupRows = useMemo(
     () =>
       calculateBrokerGroupWiseReport({
         transactions: dataset.filtered,
         millInspections: dataset.filteredMillInspections || [],
         brokerGroupMap: dataset.brokerGroupMap,
-        ratingFilter
+        ratingFilter,
+        groupMode: 'associated'
       }),
     [dataset.filtered, dataset.filteredMillInspections, dataset.brokerGroupMap, ratingFilter]
   );
 
-  // Scoped rows for table according to Group Scope filter
+  // Scoped rows for table ranked by Share % descending ("Share Base Top")
   const rankingRows: BrokerGroupRankedRow[] = useMemo(() => {
     const filteredByScope = allGroupRows.filter(row => {
       if (groupScope === 'MAIN_GROUP') return row.groupType !== 'UNGROUPED';
       if (groupScope === 'UNGROUPED') return row.groupType === 'UNGROUPED';
       return true;
     });
-    let mappedSeq = 0;
-    return filteredByScope.map(row => ({
+    return filteredByScope.map((row, idx) => ({
       ...row,
-      rank: row.groupType === 'UNGROUPED' ? 0 : ++mappedSeq
+      rank: idx + 1
     }));
   }, [allGroupRows, groupScope]);
 
@@ -87,41 +86,39 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
     return m;
   }, [rankingRows]);
 
-  // Scoped transactions & inspections for Purchase Contribution chart
+  // Scoped Purchase Contribution chart preserving true % share of Total Purchase
   const scopedDataForChart = useMemo(() => {
-    const map = dataset.brokerGroupMap || {};
-    const mainKeys = new Set<string>();
-    Object.values(map).forEach(entry => {
-      const k = String(entry?.mainBroker || '').trim().toUpperCase();
-      if (k) mainKeys.add(k);
-    });
-    const filterByScope = <T extends { broker?: string }>(list: T[]): T[] => {
-      if (groupScope === 'ALL' || mainKeys.size === 0) return list;
-      if (groupScope === 'MAIN_GROUP') {
-        return list.filter(item => mainKeys.has(String(item.broker || '').trim().toUpperCase()));
-      }
-      return list.filter(item => !mainKeys.has(String(item.broker || '').trim().toUpperCase()));
-    };
-    return calculateMasterBrokerPurchaseContribution(
-      filterByScope(dataset.filtered),
-      filterByScope(dataset.filteredMillInspections || []),
+    const allContribution = calculateMasterBrokerPurchaseContribution(
+      dataset.filtered,
+      dataset.filteredMillInspections || [],
       {
         brokerGroupMap: dataset.brokerGroupMap,
-        includeUngroupedBucket: true
+        groupMode: 'associated'
       }
     );
+    if (groupScope === 'MAIN_GROUP') {
+      return allContribution.filter(r => r.groupType !== 'UNGROUPED');
+    }
+    if (groupScope === 'UNGROUPED') {
+      return allContribution.filter(r => r.groupType === 'UNGROUPED');
+    }
+    return allContribution;
   }, [dataset.filtered, dataset.filteredMillInspections, dataset.brokerGroupMap, groupScope]);
 
   // Summary KPIs computed over 100% of filtered groups (no excluded records)
   const kpiSummary = useMemo(() => {
     const mappedGroups = allGroupRows.filter(r => r.groupType !== 'UNGROUPED');
-    const ungroupedRow = allGroupRows.find(r => r.groupType === 'UNGROUPED');
+    const ungroupedRows = allGroupRows.filter(r => r.groupType === 'UNGROUPED');
     const mappedSubCount = mappedGroups.reduce((s, r) => s + (r.subBrokerCount || 0), 0);
     const totalPoCount = allGroupRows.reduce((s, r) => s + r.poCount, 0);
     const totalPurchaseMt = allGroupRows.reduce((s, r) => s + Number(r.purchaseQtyMt || 0), 0);
     const totalPurchaseVal = allGroupRows.reduce((s, r) => s + Number(r.purchaseValue || 0), 0);
     const totalInspMrs = allGroupRows.reduce((s, r) => s + r.mrCount, 0);
     const totalReceivedMt = allGroupRows.reduce((s, r) => s + r.totalMt, 0);
+
+    const ungroupedBrokerCount = ungroupedRows.length;
+    const ungroupedPoCount = ungroupedRows.reduce((s, r) => s + r.poCount, 0);
+    const ungroupedValueSharePct = ungroupedRows.reduce((s, r) => s + Number(r.valueContributionPct || 0), 0);
 
     let scoreWeight = 0;
     let scoreSum = 0;
@@ -137,8 +134,9 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
     return {
       mappedGroupCount: mappedGroups.length,
       mappedSubCount,
-      ungroupedRow,
-      ungroupedBrokerCount: ungroupedRow?.subBrokerCount || 0,
+      ungroupedBrokerCount,
+      ungroupedPoCount,
+      ungroupedValueSharePct,
       totalPoCount,
       totalPurchaseMt,
       totalPurchaseVal,
@@ -152,13 +150,9 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
     row: MillInspectionRankingRow,
     initialTab: 'associated' | 'po_register' | 'mr_wise' | 'grade_down' | 'moisture' | 'deductions' = 'associated'
   ) => {
-    const heading =
-      row.groupType === 'UNGROUPED'
-        ? `${UNGROUPED_BROKER_GROUP_LABEL} — BROKER BREAKDOWN`
-        : `${row.key} — BROKER GROUP DETAILS`;
     onOpenDrillDown({
       type: 'broker_performance',
-      title: heading,
+      title: `${row.key} — BROKER DETAILS`,
       reportingPeriod: reportingPeriodLabel,
       rankingRow: row,
       initialTab
@@ -235,29 +229,26 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
         lockedVisible: true,
         widthClass: 'w-20',
         totalMode: 'none',
-        getValue: r => (r.rank > 0 ? r.rank : 999999),
-        renderCell: r =>
-          r.groupType === 'UNGROUPED' ? (
-            <span className="text-[11px] font-semibold text-[#92400E]">Ungrouped</span>
-          ) : (
-            <span
-              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold tabular-nums text-xs ${
-                r.rank === 1
-                  ? 'bg-[#FFE08A] text-[#92400E] border border-[#F5B942]'
-                  : r.rank === 2
-                    ? 'bg-[#FDE7E6] text-[#D94B5A] border border-[#FBCFCB]'
-                    : r.rank === 3
-                      ? 'bg-[#FFF2CC] text-[#92400E] border border-[#F5B942]'
-                      : 'text-[#64748B]'
-              }`}
-            >
-              {r.rank}
-            </span>
-          )
+        getValue: r => r.rank,
+        renderCell: r => (
+          <span
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold tabular-nums text-xs ${
+              r.rank === 1
+                ? 'bg-[#FFE08A] text-[#92400E] border border-[#F5B942]'
+                : r.rank === 2
+                  ? 'bg-[#FDE7E6] text-[#D94B5A] border border-[#FBCFCB]'
+                  : r.rank === 3
+                    ? 'bg-[#FFF2CC] text-[#92400E] border border-[#F5B942]'
+                    : 'text-[#64748B]'
+            }`}
+          >
+            {r.rank}
+          </span>
+        )
       },
       {
         key: 'key',
-        label: 'Master Broker (Group)',
+        label: 'Associated Broker',
         align: 'left',
         lockedVisible: true,
         clickable: true,
@@ -266,20 +257,20 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
         getValue: r => r.key,
         renderCell: r => (
           <div className="min-w-[180px]">
-            <div className={r.groupType === 'UNGROUPED' ? 'font-bold text-[#92400E]' : 'font-semibold text-[#D94B5A]'}>
+            <div className={r.groupType === 'UNGROUPED' ? 'font-semibold text-[#92400E]' : 'font-semibold text-[#D94B5A]'}>
               {r.key}
             </div>
             <div className="text-[11px] font-normal text-[#64748B] tabular-nums">
               {r.groupType === 'UNGROUPED'
-                ? `${formatCount(r.subBrokerCount || 0)} unassigned individual broker(s)`
-                : `${formatCount(r.subBrokerCount || 0)} active sub-broker(s)`}
+                ? 'Direct · Supplier Wise'
+                : `Associated Broker · ${formatCount(r.subBrokerCount || 1)} supplier(s)`}
             </div>
           </div>
         )
       },
       {
         key: 'subBrokerCount',
-        label: 'Sub-Brokers',
+        label: 'Suppliers',
         align: 'right',
         type: 'count',
         totalMode: 'sum',
@@ -404,10 +395,10 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
         label: 'Rank',
         align: 'center',
         totalMode: 'none',
-        getValue: r => (r.rank > 0 ? r.rank : 'Ungrouped')
+        getValue: r => r.rank
       },
-      { key: 'key', label: 'Master Broker (Group)', align: 'left', totalMode: 'none', getValue: r => r.key },
-      { key: 'subBrokerCount', label: 'Sub-Brokers', align: 'right', type: 'count', totalMode: 'sum', getValue: r => r.subBrokerCount || 0 },
+      { key: 'key', label: 'Associated Broker', align: 'left', totalMode: 'none', getValue: r => r.key },
+      { key: 'subBrokerCount', label: 'Suppliers', align: 'right', type: 'count', totalMode: 'sum', getValue: r => r.subBrokerCount || 0 },
       { key: 'poCount', label: 'PO Count', align: 'right', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
       { key: 'purchaseQtyMt', label: 'Purchase MT', align: 'right', type: 'mt', totalMode: 'sum', getValue: r => Number(r.purchaseQtyMt || 0) },
       { key: 'purchaseValue', label: 'Purchase Value', align: 'right', type: 'currency', totalMode: 'sum', getValue: r => Number(r.purchaseValue || 0) },
@@ -424,8 +415,8 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
 
   useEffect(() => {
     onExportReady({
-      filenameBase: 'broker_group_wise_ranking',
-      reportName: `BROKER GROUP-WISE RANKING (${rankingRows.length})`,
+      filenameBase: 'associated_broker_ranking',
+      reportName: `ASSOCIATED BROKER RANKING (${rankingRows.length})`,
       columns: exportColumns,
       rows: rankingRows
     });
@@ -438,9 +429,7 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
       <div className="px-6 py-3 bg-[#FFF8F6] space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="font-semibold text-[#171717]">
-            {groupRow.groupType === 'UNGROUPED'
-              ? `Ungrouped Individual Brokers (${formatCount(subs.length)})`
-              : `Sub-Broker Breakdown for ${groupRow.key} (${formatCount(subs.length)} active)`}
+            {`Supplier Breakdown for ${groupRow.key} (${formatCount(subs.length)})`}
           </div>
           {mappedSubs.length > 0 && (
             <div className="text-[11px] text-[#64748B]">
@@ -453,7 +442,7 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
           <table className="w-full border-collapse text-xs tabular-nums">
             <thead>
               <tr className="bg-[#FFF2CC] text-[#111111] border-b border-[#E5E7EB]">
-                <th className="px-3 py-2 text-left font-bold">Sub-Broker / Broker Name</th>
+                <th className="px-3 py-2 text-left font-bold">Supplier Name</th>
                 <th className="px-3 py-2 text-right font-bold">PO Count</th>
                 <th className="px-3 py-2 text-right font-bold">Purchase MT</th>
                 <th className="px-3 py-2 text-right font-bold">Purchase Value</th>
@@ -525,12 +514,12 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
       {/* Group-Wise Consolidated KPI Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl px-4 py-3">
-          <div className="text-xs font-medium text-[#64748B]">Active Broker Groups</div>
+          <div className="text-xs font-medium text-[#64748B]">Active Associated Brokers</div>
           <div className="text-xl font-bold text-[#171717] mt-0.5 tabular-nums">
-            {formatCount(kpiSummary.mappedGroupCount)} Main Groups
+            {formatCount(kpiSummary.mappedGroupCount)} Brokers
           </div>
           <div className="text-xs text-[#64748B] mt-1 tabular-nums">
-            {formatCount(kpiSummary.mappedSubCount)} Sub-Brokers · Source: broker_gropu
+            {formatCount(kpiSummary.mappedSubCount)} Supplier Links · Associated Broker Wise
           </div>
         </div>
 
@@ -557,36 +546,35 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (kpiSummary.ungroupedRow) {
-              openGroupPopup(kpiSummary.ungroupedRow, 'associated');
+            if (kpiSummary.ungroupedBrokerCount > 0) {
+              setGroupScope(prev => (prev === 'UNGROUPED' ? 'ALL' : 'UNGROUPED'));
             }
           }}
-          disabled={!kpiSummary.ungroupedRow}
+          disabled={kpiSummary.ungroupedBrokerCount === 0}
           className={`text-left border rounded-xl px-4 py-3 transition-colors ${
-            kpiSummary.ungroupedRow
+            kpiSummary.ungroupedBrokerCount > 0
               ? 'bg-[#FFFBEB] border-[#F5B942] hover:bg-[#FFF2CC] cursor-pointer'
               : 'bg-[#FFFFFF] border-[#E5E7EB] cursor-default'
           }`}
         >
-          <div className="text-xs font-medium text-[#64748B]">Ungrouped / Unassigned Brokers</div>
+          <div className="text-xs font-medium text-[#64748B]">Direct Purchases (Supplier Wise)</div>
           <div className="text-xl font-bold text-[#92400E] mt-0.5 tabular-nums">
-            {kpiSummary.ungroupedRow
-              ? formatPercent(kpiSummary.ungroupedRow.valueContributionPct || 0)
-              : '0.00%'}
+            {formatPercent(kpiSummary.ungroupedValueSharePct)}
           </div>
           <div className="text-xs text-[#64748B] mt-1 tabular-nums">
-            {kpiSummary.ungroupedRow
-              ? `${formatCount(kpiSummary.ungroupedBrokerCount)} Brokers · ${formatCount(kpiSummary.ungroupedRow.poCount)} POs · Click to inspect`
-              : 'All filtered transactions mapped'}
+            {kpiSummary.ungroupedBrokerCount > 0
+              ? `${formatCount(kpiSummary.ungroupedBrokerCount)} Suppliers · ${formatCount(kpiSummary.ungroupedPoCount)} POs · Click to filter`
+              : 'All purchases have an assigned broker'}
           </div>
         </button>
       </div>
 
-      {/* Master Broker Wise Contribution Chart */}
+      {/* Associated Broker Wise Contribution Chart */}
       <MasterBrokerRankingChart
         data={scopedDataForChart}
         financialUnit={financialUnit}
         selectedBroker={selectedBroker}
+        mode="associated"
         onBrokerSelect={(row, metric) => {
           const matchedGroup = groupRowByKeyUpper.get(row.brokerName.trim().toUpperCase());
           if (matchedGroup) {
@@ -608,16 +596,16 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
         }}
       />
 
-      {/* Consolidated Broker Group-Wise Performance Table with Inline Expandable Sub-Brokers */}
+      {/* Consolidated Associated Broker Ranking Table with Inline Expandable Suppliers */}
       <EnterpriseDataTable
-        title={`BROKER GROUP-WISE RANKING & CONSOLIDATION (${formatCount(rankingRows.length)})`}
+        title={`ASSOCIATED BROKER RANKING & CONSOLIDATION (${formatCount(rankingRows.length)})`}
         columns={columns}
         exportColumns={exportColumns}
         rows={rankingRows}
         financialUnit={financialUnit}
-        exportFileName="broker_group_wise_ranking"
+        exportFileName="associated_broker_ranking"
         exportMeta={{
-          reportName: `BROKER GROUP-WISE RANKING (${rankingRows.length})`,
+          reportName: `ASSOCIATED BROKER RANKING (${rankingRows.length})`,
           reportingPeriod: reportingPeriodLabel,
           orientation: 'landscape'
         }}
@@ -634,9 +622,9 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
             <div className="inline-flex items-center bg-[#FFFCFB] border border-[#E5E7EB] rounded-lg p-0.5">
               {(
                 [
-                  { id: 'ALL', label: 'All (Groups + Ungrouped)' },
-                  { id: 'MAIN_GROUP', label: 'Mapped Groups Only' },
-                  { id: 'UNGROUPED', label: 'Ungrouped Only' }
+                  { id: 'ALL', label: 'All (Brokers + Direct)' },
+                  { id: 'MAIN_GROUP', label: 'Associated Brokers Only' },
+                  { id: 'UNGROUPED', label: 'Direct (Supplier Wise)' }
                 ] as const
               ).map(opt => (
                 <button
@@ -668,7 +656,7 @@ export const BrokerRankingView: React.FC<BrokerRankingViewProps> = ({
                 ) : (
                   <>
                     <ChevronsUpDown className="w-3.5 h-3.5" />
-                    <span>Expand All Sub-Brokers</span>
+                    <span>Expand All Suppliers</span>
                   </>
                 )}
               </button>

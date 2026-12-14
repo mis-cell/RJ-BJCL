@@ -135,20 +135,12 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       }));
   }, [txns]);
 
-  // Row 4: Master Broker Purchase Contribution (strictly broker_gropu Main Brokers) + Area Treemap
+  // Row 4: Associated Broker Purchase Contribution (Direct / NO BROKER split Supplier Name wise) + Area Treemap
   const brokerContribution = useMemo(() => {
-    const map = dataset.brokerGroupMap || {};
-    const mainKeys = new Set<string>();
-    Object.values(map).forEach(entry => {
-      const k = String(entry?.mainBroker || '').trim().toUpperCase();
-      if (k) mainKeys.add(k);
+    return calculateMasterBrokerPurchaseContribution(txns, millInsp, {
+      brokerGroupMap: dataset.brokerGroupMap,
+      groupMode: 'associated'
     });
-    if (mainKeys.size === 0) {
-      return calculateMasterBrokerPurchaseContribution(txns, millInsp);
-    }
-    const groupedTxns = txns.filter(t => mainKeys.has(String(t.broker || '').trim().toUpperCase()));
-    const groupedInsp = millInsp.filter(m => mainKeys.has(String(m.broker || '').trim().toUpperCase()));
-    return calculateMasterBrokerPurchaseContribution(groupedTxns, groupedInsp);
   }, [txns, millInsp, dataset.brokerGroupMap]);
 
   const areaContribution = useMemo(() => {
@@ -189,31 +181,18 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
   }, [payOps]);
 
   const deductionBreakdown = useMemo(() => {
-    let moisture = 0;
-    let gradeDown = 0;
-    let dustNcvOther = 0;
-    millInsp.forEach(m => {
-      moisture += Number(m.moistureDeductionAmt || 0);
-      gradeDown += Number(m.gradeDownAmt || 0);
-      dustNcvOther +=
-        Number(m.dustDeductionAmt || 0) +
-        Number(m.ncvDeductionAmt || 0) +
-        Number(m.habijabiDeductionAmt || 0) +
-        Number(m.chattaDeductionAmt || 0) +
-        Number(m.ropeDeductionAmt || 0) +
-        Number(m.ctDeductionAmt || 0) +
-        Number(m.otherDeductionAmt || 0);
-    });
     const weight = shortExcess.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0);
-    const rate = shortExcess.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0);
+    const excess = shortExcess.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0);
     return [
-      { name: 'Moisture Deduction', value: moisture, color: '#D94B5A' },
-      { name: 'Grade Down Deduction', value: gradeDown, color: '#D69E18' },
-      { name: 'Dust / NCV / Quality', value: dustNcvOther, color: '#F06D6C' },
       { name: 'Short Weight Deduction', value: weight, color: '#F5B942' },
-      { name: 'Rate Deduction', value: rate, color: '#DC2626' }
+      { name: 'Excess Deduction', value: excess, color: '#DC2626' }
     ];
-  }, [millInsp, shortExcess]);
+  }, [shortExcess]);
+
+  const totalDeductionCategoryAmt = useMemo(
+    () => deductionBreakdown.reduce((s, item) => s + item.value, 0),
+    [deductionBreakdown]
+  );
 
   // Row 7 Action Required Counts
   const actionPending = useMemo(() => {
@@ -235,22 +214,22 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
     };
   }, [txns, finalMrs, advanceMrs, payOps, millInsp, exceptions]);
 
-  // Register clean Master Broker export when on Executive Overview
+  // Register clean Associated Broker export when on Executive Overview
   useEffect(() => {
     const cols: ReportExportColumn<typeof brokerContribution[number]>[] = [
       { key: 'rank', label: 'Rank', align: 'center', getValue: r => r.rank },
-      { key: 'brokerName', label: 'Master Broker', getValue: r => r.brokerName },
+      { key: 'brokerName', label: 'Associated Broker', getValue: r => r.brokerName },
       { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
       { key: 'purchaseQtyMt', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => r.purchaseQtyMt },
       { key: 'receivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.receivedMt },
       { key: 'pendingMt', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => r.pendingMt },
       { key: 'avgPurchaseRate', label: 'Avg Rate', type: 'rate', getValue: r => r.avgPurchaseRate },
       { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => r.purchaseValue },
-      { key: 'qtyContributionPct', label: 'Qty Contribution %', type: 'percent', grandTotalValue: 100, getValue: r => r.qtyContributionPct }
+      { key: 'valueContributionPct', label: 'Value Share %', type: 'percent', grandTotalValue: 100, getValue: r => r.valueContributionPct }
     ];
     onExportReady({
       filenameBase: 'executive_overview_summary',
-      reportName: 'Executive Overview — Master Broker Purchase Summary',
+      reportName: 'Executive Overview — Associated Broker Purchase Summary',
       columns: cols,
       rows: brokerContribution
     });
@@ -650,6 +629,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           <MasterBrokerRankingChart
             data={brokerContribution}
             financialUnit={financialUnit}
+            mode="associated"
             onBrokerSelect={(row, metric) =>
               onOpenDrillDown({
                 type: 'broker_contribution',
@@ -710,42 +690,19 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
         <ModernDoughnutChart
           title="Deduction Category Analysis"
           slices={deductionBreakdown}
-          centerValue={formatCurrencyINR(kpis.totalDeduction, financialUnit)}
+          centerValue={formatCurrencyINR(totalDeductionCategoryAmt, financialUnit)}
           centerLabel="Total Deductions"
           valueFormatter={(v) => formatCurrencyINR(v, financialUnit)}
           onSliceClick={(slice) => {
-            if (slice.name.includes('Moisture')) {
-              onOpenDrillDown({
-                type: 'moisture_detail',
-                title: 'MOISTURE DEDUCTION DETAILS',
-                reportingPeriod: reportingPeriodLabel,
-                records: millInsp.filter(m => Number(m.moistureDeductionAmt || 0) > 0),
-                initialMode: 'deduction'
-              });
-            } else if (slice.name.includes('Grade Down')) {
-              onOpenDrillDown({
-                type: 'grade_down_detail',
-                title: 'GRADE DOWN DEDUCTION DETAILS',
-                reportingPeriod: reportingPeriodLabel,
-                records: millInsp,
-                initialMode: 'affected'
-              });
-            } else if (slice.name.includes('Weight') || slice.name.includes('Rate')) {
-              onOpenDrillDown({
-                type: 'short_excess',
-                title: `${slice.name.toUpperCase()} — PO DETAILS`,
-                reportingPeriod: reportingPeriodLabel,
-                records: shortExcess.filter(s => s.deductionAmount > 0)
-              });
-            } else {
-              onOpenDrillDown({
-                type: 'quality_param_detail',
-                title: 'QUALITY DEDUCTION DETAILS',
-                reportingPeriod: reportingPeriodLabel,
-                param: 'consolidated',
-                records: millInsp.filter(m => Number(m.totalDeductionAmt || 0) > 0)
-              });
-            }
+            const isShortWeight = slice.name === 'Short Weight Deduction';
+            onOpenDrillDown({
+              type: 'short_excess',
+              title: `${slice.name.toUpperCase()} — PO DETAILS`,
+              reportingPeriod: reportingPeriodLabel,
+              records: shortExcess.filter(s =>
+                isShortWeight ? Number(s.weightDeductionAmt || 0) > 0 : Number(s.rateDeductionAmt || 0) > 0
+              )
+            });
           }}
         />
       </div>

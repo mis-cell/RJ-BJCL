@@ -49,6 +49,7 @@ const DIRECT_BROKER_VALUES = new Set([
   'NA',
   'NONE',
   'NIL',
+  'NO BROKER',
   'DIRECT',
   'DIRECT PURCHASE',
   'DIRECT / UNASSIGNED',
@@ -289,6 +290,84 @@ export function resolveBusinessDimensionBroker(
   return cleanBroker;
 }
 
+export function resolveConsolidatedBrokerBucket(params: {
+  broker?: string | null;
+  individualBroker?: string | null;
+  supplier?: string | null;
+  mainBrokerByUpper: Map<string, string>;
+  groupMode?: 'master' | 'associated';
+}): {
+  key: string;
+  name: string;
+  groupType: 'MAIN_GROUP' | 'UNGROUPED';
+  ungroupedSource?: 'SUB_BROKER' | 'DIRECT_SUPPLIER';
+} {
+  const indClean = String(params.individualBroker || '').trim();
+  const cleanMain = String(params.broker || '').trim();
+
+  if (params.groupMode === 'associated') {
+    if (indClean && !isDirectBrokerName(indClean) && normalizeExactKey(indClean) !== 'NO BROKER') {
+      return {
+        key: indClean.toUpperCase(),
+        name: indClean,
+        groupType: 'MAIN_GROUP'
+      };
+    }
+    if (!indClean && cleanMain && !isDirectBrokerName(cleanMain) && normalizeExactKey(cleanMain) !== 'NO BROKER') {
+      return {
+        key: cleanMain.toUpperCase(),
+        name: cleanMain,
+        groupType: 'MAIN_GROUP'
+      };
+    }
+    const supplierWise = resolveBusinessDimensionBroker('Direct', params.supplier);
+    return {
+      key: supplierWise.toUpperCase(),
+      name: supplierWise,
+      groupType: 'UNGROUPED',
+      ungroupedSource: 'DIRECT_SUPPLIER'
+    };
+  }
+
+  const mappedMain =
+    cleanMain && !isDirectBrokerName(cleanMain) && normalizeExactKey(cleanMain) !== 'NO BROKER'
+      ? params.mainBrokerByUpper.get(cleanMain.toUpperCase())
+      : undefined;
+  if (mappedMain) {
+    return {
+      key: mappedMain.toUpperCase(),
+      name: mappedMain,
+      groupType: 'MAIN_GROUP'
+    };
+  }
+
+  if (indClean && !isDirectBrokerName(indClean) && normalizeExactKey(indClean) !== 'NO BROKER') {
+    return {
+      key: indClean.toUpperCase(),
+      name: indClean,
+      groupType: 'UNGROUPED',
+      ungroupedSource: 'SUB_BROKER'
+    };
+  }
+
+  if (cleanMain && !isDirectBrokerName(cleanMain) && normalizeExactKey(cleanMain) !== 'NO BROKER') {
+    return {
+      key: cleanMain.toUpperCase(),
+      name: cleanMain,
+      groupType: 'UNGROUPED',
+      ungroupedSource: 'SUB_BROKER'
+    };
+  }
+
+  const supplierWise = resolveBusinessDimensionBroker('Direct', params.supplier);
+  return {
+    key: supplierWise.toUpperCase(),
+    name: supplierWise,
+    groupType: 'UNGROUPED',
+    ungroupedSource: 'DIRECT_SUPPLIER'
+  };
+}
+
 export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGroupResolver {
   const effectiveRows = Array.isArray(rows) && rows.length > 0 ? rows : DEFAULT_BROKER_GROPU_ROWS;
   const pairExactMap = new Map<string, string>();
@@ -353,7 +432,7 @@ export function createBrokerGroupResolver(rows: BrokerGroupRow[] = []): BrokerGr
       'supply_name',
       'party_name'
     ]);
-    if (!mainRaw) continue;
+    if (!mainRaw || isDirectBrokerName(mainRaw) || normalizeExactKey(mainRaw) === 'NO BROKER') continue;
 
     const mainExact = normalizeExactKey(mainRaw);
     const mainCanon = normalizeCanonKey(mainRaw);

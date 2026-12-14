@@ -88,7 +88,8 @@ export {
   createBrokerGroupResolver,
   isDirectBrokerName,
   isValidSupplierForDirectFallback,
-  resolveBusinessDimensionBroker
+  resolveBusinessDimensionBroker,
+  resolveConsolidatedBrokerBucket
 } from './system-reports/brokerGroupResolver';
 
 export type {

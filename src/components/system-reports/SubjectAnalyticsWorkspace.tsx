@@ -1554,12 +1554,11 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
           if (bizGroupScope === 'UNGROUPED') return row.groupType === 'UNGROUPED';
           return true;
         })
-        .sort((a, b) => {
-          const aUn = a.groupType === 'UNGROUPED' ? 1 : 0;
-          const bUn = b.groupType === 'UNGROUPED' ? 1 : 0;
-          if (aUn !== bUn) return aUn - bUn;
-          return Number(b.purchaseValue || 0) - Number(a.purchaseValue || 0);
-        });
+        .sort(
+          (a, b) =>
+            Number(b.valueContributionPct || 0) - Number(a.valueContributionPct || 0) ||
+            Number(b.purchaseValue || 0) - Number(a.purchaseValue || 0)
+        );
 
       const openGroupPopup = (row: MillInspectionRankingRow) => {
         onOpenDrillDown({
@@ -1608,7 +1607,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="font-semibold text-[#171717]">
                 {groupRow.groupType === 'UNGROUPED'
-                  ? `Ungrouped Individual Brokers (${formatCount(subs.length)})`
+                  ? `Supplier Breakdown for ${groupRow.key} (${formatCount(subs.length)})`
                   : `Sub-Broker Breakdown for ${groupRow.key} (${formatCount(subs.length)} active)`}
               </div>
               {mappedSubs.length > 0 && (
@@ -1623,7 +1622,9 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
               <table className="w-full border-collapse text-xs tabular-nums">
                 <thead>
                   <tr className="bg-[#FFF2CC] text-[#111111] border-b border-[#E5E7EB]">
-                    <th className="px-3 py-2 text-left font-bold">Sub-Broker / Broker Name</th>
+                    <th className="px-3 py-2 text-left font-bold">
+                      {groupRow.groupType === 'UNGROUPED' ? 'Supplier Name' : 'Sub-Broker / Broker Name'}
+                    </th>
                     <th className="px-3 py-2 text-right font-bold">PO Count</th>
                     <th className="px-3 py-2 text-right font-bold">Purchase MT</th>
                     <th className="px-3 py-2 text-right font-bold">Received MT</th>
@@ -1684,12 +1685,14 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
           getValue: r => r.key,
           renderCell: r => (
             <div className="min-w-[180px]">
-              <div className={r.groupType === 'UNGROUPED' ? 'font-bold text-[#92400E]' : 'font-semibold text-[#D94B5A]'}>
+              <div className={r.groupType === 'UNGROUPED' ? 'font-semibold text-[#92400E]' : 'font-semibold text-[#D94B5A]'}>
                 {r.key}
               </div>
               <div className="text-[11px] font-normal text-[#64748B] tabular-nums">
                 {r.groupType === 'UNGROUPED'
-                  ? `${formatCount(r.subBrokerCount || 0)} unassigned individual broker(s)`
+                  ? r.ungroupedSource === 'DIRECT_SUPPLIER'
+                    ? 'Direct · Supplier Wise'
+                    : `Ungrouped Broker · ${formatCount(r.subBrokerCount || 1)} supplier(s)`
                   : `${formatCount(r.subBrokerCount || 0)} sub-broker(s)`}
               </div>
             </div>

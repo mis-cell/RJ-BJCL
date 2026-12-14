@@ -39,6 +39,7 @@ interface MasterBrokerRankingChartProps {
   data: MasterBrokerContributionRow[];
   financialUnit: FinancialUnit;
   selectedBroker?: string;
+  mode?: 'master' | 'associated';
   onBrokerSelect: (row: MasterBrokerContributionRow, metric: ContributionMetricKey) => void;
 }
 
@@ -47,9 +48,9 @@ const METRIC_OPTIONS: Array<{
   label: string;
   shortLabel: string;
 }> = [
-  { key: 'qtyContributionPct', label: 'Purchase Quantity Contribution %', shortLabel: 'Purchase Quantity %' },
-  { key: 'valueContributionPct', label: 'Purchase Value Contribution %', shortLabel: 'Purchase Value %' },
-  { key: 'receivedContributionPct', label: 'Received Quantity Contribution %', shortLabel: 'Received MT %' }
+  { key: 'valueContributionPct', label: 'Purchase Value Share %', shortLabel: 'Value Share %' },
+  { key: 'qtyContributionPct', label: 'Purchase Quantity %', shortLabel: 'Purchase Qty %' },
+  { key: 'receivedContributionPct', label: 'Received MT %', shortLabel: 'Received MT %' }
 ];
 
 const TREEMAP_PALETTE = [
@@ -124,9 +125,10 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
   data,
   financialUnit,
   selectedBroker,
+  mode = 'master',
   onBrokerSelect
 }) => {
-  const [activeMetric, setActiveMetric] = useState<ContributionMetricKey>('qtyContributionPct');
+  const [activeMetric, setActiveMetric] = useState<ContributionMetricKey>('valueContributionPct');
   const [viewMode, setViewMode] = useState<'columns' | 'treemap'>('columns');
   const [searchQuery, setSearchQuery] = useState('');
   const [barWidthPx, setBarWidthPx] = useState(54);
@@ -134,7 +136,11 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const sortedAll = useMemo(() => {
-    return [...data].sort((a, b) => Number(b[activeMetric] || 0) - Number(a[activeMetric] || 0));
+    return [...data].sort(
+      (a, b) =>
+        Number(b[activeMetric] || 0) - Number(a[activeMetric] || 0) ||
+        Number(b.purchaseValue || 0) - Number(a.purchaseValue || 0)
+    );
   }, [data, activeMetric]);
 
   const visibleRows = useMemo(() => {
@@ -155,8 +161,8 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
     const totalRec = data.reduce((s, r) => s + r.receivedMt, 0);
     const totalPos = data.reduce((s, r) => s + r.poCount, 0);
     const mappedCount = data.filter(r => r.groupType !== 'UNGROUPED').length;
-    const hasUngrouped = data.some(r => r.groupType === 'UNGROUPED');
-    return { totalQty, totalVal, totalRec, totalPos, mappedCount, hasUngrouped };
+    const ungroupedCount = data.filter(r => r.groupType === 'UNGROUPED').length;
+    return { totalQty, totalVal, totalRec, totalPos, mappedCount, ungroupedCount };
   }, [data]);
 
   const chartCanvasWidth = useMemo(() => {
@@ -186,14 +192,24 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-[#E5E7EB]">
         <div>
           <h3 className="text-[15px] font-bold text-[#171717] tracking-tight uppercase">
-            MASTER BROKER WISE CONTRIBUTION TO TOTAL PURCHASE
+            {mode === 'associated'
+              ? 'ASSOCIATED BROKER WISE CONTRIBUTION TO TOTAL PURCHASE'
+              : 'MASTER BROKER WISE CONTRIBUTION TO TOTAL PURCHASE'}
           </h3>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] mt-0.5 tabular-nums">
-            <span>{formatCount(summary.mappedCount)} Master Broker Groups</span>
-            {summary.hasUngrouped && (
+            <span>
+              {mode === 'associated'
+                ? `${formatCount(summary.mappedCount)} Associated Brokers`
+                : `${formatCount(summary.mappedCount)} Master Broker Groups`}
+            </span>
+            {summary.ungroupedCount > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-[#92400E] font-medium">Includes Ungrouped Brokers</span>
+                <span className="text-[#92400E] font-medium">
+                  {mode === 'associated'
+                    ? `${formatCount(summary.ungroupedCount)} Direct Suppliers (Supplier Wise)`
+                    : `${formatCount(summary.ungroupedCount)} Ungrouped / Direct Suppliers`}
+                </span>
               </>
             )}
             <span aria-hidden="true">·</span>
@@ -238,7 +254,7 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search Master Broker..."
+              placeholder={mode === 'associated' ? 'Search Associated Broker or Supplier...' : 'Search Master Broker...'}
               className="pl-8 pr-7 py-1.5 text-xs border border-[#E5E7EB] focus:border-[#D94B5A] focus:outline-none rounded-lg bg-[#FFFFFF] text-[#111111] w-56"
             />
             {searchQuery && (
@@ -390,8 +406,12 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                           </div>
                           <div className="text-[11px] text-neutral-300 mt-0.5">
                             {row.groupType === 'UNGROUPED'
-                              ? `Ungrouped Brokers · ${formatCount(row.subBrokerCount || 0)} Individual Brokers`
-                              : `Broker Group · ${formatCount(row.subBrokerCount || 1)} Sub-Broker(s)`}
+                              ? row.ungroupedSource === 'DIRECT_SUPPLIER'
+                                ? `Direct Purchase · Supplier Wise (${formatCount(row.poCount)} POs)`
+                                : `Ungrouped Broker / Sub-Broker · ${formatCount(row.subBrokerCount || 1)} Supplier(s)`
+                              : mode === 'associated'
+                                ? `Associated Broker · ${formatCount(row.subBrokerCount || 1)} Supplier(s)`
+                                : `Master Broker Group · ${formatCount(row.subBrokerCount || 1)} Sub-Broker(s)`}
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
@@ -436,16 +456,13 @@ export const MasterBrokerRankingChart: React.FC<MasterBrokerRankingChartProps> =
                     const isSelected =
                       selectedBroker &&
                       entry.brokerName.trim().toUpperCase() === selectedBroker.trim().toUpperCase();
-                    const isUngrouped = entry.groupType === 'UNGROUPED';
                     const fill = isSelected
                       ? '#171717'
-                      : isUngrouped
-                        ? '#475569'
-                        : idx === 0
-                          ? '#D94B5A'
-                          : idx < 5
-                            ? '#E85A5A'
-                            : '#F06D6C';
+                      : idx === 0
+                        ? '#D94B5A'
+                        : idx < 5
+                          ? '#E85A5A'
+                          : '#F06D6C';
                     return <Cell key={`mb-col-${entry.brokerName}-${idx}`} fill={fill} />;
                   })}
                 </Bar>

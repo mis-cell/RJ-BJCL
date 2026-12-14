@@ -33,6 +33,7 @@ import {
   formatQuantityMT,
   formatRateINR,
   formatScore,
+  resolveBusinessDimensionBroker,
   exportReportToExcel,
   exportReportToPDF,
   printReportTable
@@ -384,6 +385,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
       ];
 
       if (perfTab === 'associated') {
+        const isSupplierBreakdown = rr.groupType === 'UNGROUPED' || rr.groupMode === 'associated';
         const bySub = new Map<
           string,
           {
@@ -414,7 +416,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           if (!bySub.has(k)) {
             bySub.set(k, {
               subBroker: clean,
-              isMainSelf: rr.groupType !== 'UNGROUPED' && k === norm(rr.key),
+              isMainSelf: !isSupplierBreakdown && k === norm(rr.key),
               pos: new Set(),
               purchaseMt: 0,
               purchaseVal: 0,
@@ -437,7 +439,10 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         };
 
         baseTxns.forEach(t => {
-          const b = ensureSub(t.individualBroker || t.broker || 'Direct');
+          const subKey = isSupplierBreakdown
+            ? resolveBusinessDimensionBroker('Direct', t.supplier)
+            : resolveBusinessDimensionBroker(t.individualBroker || t.broker, t.supplier);
+          const b = ensureSub(subKey);
           if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') b.pos.add(norm(t.poNo));
           b.purchaseMt += Number(t.quantityMT || 0);
           b.purchaseVal += Number(t.grossPurchaseValue || 0);
@@ -445,7 +450,10 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         });
 
         baseRecords.forEach((rec, i) => {
-          const b = ensureSub(rec.individualBroker || rec.broker || 'Direct');
+          const subKey = isSupplierBreakdown
+            ? resolveBusinessDimensionBroker('Direct', rec.supplier)
+            : resolveBusinessDimensionBroker(rec.individualBroker || rec.broker, rec.supplier);
+          const b = ensureSub(subKey);
           b.mrs.add(rec.mrNo || `MR-${i}`);
           if (rec.poNo && rec.poNo !== '-' && rec.poNo !== 'Pending P.O.') b.pos.add(norm(rec.poNo));
           const wt = rec.receivedMt > 0 ? rec.receivedMt : 1;
@@ -507,13 +515,13 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
           {
             key: 'subBroker',
-            label: 'Associated / Sub-Broker',
+            label: isSupplierBreakdown ? 'Supplier Name' : 'Associated / Sub-Broker',
             clickable: true,
             onClick: (row) => {
               if (row.txns.length > 0) {
                 onPushNode({
                   type: 'transactions',
-                  title: `${row.subBroker} — SUB-BROKER PURCHASE POs`,
+                  title: `${row.subBroker} — ${isSupplierBreakdown ? 'SUPPLIER' : 'SUB-BROKER'} PURCHASE POs`,
                   reportingPeriod: current.reportingPeriod,
                   records: row.txns
                 });
@@ -582,7 +590,13 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           extraContent:
             rr.groupType === 'UNGROUPED' ? (
               <div className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#F5B942] rounded-lg px-3 py-2">
-                These brokers are not assigned to any Main Broker group in <span className="font-semibold">broker_gropu</span>. All transactions are consolidated here so no records are excluded.
+                {rr.ungroupedSource === 'DIRECT_SUPPLIER'
+                  ? 'Direct purchase entry resolved Supplier Name wise.'
+                  : 'Ungrouped broker / sub-broker not mapped under a Master Broker group in broker_gropu; shown individually with its supplier breakdown.'}
+              </div>
+            ) : rr.groupMode === 'associated' ? (
+              <div className="text-xs text-[#404040] px-1">
+                Associated Broker Wise · Breakdown by <span className="font-semibold text-[#111111]">Supplier Name</span>
               </div>
             ) : assocInfo && assocInfo.subBrokers.length > 0 ? (
               <div className="text-xs text-[#404040] px-1">

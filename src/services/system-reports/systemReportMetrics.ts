@@ -11,7 +11,11 @@ import {
   SystemReportDataset
 } from '../../types/systemReport.types';
 import { isInvalidAgency, normalizeToISODate } from './systemReportSanitizers';
-import { resolveBusinessDimensionBroker, UNGROUPED_BROKER_GROUP_LABEL } from './brokerGroupResolver';
+import {
+  isDirectBrokerName,
+  resolveBusinessDimensionBroker,
+  resolveConsolidatedBrokerBucket
+} from './brokerGroupResolver';
 
 export interface BrokerGroupSubBrokerRow {
   subBrokerName: string;
@@ -70,7 +74,9 @@ export interface MillInspectionRankingRow {
   deliveryPenaltyRatePct: number;
   records: MillInspectionQualityRecord[];
   // Optional Broker Group-Wise enrichment fields
+  groupMode?: 'master' | 'associated';
   groupType?: 'MAIN_GROUP' | 'UNGROUPED';
+  ungroupedSource?: 'SUB_BROKER' | 'DIRECT_SUPPLIER';
   hasInspections?: boolean;
   purchaseQtyMt?: number;
   arrivedMt?: number;
@@ -90,6 +96,7 @@ export interface MasterBrokerContributionRow {
   rank: number;
   brokerName: string;
   groupType?: 'MAIN_GROUP' | 'UNGROUPED';
+  ungroupedSource?: 'SUB_BROKER' | 'DIRECT_SUPPLIER';
   subBrokerCount?: number;
   poCount: number;
   purchaseQtyMt: number;
@@ -619,8 +626,9 @@ export function calculateMillInspectionRankings(
 }
 
 /**
- * Computes Master Broker Wise Contribution to Total Purchase using complete purchase transactions
- * (grouped by Master Broker resolved from `broker_gropu`, with optional separate bucket for ungrouped brokers).
+ * Computes Master Broker Wise Contribution to Total Purchase using complete purchase transactions.
+ * Mapped `broker_gropu` Master Brokers consolidate their sub-brokers; ungrouped brokers stand
+ * individually by Sub-Broker (or Supplier Name when Direct / NO BROKER), sorted by Share % descending.
  */
 export function calculateMasterBrokerPurchaseContribution(
   txns: ReportTransactionLine[],
@@ -628,41 +636,32 @@ export function calculateMasterBrokerPurchaseContribution(
   options?: {
     brokerGroupMap?: Record<string, BrokerGroupAssociation>;
     includeUngroupedBucket?: boolean;
+    groupMode?: 'master' | 'associated';
   }
 ): MasterBrokerContributionRow[] {
+  const groupMode = options?.groupMode || 'master';
   const mainBrokerByUpper = new Map<string, string>();
   if (options?.brokerGroupMap) {
     Object.values(options.brokerGroupMap).forEach(entry => {
       const clean = String(entry?.mainBroker || '').trim();
-      if (clean) mainBrokerByUpper.set(clean.toUpperCase(), clean);
+      if (clean && !isDirectBrokerName(clean) && clean.toUpperCase() !== 'NO BROKER') {
+        mainBrokerByUpper.set(clean.toUpperCase(), clean);
+      }
     });
   }
-  const hasGroupMap = mainBrokerByUpper.size > 0;
-  const includeUngrouped = Boolean(options?.includeUngroupedBucket && hasGroupMap);
 
-  const resolveBucket = (rawBroker?: string): { key: string; name: string; groupType: 'MAIN_GROUP' | 'UNGROUPED' } => {
-    const clean = String(rawBroker || '').trim() || 'Direct';
-    const upper = clean.toUpperCase();
-    if (!hasGroupMap) {
-      return { key: upper, name: clean, groupType: 'MAIN_GROUP' };
-    }
-    const mapped = mainBrokerByUpper.get(upper);
-    if (mapped) {
-      return { key: mapped.toUpperCase(), name: mapped, groupType: 'MAIN_GROUP' };
-    }
-    if (includeUngrouped) {
-      return {
-        key: UNGROUPED_BROKER_GROUP_LABEL,
-        name: UNGROUPED_BROKER_GROUP_LABEL,
-        groupType: 'UNGROUPED'
-      };
-    }
-    return { key: upper, name: clean, groupType: 'MAIN_GROUP' };
-  };
+  const resolveBucket = (rawBroker?: string, rawIndBroker?: string, rawSupplier?: string) =>
+    resolveConsolidatedBrokerBucket({
+      broker: rawBroker,
+      individualBroker: rawIndBroker,
+      supplier: rawSupplier,
+      mainBrokerByUpper,
+      groupMode
+    });
 
   const inspMtByBroker = new Map<string, number>();
   (millInspections || []).forEach(m => {
-    const bucket = resolveBucket(m.broker);
+    const bucket = resolveBucket(m.broker, m.individualBroker, m.supplier);
     inspMtByBroker.set(bucket.key, (inspMtByBroker.get(bucket.key) || 0) + Number(m.receivedMt || 0));
   });
 
@@ -671,6 +670,7 @@ export function calculateMasterBrokerPurchaseContribution(
     {
       brokerName: string;
       groupType: 'MAIN_GROUP' | 'UNGROUPED';
+      ungroupedSource?: 'SUB_BROKER' | 'DIRECT_SUPPLIER';
       subBrokerSet: Set<string>;
       poSet: Set<string>;
       purchaseQtyMt: number;
@@ -682,11 +682,12 @@ export function calculateMasterBrokerPurchaseContribution(
   >();
 
   (txns || []).forEach(t => {
-    const bucket = resolveBucket(t.broker);
+    const bucket = resolveBucket(t.broker, t.individualBroker, t.supplier);
     if (!map.has(bucket.key)) {
       map.set(bucket.key, {
         brokerName: bucket.name,
         groupType: bucket.groupType,
+        ungroupedSource: bucket.ungroupedSource,
         subBrokerSet: new Set<string>(),
         poSet: new Set<string>(),
         purchaseQtyMt: 0,
@@ -700,7 +701,10 @@ export function calculateMasterBrokerPurchaseContribution(
     if (t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.') {
       g.poSet.add(t.poNo.trim().toUpperCase());
     }
-    const subName = String(t.individualBroker || t.broker || '').trim();
+    const subName =
+      groupMode === 'associated' || bucket.groupType !== 'MAIN_GROUP'
+        ? resolveBusinessDimensionBroker('Direct', t.supplier)
+        : resolveBusinessDimensionBroker(t.individualBroker || t.broker, t.supplier);
     if (subName) g.subBrokerSet.add(subName.toUpperCase());
     g.purchaseQtyMt += Number(t.quantityMT || 0);
     g.receivedMt += Number(t.arrivedWeightMT || 0);
@@ -715,6 +719,7 @@ export function calculateMasterBrokerPurchaseContribution(
     return {
       brokerName: g.brokerName,
       groupType: g.groupType,
+      ungroupedSource: g.ungroupedSource,
       subBrokerCount: g.subBrokerSet.size,
       poCount: g.poSet.size || g.transactions.length,
       purchaseQtyMt: g.purchaseQtyMt,
@@ -737,7 +742,13 @@ export function calculateMasterBrokerPurchaseContribution(
       valueContributionPct: totalVal > 0 ? (r.purchaseValue / totalVal) * 100 : 0,
       receivedContributionPct: totalRec > 0 ? (r.receivedMt / totalRec) * 100 : 0
     }))
-    .sort((a, b) => b.purchaseQtyMt - a.purchaseQtyMt || b.purchaseValue - a.purchaseValue)
+    .sort(
+      (a, b) =>
+        b.valueContributionPct - a.valueContributionPct ||
+        b.purchaseValue - a.purchaseValue ||
+        b.purchaseQtyMt - a.purchaseQtyMt ||
+        b.receivedMt - a.receivedMt
+    )
     .map((r, idx) => ({
       rank: idx + 1,
       ...r
@@ -754,19 +765,19 @@ export function calculateBrokerGroupWiseReport(params: {
   millInspections: MillInspectionQualityRecord[];
   brokerGroupMap?: Record<string, BrokerGroupAssociation>;
   ratingFilter?: string;
+  groupMode?: 'master' | 'associated';
 }): MillInspectionRankingRow[] {
-  const { transactions, millInspections, brokerGroupMap = {}, ratingFilter } = params;
+  const { transactions, millInspections, brokerGroupMap = {}, ratingFilter, groupMode = 'master' } = params;
 
   const mainBrokerByUpper = new Map<string, string>();
   const mappedSubBrokersByUpper = new Map<string, string[]>();
   Object.values(brokerGroupMap).forEach(entry => {
     const cleanMain = String(entry?.mainBroker || '').trim();
-    if (!cleanMain) return;
+    if (!cleanMain || isDirectBrokerName(cleanMain) || cleanMain.toUpperCase() === 'NO BROKER') return;
     const u = cleanMain.toUpperCase();
     mainBrokerByUpper.set(u, cleanMain);
     mappedSubBrokersByUpper.set(u, entry.subBrokers || []);
   });
-  const hasGroupMap = mainBrokerByUpper.size > 0;
 
   type SubAcc = {
     subBrokerName: string;
@@ -807,6 +818,7 @@ export function calculateBrokerGroupWiseReport(params: {
   type GroupAcc = {
     key: string;
     groupType: 'MAIN_GROUP' | 'UNGROUPED';
+    ungroupedSource?: 'SUB_BROKER' | 'DIRECT_SUPPLIER';
     mappedSubBrokers: string[];
     poSet: Set<string>;
     purchaseQtyMt: number;
@@ -881,27 +893,24 @@ export function calculateBrokerGroupWiseReport(params: {
 
   const groupMap = new Map<string, GroupAcc>();
 
-  const ensureGroup = (rawBroker?: string): GroupAcc => {
-    const clean = String(rawBroker || '').trim() || 'Direct';
-    const upper = clean.toUpperCase();
-    let groupName = clean;
-    let groupType: 'MAIN_GROUP' | 'UNGROUPED' = 'MAIN_GROUP';
-    if (hasGroupMap) {
-      const mapped = mainBrokerByUpper.get(upper);
-      if (mapped) {
-        groupName = mapped;
-        groupType = 'MAIN_GROUP';
-      } else {
-        groupName = UNGROUPED_BROKER_GROUP_LABEL;
-        groupType = 'UNGROUPED';
-      }
-    }
-    const gKey = groupName.toUpperCase();
+  const ensureGroup = (rawBroker?: string, rawIndBroker?: string, rawSupplier?: string): GroupAcc => {
+    const resolved = resolveConsolidatedBrokerBucket({
+      broker: rawBroker,
+      individualBroker: rawIndBroker,
+      supplier: rawSupplier,
+      mainBrokerByUpper,
+      groupMode
+    });
+    const gKey = resolved.key;
     if (!groupMap.has(gKey)) {
       groupMap.set(gKey, {
-        key: groupName,
-        groupType,
-        mappedSubBrokers: groupType === 'MAIN_GROUP' ? (mappedSubBrokersByUpper.get(gKey) || []) : [],
+        key: resolved.name,
+        groupType: resolved.groupType,
+        ungroupedSource: resolved.ungroupedSource,
+        mappedSubBrokers:
+          groupMode === 'master' && resolved.groupType === 'MAIN_GROUP'
+            ? (mappedSubBrokersByUpper.get(gKey) || [])
+            : [],
         poSet: new Set<string>(),
         purchaseQtyMt: 0,
         arrivedMt: 0,
@@ -940,8 +949,11 @@ export function calculateBrokerGroupWiseReport(params: {
     return groupMap.get(gKey)!;
   };
 
-  const ensureSub = (g: GroupAcc, rawSub?: string, fallbackBroker?: string): SubAcc => {
-    const subDisplay = String(rawSub || fallbackBroker || '').trim() || 'Direct';
+  const ensureSub = (g: GroupAcc, rawSub?: string, fallbackBroker?: string, supplier?: string): SubAcc => {
+    const subDisplay =
+      groupMode === 'master' && g.groupType === 'MAIN_GROUP'
+        ? resolveBusinessDimensionBroker(rawSub || fallbackBroker, supplier)
+        : resolveBusinessDimensionBroker('Direct', supplier);
     const sKey = subDisplay.toUpperCase();
     if (!g.subMap.has(sKey)) {
       g.subMap.set(sKey, makeSubAcc(subDisplay));
@@ -951,12 +963,12 @@ export function calculateBrokerGroupWiseReport(params: {
 
   // 1. Consolidate Purchase Transactions
   (transactions || []).forEach((t, idx) => {
-    const g = ensureGroup(t.broker);
+    const g = ensureGroup(t.broker, t.individualBroker, t.supplier);
     const txnDedupKey = t.txnId || (t.poNo && t.poNo !== '-' ? `PO:${t.poNo.trim().toUpperCase()}` : `IDX:${idx}`);
     if (g.seenTxnIds.has(txnDedupKey)) return;
     g.seenTxnIds.add(txnDedupKey);
 
-    const sub = ensureSub(g, t.individualBroker, t.broker);
+    const sub = ensureSub(g, t.individualBroker, t.broker, t.supplier);
     const poUpper = t.poNo && t.poNo !== '-' && t.poNo !== 'Pending P.O.' ? t.poNo.trim().toUpperCase() : '';
     if (poUpper) {
       g.poSet.add(poUpper);
@@ -984,12 +996,12 @@ export function calculateBrokerGroupWiseReport(params: {
 
   // 2. Consolidate Mill Inspections
   (millInspections || []).forEach((rec, idx) => {
-    const g = ensureGroup(rec.broker);
+    const g = ensureGroup(rec.broker, rec.individualBroker, rec.supplier);
     const mrCanon = String(rec.mrNo || '').trim().toUpperCase().replace(/[\s\-_]/g, '') || String(rec.id || `MR-${idx}`);
     if (g.seenMrKeys.has(mrCanon)) return;
     g.seenMrKeys.add(mrCanon);
 
-    const sub = ensureSub(g, rec.individualBroker, rec.broker);
+    const sub = ensureSub(g, rec.individualBroker, rec.broker, rec.supplier);
     const mrDisplayKey = String(rec.mrNo || `MR-${idx}`).trim().toUpperCase();
     g.mrSet.add(mrDisplayKey);
     sub.mrSet.add(mrDisplayKey);
@@ -1120,7 +1132,10 @@ export function calculateBrokerGroupWiseReport(params: {
         );
         return {
           subBrokerName: sub.subBrokerName,
-          isMainSelf: g.groupType === 'MAIN_GROUP' && sub.subBrokerName.trim().toUpperCase() === g.key.trim().toUpperCase(),
+          isMainSelf:
+            groupMode === 'master' &&
+            g.groupType === 'MAIN_GROUP' &&
+            sub.subBrokerName.trim().toUpperCase() === g.key.trim().toUpperCase(),
           poCount: sub.poSet.size || sub.transactions.length,
           purchaseQtyMt: sub.purchaseQtyMt,
           arrivedMt: sub.arrivedMt,
@@ -1150,7 +1165,9 @@ export function calculateBrokerGroupWiseReport(params: {
 
     return {
       key: g.key,
+      groupMode,
       groupType: g.groupType,
+      ungroupedSource: g.ungroupedSource,
       hasInspections: hasInsp,
       mrCount: g.mrSet.size || g.lotCount,
       poCount,
@@ -1200,23 +1217,12 @@ export function calculateBrokerGroupWiseReport(params: {
     ? rows.filter(r => r.hasInspections && r.tier.toUpperCase() === ratingFilter.trim().toUpperCase())
     : rows;
 
-  return filtered.sort((a, b) => {
-    // Keep Mapped Main Broker groups first, then Ungrouped bucket separately at the end
-    const aUngrouped = a.groupType === 'UNGROUPED' ? 1 : 0;
-    const bUngrouped = b.groupType === 'UNGROUPED' ? 1 : 0;
-    if (aUngrouped !== bUngrouped) return aUngrouped - bUngrouped;
-
-    // Groups with mill inspections rank ahead of PO-only groups
-    const aInsp = a.hasInspections ? 1 : 0;
-    const bInsp = b.hasInspections ? 1 : 0;
-    if (aInsp !== bInsp) return bInsp - aInsp;
-
-    return (
-      b.performanceScore - a.performanceScore ||
-      (b.purchaseValue || 0) - (a.purchaseValue || 0) ||
-      b.totalMt - a.totalMt
-    );
-  });
+  return filtered.sort((a, b) =>
+    (b.valueContributionPct || 0) - (a.valueContributionPct || 0) ||
+    (b.purchaseValue || 0) - (a.purchaseValue || 0) ||
+    (b.purchaseQtyMt || 0) - (a.purchaseQtyMt || 0) ||
+    b.totalMt - a.totalMt
+  );
 }
 
 /**
