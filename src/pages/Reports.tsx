@@ -1,5 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCcw, Star } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  BarChart3,
+  Briefcase,
+  Clock,
+  DollarSign,
+  History,
+  LayoutGrid,
+  Percent,
+  RefreshCcw,
+  Scale,
+  TrendingDown,
+  Truck,
+  UserCheck
+} from 'lucide-react';
 import LegacyLayout from '../components/LegacyLayout';
 import {
   FinancialUnit,
@@ -20,8 +35,8 @@ import { LoadedSystemReportData } from '../services/system-reports/systemReportD
 import { screenDraftService } from '../services/screenDraftService';
 import { useLiveAutoRefresh } from '../hooks/useLiveAutoRefresh';
 import {
+  ANALYTICS_REPORT_IDS,
   OPERATIONS_REPORT_IDS,
-  REPORT_CATEGORIES,
   resolveReportById
 } from '../components/system-reports/reportCatalog';
 import { ReportHeaderControls } from '../components/system-reports/ReportHeaderControls';
@@ -408,43 +423,31 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     setModalStack([]);
   }, []);
 
-  const isOperationsActive = OPERATIONS_REPORT_IDS.includes(activeReport.id);
-  const activeCategory = useMemo(
-    () => REPORT_CATEGORIES.find(c => c.id === activeReport.categoryId),
-    [activeReport.categoryId]
+  const analyticsTabs = useMemo(
+    () => [
+      { id: 'executive_overview', label: 'Executive Overview', icon: LayoutGrid, count: filteredTransactions.length },
+      { id: 'business_dimensions', label: 'Business & Dimensions', icon: BarChart3 },
+      { id: 'broker_ranking', label: 'Broker Ranking', icon: Award },
+      { id: 'premium_analysis', label: 'Premium', icon: Percent },
+      { id: 'procurement_pipeline', label: 'Checkpoints Pipeline', icon: Truck },
+      { id: 'exception_abnormal', label: 'Exception / Abnormal', icon: AlertTriangle, count: filteredAuditExceptions.length }
+    ].filter(tab => ANALYTICS_REPORT_IDS.includes(tab.id)),
+    [filteredTransactions.length, filteredAuditExceptions.length]
   );
 
-  // Sub-reports to display when browsing an Analytics category (exclude Operations pills since they live directly in Row 2)
-  const subReportsForCategory = useMemo(() => {
-    if (isOperationsActive) return [];
-    if (activeReport.id === 'executive_overview' || activeReport.id === 'broker_ranking') return [];
-    if (!activeCategory) return [];
-    return activeCategory.reports.filter(r => !OPERATIONS_REPORT_IDS.includes(r.id));
-  }, [isOperationsActive, activeReport.id, activeCategory]);
+  const operationIconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+    outstanding_po: Briefcase,
+    mr_advance_eligible: UserCheck,
+    mr_apmc_details: DollarSign,
+    mr_delivery_claim: Clock,
+    short_excess_deduction: Scale,
+    grade_down_wise: TrendingDown,
+    change_log: History
+  };
 
   const operationsReports = useMemo(
     () => OPERATIONS_REPORT_IDS.map(id => resolveReportById(id)),
     []
-  );
-
-  const analyticsQuickTabs = useMemo(
-    () => [
-      { id: 'executive_overview', label: 'Executive Overview', count: filteredTransactions.length, isCategory: false },
-      { id: 'broker_ranking', label: 'Broker Ranking', isCategory: false },
-      ...REPORT_CATEGORIES.map(cat => ({
-        id: cat.id,
-        label: cat.label.replace(/ Reports$/i, ''),
-        firstReportId:
-          cat.id === 'management'
-            ? 'daily_management'
-            : cat.id === 'broker'
-              ? 'master_broker_summary'
-              : (cat.reports.find(r => !OPERATIONS_REPORT_IDS.includes(r.id)) || cat.reports[0]).id,
-        count: cat.id === 'exception_audit' ? filteredAuditExceptions.length : undefined,
-        isCategory: true
-      }))
-    ],
-    [filteredTransactions.length, filteredAuditExceptions.length]
   );
 
   const shellContent = (
@@ -475,39 +478,34 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
           onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
         />
 
-        {/* Top Horizontal Navigation (No Left Sidebar) */}
+        {/* Top 2-Row Horizontal Navigation (6 Analytics + 7 Operations) */}
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5 shadow-xs">
           {/* Row 1: ANALYTICS */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               ANALYTICS
             </span>
-            <div className="flex flex-wrap items-center gap-1.5 flex-1">
-              {analyticsQuickTabs.map(tab => {
-                const isActive = !isOperationsActive && (
-                  !tab.isCategory
-                    ? activeReport.id === tab.id
-                    : activeReport.categoryId === tab.id &&
-                      activeReport.id !== 'executive_overview' &&
-                      activeReport.id !== 'broker_ranking'
-                );
-                const targetId = tab.isCategory ? (tab as any).firstReportId : tab.id;
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 flex-1">
+              {analyticsTabs.map(tab => {
+                const isActive = activeReport.id === tab.id;
+                const Icon = tab.icon;
                 return (
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => handleSelectReport(targetId)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                    onClick={() => handleSelectReport(tab.id)}
+                    className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                       isActive
                         ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
                         : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
                     }`}
                   >
-                    <span>{tab.label}</span>
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#D94B5A]'}`} />
+                    <span className="truncate">{tab.label}</span>
                     {tab.count !== undefined && (
                       <span
-                        className={`px-1.5 py-0.2 rounded text-[10px] font-bold tabular-nums ${
-                          isActive ? 'bg-white/20 text-white' : 'bg-[#FDE7E6] text-[#D94B5A]'
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-[#F3F4F6] text-[#374151]'
                         }`}
                       >
                         {formatCount(tab.count)}
@@ -519,73 +517,28 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
             </div>
           </div>
 
-          {/* Inline Sub-Reports Strip when an Analytics Category is selected */}
-          {subReportsForCategory.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#FBCFCB]/60 bg-[#FFFCFB] rounded-lg px-2.5 py-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#D94B5A] mr-1">
-                {activeCategory?.label}:
-              </span>
-              {subReportsForCategory.map(rep => {
-                const isActive = rep.id === activeReport.id;
-                const isFav = favourites.includes(rep.id);
-                return (
-                  <div
-                    key={rep.id}
-                    className={`inline-flex items-center rounded-md border text-xs transition-colors ${
-                      isActive
-                        ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                        : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FFF2CC] hover:border-[#F5B942]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleSelectReport(rep.id)}
-                      className="px-2.5 py-1 font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      {rep.title}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFavourite(rep.id)}
-                      title={isFav ? 'Remove Favourite' : 'Pin Favourite'}
-                      className="pr-2 pl-0.5 py-1 cursor-pointer opacity-80 hover:opacity-100"
-                    >
-                      <Star
-                        className={`w-3 h-3 ${
-                          isFav
-                            ? isActive
-                              ? 'fill-[#FFE08A] text-[#FFE08A]'
-                              : 'fill-[#D69E18] text-[#D69E18]'
-                            : ''
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Row 2: OPERATIONS (Preserved 6 Core Operational Reports + System Change Log) */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E5E7EB]">
+          {/* Row 2: OPERATIONS */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-[#E5E7EB]">
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               OPERATIONS
             </span>
-            <div className="flex flex-wrap items-center gap-1.5 flex-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2 flex-1">
               {operationsReports.map(rep => {
                 const isActive = activeReport.id === rep.id;
+                const Icon = operationIconMap[rep.id] || Briefcase;
                 return (
                   <button
                     key={rep.id}
                     type="button"
                     onClick={() => handleSelectReport(rep.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                       isActive
                         ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
                         : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
                     }`}
                   >
-                    {rep.title}
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#D94B5A]'}`} />
+                    <span className="truncate">{rep.title}</span>
                   </button>
                 );
               })}
