@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Award,
   BarChart3,
   Briefcase,
@@ -429,14 +428,12 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       { id: 'business_dimensions', label: 'Business & Dimensions', icon: BarChart3 },
       { id: 'broker_ranking', label: 'Broker Ranking', icon: Award },
       { id: 'premium_analysis', label: 'Premium', icon: Percent },
-      { id: 'procurement_pipeline', label: 'Checkpoints Pipeline', icon: Truck },
-      { id: 'exception_abnormal', label: 'Exception / Abnormal', icon: AlertTriangle, count: filteredAuditExceptions.length }
+      { id: 'procurement_pipeline', label: 'Checkpoints Pipeline', icon: Truck }
     ].filter(tab => ANALYTICS_REPORT_IDS.includes(tab.id)),
-    [filteredTransactions.length, filteredAuditExceptions.length]
+    [filteredTransactions.length]
   );
 
   const operationIconMap: Record<string, React.ComponentType<{ className?: string }>> = {
-    outstanding_po: Briefcase,
     mr_advance_eligible: UserCheck,
     mr_apmc_details: DollarSign,
     mr_delivery_claim: Clock,
@@ -478,14 +475,14 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
           onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
         />
 
-        {/* Top 2-Row Horizontal Navigation (6 Analytics + 7 Operations) */}
+        {/* Top 2-Row Horizontal Navigation (5 Analytics + 6 Operations) */}
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5 shadow-xs">
           {/* Row 1: ANALYTICS */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               ANALYTICS
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 flex-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 flex-1">
               {analyticsTabs.map(tab => {
                 const isActive = activeReport.id === tab.id;
                 const Icon = tab.icon;
@@ -522,7 +519,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               OPERATIONS
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2 flex-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
               {operationsReports.map(rep => {
                 const isActive = activeReport.id === rep.id;
                 const Icon = operationIconMap[rep.id] || Briefcase;

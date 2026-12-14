@@ -5,13 +5,10 @@ import {
   Truck,
   Clock,
   IndianRupee,
-  TrendingUp,
   CreditCard,
   CheckCircle2,
   AlertTriangle,
-  Award,
   Percent,
-  ShieldAlert,
   ArrowRight
 } from 'lucide-react';
 import {
@@ -25,7 +22,6 @@ import {
   formatAxisCurrencyINR,
   formatMonthLabel,
   formatQuantityMT,
-  formatRateINR,
   formatPercent
 } from '../../services/systemReportEngine';
 import {
@@ -320,20 +316,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
         })
     },
     {
-      label: 'Weighted Avg Rate',
-      value: formatRateINR(kpis.weightedAvgRate),
-      sub: 'Per Quintal',
-      icon: TrendingUp,
-      accent: 'text-[#92400E] bg-[#FFF2CC]',
-      onClick: () =>
-        onOpenDrillDown({
-          type: 'transactions',
-          title: 'WEIGHTED AVERAGE PURCHASE RATE DETAILS',
-          reportingPeriod: reportingPeriodLabel,
-          records: txns
-        })
-    },
-    {
       label: 'Total Purchase Value',
       value: formatCurrencyINR(kpis.purchaseValue, financialUnit),
       sub: 'Gross Contract Value',
@@ -404,34 +386,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           title: 'TOTAL PREMIUM — APPLICABLE VOUCHERS',
           reportingPeriod: reportingPeriodLabel,
           vouchers: payOps.filter(p => p.premiumAmount > 0)
-        })
-    },
-    {
-      label: 'Total Deduction',
-      value: formatCurrencyINR(kpis.totalDeduction, financialUnit),
-      sub: 'Quality + Short/Excess',
-      icon: ShieldAlert,
-      accent: 'text-[#991B1B] bg-[#FEE2E2]',
-      onClick: () =>
-        onOpenDrillDown({
-          type: 'moisture_detail',
-          title: 'QUALITY & INSPECTION DEDUCTION DETAILS',
-          reportingPeriod: reportingPeriodLabel,
-          records: millInsp.filter(m => Number(m.totalDeductionAmt || 0) > 0)
-        })
-    },
-    {
-      label: 'Effective Purchase Cost',
-      value: formatCurrencyINR(kpis.effectivePurchaseCost, financialUnit),
-      sub: 'Purchase + Premium − Deduction',
-      icon: Award,
-      accent: 'text-[#D94B5A] bg-[#FDE7E6]',
-      onClick: () =>
-        onOpenDrillDown({
-          type: 'transactions',
-          title: 'EFFECTIVE PURCHASE COST — UNDERLYING ORDERS',
-          reportingPeriod: reportingPeriodLabel,
-          records: txns
         })
     }
   ];
@@ -589,19 +543,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           reportingPeriod: reportingPeriodLabel,
           records: actionPending.pendingSettInsp
         })
-    },
-    {
-      label: 'Unresolved Mismatch',
-      count: formatCount(actionPending.exceptions.length),
-      detail: 'Audit Exceptions',
-      tone: 'text-[#DC2626]',
-      onClick: () =>
-        onOpenDrillDown({
-          type: 'audit_exceptions',
-          title: 'UNRESOLVED MISMATCH & AUDIT EXCEPTIONS',
-          reportingPeriod: reportingPeriodLabel,
-          records: actionPending.exceptions
-        })
     }
   ];
 
@@ -609,7 +550,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
   return (
     <div className="space-y-4">
       {/* ROW 1 — PROCUREMENT KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         {row1Cards.map(card => {
           const Icon = card.icon;
           return (
@@ -635,7 +576,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       </div>
 
       {/* ROW 2 — FINANCIAL KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {row2Cards.map(card => {
           const Icon = card.icon;
           return (
@@ -842,7 +783,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
         <h3 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">
           Action Required
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
           {actionCards.map(ac => (
             <button
               key={ac.label}

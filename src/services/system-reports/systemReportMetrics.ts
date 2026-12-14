@@ -18,7 +18,10 @@ export interface BrokerGroupSubBrokerRow {
   isMainSelf: boolean;
   poCount: number;
   purchaseQtyMt: number;
+  arrivedMt?: number;
+  pendingMt?: number;
   purchaseValue: number;
+  poDeductionAmt?: number;
   avgPurchaseRate: number;
   groupQtySharePct: number;
   groupValueSharePct: number;
@@ -70,7 +73,10 @@ export interface MillInspectionRankingRow {
   groupType?: 'MAIN_GROUP' | 'UNGROUPED';
   hasInspections?: boolean;
   purchaseQtyMt?: number;
+  arrivedMt?: number;
+  pendingMt?: number;
   purchaseValue?: number;
+  poDeductionAmt?: number;
   avgPurchaseRate?: number;
   qtyContributionPct?: number;
   valueContributionPct?: number;
@@ -766,7 +772,10 @@ export function calculateBrokerGroupWiseReport(params: {
     subBrokerName: string;
     poSet: Set<string>;
     purchaseQtyMt: number;
+    arrivedMt: number;
+    pendingMt: number;
     purchaseValue: number;
+    poDeductionAmt: number;
     transactions: ReportTransactionLine[];
     mrSet: Set<string>;
     lotCount: number;
@@ -801,7 +810,10 @@ export function calculateBrokerGroupWiseReport(params: {
     mappedSubBrokers: string[];
     poSet: Set<string>;
     purchaseQtyMt: number;
+    arrivedMt: number;
+    pendingMt: number;
     purchaseValue: number;
+    poDeductionAmt: number;
     transactions: ReportTransactionLine[];
     mrSet: Set<string>;
     lotCount: number;
@@ -835,7 +847,10 @@ export function calculateBrokerGroupWiseReport(params: {
     subBrokerName,
     poSet: new Set<string>(),
     purchaseQtyMt: 0,
+    arrivedMt: 0,
+    pendingMt: 0,
     purchaseValue: 0,
+    poDeductionAmt: 0,
     transactions: [],
     mrSet: new Set<string>(),
     lotCount: 0,
@@ -889,7 +904,10 @@ export function calculateBrokerGroupWiseReport(params: {
         mappedSubBrokers: groupType === 'MAIN_GROUP' ? (mappedSubBrokersByUpper.get(gKey) || []) : [],
         poSet: new Set<string>(),
         purchaseQtyMt: 0,
+        arrivedMt: 0,
+        pendingMt: 0,
         purchaseValue: 0,
+        poDeductionAmt: 0,
         transactions: [],
         mrSet: new Set<string>(),
         lotCount: 0,
@@ -945,13 +963,22 @@ export function calculateBrokerGroupWiseReport(params: {
       sub.poSet.add(poUpper);
     }
     const qty = Number(t.quantityMT || 0);
+    const arr = Number(t.arrivedWeightMT || 0);
+    const pend = Number(t.pendingWeightMT || 0);
     const val = Number(t.grossPurchaseValue || 0);
+    const ded = Number(t.deductionAmount || 0);
     g.purchaseQtyMt += qty;
+    g.arrivedMt += arr;
+    g.pendingMt += pend;
     g.purchaseValue += val;
+    g.poDeductionAmt += ded;
     g.transactions.push(t);
 
     sub.purchaseQtyMt += qty;
+    sub.arrivedMt += arr;
+    sub.pendingMt += pend;
     sub.purchaseValue += val;
+    sub.poDeductionAmt += ded;
     sub.transactions.push(t);
   });
 
@@ -1096,7 +1123,10 @@ export function calculateBrokerGroupWiseReport(params: {
           isMainSelf: g.groupType === 'MAIN_GROUP' && sub.subBrokerName.trim().toUpperCase() === g.key.trim().toUpperCase(),
           poCount: sub.poSet.size || sub.transactions.length,
           purchaseQtyMt: sub.purchaseQtyMt,
+          arrivedMt: sub.arrivedMt,
+          pendingMt: sub.pendingMt,
           purchaseValue: sub.purchaseValue,
+          poDeductionAmt: sub.poDeductionAmt,
           avgPurchaseRate: sub.purchaseQtyMt > 0 ? sub.purchaseValue / (sub.purchaseQtyMt * 10) : 0,
           groupQtySharePct: g.purchaseQtyMt > 0 ? (sub.purchaseQtyMt / g.purchaseQtyMt) * 100 : 0,
           groupValueSharePct: g.purchaseValue > 0 ? (sub.purchaseValue / g.purchaseValue) * 100 : 0,
@@ -1152,7 +1182,10 @@ export function calculateBrokerGroupWiseReport(params: {
       deliveryPenaltyRatePct,
       records: g.records,
       purchaseQtyMt: g.purchaseQtyMt,
+      arrivedMt: g.arrivedMt,
+      pendingMt: g.pendingMt,
       purchaseValue: g.purchaseValue,
+      poDeductionAmt: g.poDeductionAmt,
       avgPurchaseRate,
       qtyContributionPct: totalAllPurchaseQtyMt > 0 ? (g.purchaseQtyMt / totalAllPurchaseQtyMt) * 100 : 0,
       valueContributionPct: totalAllPurchaseValue > 0 ? (g.purchaseValue / totalAllPurchaseValue) * 100 : 0,

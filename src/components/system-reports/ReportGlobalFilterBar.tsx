@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { RotateCcw, ChevronDown, ChevronUp, Layers, Search, X } from 'lucide-react';
 import {
-  QuickDatePreset,
   ReportFilterCriteria,
   ReportGroupDimension,
-  SystemReportDataset,
-  resolveQuickDateRange
+  SystemReportDataset
 } from '../../services/systemReportEngine';
 import { FilterFieldKey, GROUP_DIMENSION_LABELS } from './reportCatalog';
 
@@ -20,20 +18,6 @@ interface ReportGlobalFilterBarProps {
   onReset: () => void;
 }
 
-const QUICK_PRESETS: Array<{ id: QuickDatePreset; label: string }> = [
-  { id: 'ALL', label: 'All Dates' },
-  { id: 'TODAY', label: 'Today' },
-  { id: 'YESTERDAY', label: 'Yesterday' },
-  { id: 'THIS_WEEK', label: 'This Week' },
-  { id: 'PREV_WEEK', label: 'Prev Week' },
-  { id: 'THIS_MONTH', label: 'This Month' },
-  { id: 'PREV_MONTH', label: 'Prev Month' },
-  { id: 'THIS_QUARTER', label: 'This Quarter' },
-  { id: 'THIS_FY', label: 'This FY' },
-  { id: 'PREV_FY', label: 'Prev FY' },
-  { id: 'CUSTOM', label: 'Custom' }
-];
-
 export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
   filters,
   masterLists,
@@ -47,35 +31,6 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const hasKey = (k: FilterFieldKey) => allowedFilterKeys.includes(k);
-
-  const applyPreset = (preset: QuickDatePreset) => {
-    if (preset === 'ALL') {
-      onFilterChange({
-        ...filters,
-        quickDatePreset: 'ALL',
-        dateFrom: undefined,
-        dateTo: undefined,
-        month: undefined,
-        financialYear: undefined
-      });
-      return;
-    }
-    if (preset === 'CUSTOM') {
-      onFilterChange({ ...filters, quickDatePreset: 'CUSTOM' });
-      return;
-    }
-    const resolved = resolveQuickDateRange(preset);
-    onFilterChange({
-      ...filters,
-      quickDatePreset: preset,
-      dateFrom: resolved.dateFrom,
-      dateTo: resolved.dateTo,
-      month: undefined,
-      financialYear: resolved.financialYear
-    });
-  };
-
-  const activePreset = filters.quickDatePreset || (filters.dateFrom || filters.dateTo ? 'CUSTOM' : 'ALL');
 
   const advancedKeysPresent = [
     'individualBroker',
@@ -100,52 +55,26 @@ export const ReportGlobalFilterBar: React.FC<ReportGlobalFilterBarProps> = ({
 
   return (
     <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3.5 space-y-3 shadow-xs">
-      {/* Row 1: Quick Date Presets + Group By */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-        {hasKey('dateRange') || hasKey('financialYear') ? (
-          <div className="flex flex-wrap items-center gap-1">
-            {QUICK_PRESETS.map(p => {
-              const active = activePreset === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => applyPreset(p.id)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                    active
-                      ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
-                      : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div />
-        )}
-
-        {allowedGroupBy.length > 0 && (
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#404040]">
-              <Layers className="w-3.5 h-3.5 text-[#D94B5A]" />
-              <span>Group By:</span>
-            </span>
-            <select
-              value={activeGroupBy}
-              onChange={e => onGroupByChange(e.target.value as ReportGroupDimension)}
-              className="px-2.5 py-1.5 text-xs font-semibold border border-[#FBCFCB] rounded-lg bg-[#FDE7E6] text-[#D94B5A] cursor-pointer"
-            >
-              {allowedGroupBy.map(dim => (
-                <option key={dim} value={dim}>
-                  {GROUP_DIMENSION_LABELS[dim]}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
+      {/* Group By selector when applicable */}
+      {allowedGroupBy.length > 0 && (
+        <div className="flex items-center justify-end gap-2">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#404040]">
+            <Layers className="w-3.5 h-3.5 text-[#D94B5A]" />
+            <span>Group By:</span>
+          </span>
+          <select
+            value={activeGroupBy}
+            onChange={e => onGroupByChange(e.target.value as ReportGroupDimension)}
+            className="px-2.5 py-1.5 text-xs font-semibold border border-[#FBCFCB] rounded-lg bg-[#FDE7E6] text-[#D94B5A] cursor-pointer"
+          >
+            {allowedGroupBy.map(dim => (
+              <option key={dim} value={dim}>
+                {GROUP_DIMENSION_LABELS[dim]}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Row 2: Primary Contextual Filters */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">

@@ -9,6 +9,7 @@ import {
   ReportTransactionLine,
   ShortExcessSummaryItem,
   SystemReportDataset,
+  formatAxisCurrencyINR,
   formatCount,
   formatCurrencyINR,
   formatPercent,
@@ -21,6 +22,7 @@ import {
   HistogramBinItem,
   VerticalHistogramChart
 } from './EnterpriseCharts';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
 import { EnterpriseDataTable, EnterpriseTableColumn } from './EnterpriseDataTable';
 import { DrillDownNode } from './EnterpriseDrillDownModal';
 import { ActiveReportExportPayload } from './ExecutiveOverviewView';
@@ -442,7 +444,6 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
       return {
         kpis: [
           { label: 'APMC Applicable MRs', value: formatCount(filteredApmc.length), onClick: () => onOpenDrillDown({ type: 'apmc_details', title: 'MR WISE APMC DETAILS', reportingPeriod: reportingPeriodLabel, records: filteredApmc }) },
-          { label: 'Total Weight MT', value: `${formatQuantityMT(filteredApmc.reduce((s, r) => s + r.weightMt, 0))} MT` },
           { label: 'Challan APMC', value: formatCurrencyINR(filteredApmc.reduce((s, r) => s + r.challanApmc, 0), financialUnit) },
           { label: 'Actual APMC', value: formatCurrencyINR(filteredApmc.reduce((s, r) => s + r.actualApmc, 0), financialUnit), tone: 'text-[#D94B5A]' },
           { label: 'APMC Variance', value: formatCurrencyINR(filteredApmc.reduce((s, r) => s + r.apmcDiff, 0), financialUnit), tone: 'text-[#D69E18]' }
@@ -501,7 +502,6 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
         return true;
       });
       const allDelayed = deliveryClaims.filter(c => c.isDelayed);
-      const avgDelay = allDelayed.length > 0 ? allDelayed.reduce((s, r) => s + r.detentionDays, 0) / allDelayed.length : 0;
 
       const byBroker = new Map<string, { broker: string; totalCount: number; onTime: number; delayedCount: number; weightMt: number; claimAmt: number; records: DeliveryClaimRecord[] }>();
       filteredClaims.forEach(r => {
@@ -548,10 +548,7 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
 
       return {
         kpis: [
-          { label: 'Deliveries Evaluated', value: formatCount(filteredClaims.length), onClick: () => onOpenDrillDown({ type: 'delivery_claims', title: 'MR WISE DELIVERY CLAIMS', reportingPeriod: reportingPeriodLabel, records: filteredClaims }) },
-          { label: 'Delayed Deliveries', value: formatCount(filteredClaims.filter(c => c.isDelayed).length), tone: 'text-[#D94B5A]' },
-          { label: 'Average Delay Days', value: `${avgDelay.toFixed(1)} Days` },
-          { label: 'Received Weight MT', value: `${formatQuantityMT(filteredClaims.reduce((s, r) => s + r.weightMt, 0))} MT` },
+          { label: 'Delayed Deliveries', value: formatCount(filteredClaims.filter(c => c.isDelayed).length), tone: 'text-[#D94B5A]', onClick: () => onOpenDrillDown({ type: 'delivery_claims', title: 'DELAYED DELIVERIES', reportingPeriod: reportingPeriodLabel, records: filteredClaims.filter(c => c.isDelayed) }) },
           { label: 'Total Delivery Claim', value: formatCurrencyINR(filteredClaims.reduce((s, r) => s + r.claimAmt, 0), financialUnit), tone: 'text-[#DC2626]' }
         ],
         filterPills: (
@@ -577,17 +574,29 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
           </div>
         ),
         charts: (
-          <GroupedVerticalColumnChart
-            title="Master Broker Wise On-Time vs Delayed Deliveries (100% Share)"
-            data={brokerSummary.slice(0, 30)}
-            xKey="broker"
-            is100Pct
-            series={[
-              { dataKey: 'onTime', label: 'On-Time Deliveries', color: '#16A34A' },
-              { dataKey: 'delayedCount', label: 'Delayed Deliveries', color: '#D94B5A' }
-            ]}
-            valueFormatter={v => formatCount(v)}
-            onCategoryClick={row => onOpenDrillDown({ type: 'delivery_claims', title: `${row.broker} — DELIVERY CLAIMS`, reportingPeriod: reportingPeriodLabel, records: row.records })}
+          <PortraitBarColumnChart
+            title="Master Broker Wise Delivery Claim"
+            subtitle="01. Column Chart · Master Broker delivery claim amount"
+            data={brokerSummary.slice(0, 20).map(b => ({
+              broker: b.broker,
+              fullName: b.broker,
+              claimAmt: Number(b.claimAmt.toFixed(2)),
+              records: b.records
+            }))}
+            categoryKey="broker"
+            series={[{ dataKey: 'claimAmt', name: 'Claim Amount', color: '#D94B5A' }]}
+            variant="column"
+            height={340}
+            valueFormatter={v => formatCurrencyINR(v, financialUnit)}
+            tickFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
+            onBarClick={row =>
+              onOpenDrillDown({
+                type: 'delivery_claims',
+                title: `${row.broker} — DELIVERY CLAIMS`,
+                reportingPeriod: reportingPeriodLabel,
+                records: row.records || []
+              })
+            }
           />
         ),
         registerTitle: `MR Wise Delivery Claim (${formatCount(filteredClaims.length)})`,
@@ -658,8 +667,8 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
         { key: 'deductionQtyMt', label: 'Variation MT', type: 'mt', totalMode: 'sum', getValue: r => r.deductionQtyMt },
         { key: 'saudaRate', label: 'Contract Rate', type: 'rate', getValue: r => Number(r.saudaRate || 0) },
         { key: 'lastMrRate', label: 'Last MR Rate', type: 'rate', getValue: r => Number(r.lastMrRate || 0) },
-        { key: 'weightDeductionAmt', label: 'Weight Ded.', type: 'currency', totalMode: 'sum', getValue: r => Number(r.weightDeductionAmt || 0) },
-        { key: 'rateDeductionAmt', label: 'Rate Ded.', type: 'currency', totalMode: 'sum', getValue: r => Number(r.rateDeductionAmt || 0) },
+        { key: 'weightDeductionAmt', label: 'Short Deduction', type: 'currency', totalMode: 'sum', getValue: r => Number(r.weightDeductionAmt || 0) },
+        { key: 'rateDeductionAmt', label: 'Excess Deduction', type: 'currency', totalMode: 'sum', getValue: r => Number(r.rateDeductionAmt || 0) },
         { key: 'deductionAmount', label: 'Total Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount },
         { key: 'policyLabel', label: 'Policy Status', getValue: r => r.policyLabel },
         { key: 'isLocked', label: 'Lock Status', align: 'center', getValue: r => (r.isLocked ? 'Locked' : 'Open') }
@@ -673,18 +682,16 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
         { key: 'recMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.recMt },
         { key: 'shortQty', label: 'Short MT', type: 'mt', totalMode: 'sum', getValue: r => r.shortQty },
         { key: 'excessQty', label: 'Excess MT', type: 'mt', totalMode: 'sum', getValue: r => r.excessQty },
-        { key: 'weightDed', label: 'Weight Ded.', type: 'currency', totalMode: 'sum', getValue: r => r.weightDed },
-        { key: 'rateDed', label: 'Rate Ded.', type: 'currency', totalMode: 'sum', getValue: r => r.rateDed },
+        { key: 'weightDed', label: 'Short Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.weightDed },
+        { key: 'rateDed', label: 'Excess Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.rateDed },
         { key: 'totalDed', label: 'Total Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.totalDed }
       ];
 
       return {
         kpis: [
           { label: 'Applicable POs', value: formatCount(filteredSe.length), onClick: () => onOpenDrillDown({ type: 'short_excess', title: 'SHORT & EXCESS DEDUCTIONS', reportingPeriod: reportingPeriodLabel, records: filteredSe }) },
-          { label: 'Contract MT', value: `${formatQuantityMT(filteredSe.reduce((s, r) => s + r.contractMt, 0))} MT` },
-          { label: 'Received MT', value: `${formatQuantityMT(filteredSe.reduce((s, r) => s + r.totalReceivedMt, 0))} MT` },
-          { label: 'Weight Deduction', value: formatCurrencyINR(filteredSe.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0), financialUnit) },
-          { label: 'Rate Deduction', value: formatCurrencyINR(filteredSe.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0), financialUnit) },
+          { label: 'Short Deduction', value: formatCurrencyINR(filteredSe.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0), financialUnit) },
+          { label: 'Excess Deduction', value: formatCurrencyINR(filteredSe.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0), financialUnit) },
           { label: 'Total Short/Excess Ded.', value: formatCurrencyINR(filteredSe.reduce((s, r) => s + r.deductionAmount, 0), financialUnit), tone: 'text-[#D94B5A]' }
         ],
         filterPills: (
@@ -801,21 +808,14 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
       { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
       { key: 'broker', label: 'Master Broker', clickable: true, getValue: r => r.broker },
       { key: 'mrCount', label: 'Insp MRs', type: 'count', totalMode: 'sum', getValue: r => r.mrCount },
-      { key: 'gdMrs', label: 'Grade Down MRs', type: 'count', totalMode: 'sum', getValue: r => r.gdMrs },
       { key: 'recMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.recMt },
-      { key: 'gdMt', label: 'Grade Down MT', type: 'mt', totalMode: 'sum', getValue: r => r.gdMt },
-      { key: 'avgGdPct', label: 'Avg Grade Down %', type: 'percent', grandTotalValue: avgGdAll, getValue: r => r.avgGdPct },
-      { key: 'dedAmt', label: 'Grade Down Ded.', type: 'currency', totalMode: 'sum', getValue: r => r.dedAmt }
+      { key: 'avgGdPct', label: 'Avg Grade Down %', type: 'percent', grandTotalValue: avgGdAll, getValue: r => r.avgGdPct }
     ];
 
     return {
       kpis: [
         { label: 'Grade Down Lots', value: formatCount(affectedGd.length), tone: 'text-[#D94B5A]', onClick: () => onOpenDrillDown({ type: 'grade_down_detail', title: 'GRADE DOWN AFFECTED LOTS', reportingPeriod: reportingPeriodLabel, records: millInsp, initialMode: 'affected' }) },
-        { label: 'Total Inspected Lots', value: formatCount(millInsp.length), onClick: () => onOpenDrillDown({ type: 'grade_down_detail', title: 'ALL INSPECTED LOTS', reportingPeriod: reportingPeriodLabel, records: millInsp, initialMode: 'all' }) },
-        { label: 'Grade Down Quantity MT', value: `${formatQuantityMT(affectedGd.reduce((s, r) => s + r.receivedMt, 0))} MT` },
-        { label: 'Weighted Avg Grade Down %', value: formatPercent(avgGdAll) },
-        { label: 'Grade Down Incidence %', value: formatPercent(millInsp.length > 0 ? (affectedGd.length / millInsp.length) * 100 : 0) },
-        { label: 'Grade Down Deduction', value: formatCurrencyINR(millInsp.reduce((s, r) => s + Number(r.gradeDownAmt || 0), 0), financialUnit), tone: 'text-[#DC2626]' }
+        { label: 'Grade Down Incidence %', value: formatPercent(millInsp.length > 0 ? (affectedGd.length / millInsp.length) * 100 : 0) }
       ],
       filterPills: (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -896,10 +896,21 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
     });
   }, [report.id, viewMode, activeTitle, activeColumns, activeRows, onExportReady]);
 
+  const kpiGridCols =
+    model.kpis.length <= 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : model.kpis.length === 3
+        ? 'grid-cols-1 sm:grid-cols-3'
+        : model.kpis.length === 4
+          ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+          : model.kpis.length === 5
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6';
+
   return (
     <div className="space-y-4">
       {/* KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className={`grid ${kpiGridCols} gap-3`}>
         {model.kpis.map(k => (
           <button
             key={k.label}

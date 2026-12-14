@@ -210,7 +210,6 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'sauda_wise', categoryId: 'purchase', title: 'Sauda Wise Report', workspace: 'subject_analytics', subjectKey: 'sauda_wise', allowedGroupBy: ['saudaNo', 'broker', 'supplier', 'month'], defaultGroupBy: 'saudaNo', filterKeys: CORE_FILTERS },
       { id: 'sauda_checkpoint', categoryId: 'purchase', title: 'Sauda Check Point Report', workspace: 'subject_analytics', subjectKey: 'sauda_checkpoint', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'po_register', categoryId: 'purchase', title: 'Purchase Order Register', workspace: 'subject_analytics', subjectKey: 'po_register', allowedGroupBy: ['poNo', 'broker', 'supplier', 'area', 'agency', 'grade', 'month'], defaultGroupBy: 'poNo', filterKeys: CORE_FILTERS },
-      { id: 'outstanding_po', categoryId: 'purchase', title: 'Outstanding P.O List', workspace: 'operational_report', subjectKey: 'outstanding_po', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: [...CORE_FILTERS, 'arrivalStatus'] },
       { id: 'purchase_qty_analysis', categoryId: 'purchase', title: 'Purchase Quantity Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_qty', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'purchase_value_analysis', categoryId: 'purchase', title: 'Purchase Value Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_value', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'purchase_rate_analysis', categoryId: 'purchase', title: 'Purchase Rate Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_rate', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'grade', filterKeys: CORE_FILTERS },
@@ -346,7 +345,6 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
     code: '10',
     label: 'Exception & Audit',
     reports: [
-      { id: 'exception_abnormal', categoryId: 'exception_audit', title: 'Exception / Abnormal', workspace: 'exception_audit', subjectKey: 'abnormal_summary', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'rate_mismatch', categoryId: 'exception_audit', title: 'Rate Mismatch', workspace: 'exception_audit', subjectKey: 'rate_mismatch', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'qty_mismatch', categoryId: 'exception_audit', title: 'Quantity Mismatch', workspace: 'exception_audit', subjectKey: 'qty_mismatch', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'payment_mismatch', categoryId: 'exception_audit', title: 'Payment Mismatch', workspace: 'exception_audit', subjectKey: 'payment_mismatch', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: PAYMENT_FILTERS },
@@ -380,8 +378,6 @@ const LEGACY_REPORT_ALIAS: Record<string, string> = {
   performance_ranking: 'broker_ranking',
   premium_analysis: 'premium_analysis',
   sauda_checkpoints: 'procurement_pipeline',
-  exception_abnormal: 'exception_abnormal',
-  outstanding_po: 'outstanding_po',
   mr_advance_eligible: 'mr_advance_eligible',
   mr_apmc_details: 'mr_apmc_details',
   mr_delivery_claim: 'mr_delivery_claim',
@@ -414,12 +410,10 @@ export const ANALYTICS_REPORT_IDS: string[] = [
   'business_dimensions',
   'broker_ranking',
   'premium_analysis',
-  'procurement_pipeline',
-  'exception_abnormal'
+  'procurement_pipeline'
 ];
 
 export const OPERATIONS_REPORT_IDS: string[] = [
-  'outstanding_po',
   'mr_advance_eligible',
   'mr_apmc_details',
   'mr_delivery_claim',

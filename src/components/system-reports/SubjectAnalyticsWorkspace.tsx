@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import {
   AdvanceEligibleMrRecord,
   ApmcDetailRecord,
+  BrokerGroupSubBrokerRow,
   DeliveryClaimRecord,
   FinalArrivalMrRef,
   FinancialUnit,
@@ -15,6 +17,7 @@ import {
   ShortExcessSummaryItem,
   SystemReportDataset,
   TemporaryArrivalRecord,
+  calculateBrokerGroupWiseReport,
   calculateMillInspectionRankings,
   formatAxisCurrencyINR,
   formatCount,
@@ -163,6 +166,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
   const [gdMetric, setGdMetric] = useState<'pct' | 'mrs' | 'mt' | 'incidence' | 'ded'>('ded');
   const [purchaseMetric, setPurchaseMetric] = useState<'qty' | 'value' | 'rate'>('value');
   const [pipelineTab, setPipelineTab] = useState<'overview' | 'temp' | 'final' | 'pending_insp'>('overview');
+  const [bizGroupScope, setBizGroupScope] = useState<'ALL' | 'MAIN_GROUP' | 'UNGROUPED'>('ALL');
+  const [expandedBizRows, setExpandedBizRows] = useState<Set<string>>(() => new Set());
 
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -176,6 +181,12 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     defaultSortKey?: string;
     onRowClick?: (row: any) => void;
     highlightTopRows?: number;
+    getRowKey?: (row: any, index: number) => string;
+    isRowExpandable?: (row: any) => boolean;
+    renderExpandedRow?: (row: any) => React.ReactNode;
+    expandedRowKeys?: Set<string>;
+    onToggleExpandRow?: (rowKey: string) => void;
+    toolbarExtra?: React.ReactNode;
   } => {
     // 1. SUPPLIER RANKING
     if (sk === 'supplier_ranking') {
@@ -798,12 +809,16 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
           vouchers: r.records
         });
 
-      const columns: EnterpriseTableColumn<PRow>[] = [
+      const isPremiumReport = sk === 'premium_report';
+
+      const allColumns: EnterpriseTableColumn<PRow>[] = [
         { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
         { key: 'key', label: dimLabel, clickable: true, onClick: openPayPopup, getValue: r => r.key },
         { key: 'vouchers', label: 'Vouchers', type: 'count', totalMode: 'sum', getValue: r => r.vouchers },
         { key: 'payable', label: 'Payable Amount', type: 'currency', totalMode: 'sum', getValue: r => r.payable },
-        { key: 'advancePaid', label: 'Advance Paid', type: 'currency', totalMode: 'sum', getValue: r => r.advancePaid },
+        ...(!isPremiumReport
+          ? [{ key: 'advancePaid', label: 'Advance Paid', type: 'currency' as const, totalMode: 'sum' as const, getValue: (r: PRow) => r.advancePaid }]
+          : []),
         { key: 'paid', label: 'Payment Made', type: 'currency', totalMode: 'sum', getValue: r => r.paid },
         { key: 'outstanding', label: 'Outstanding Payable', type: 'currency', totalMode: 'sum', getValue: r => r.outstanding },
         { key: 'premium', label: 'Premium', type: 'currency', totalMode: 'sum', getValue: r => r.premium },
@@ -811,40 +826,52 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
       ];
 
       return {
-        kpis: [
-          { label: 'Total Vouchers', value: formatCount(payOps.length), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'ALL PAYMENT VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps }) },
-          { label: 'Payable Amount', value: formatCurrencyINR(totPayable, financialUnit) },
-          { label: 'Payment Made', value: formatCurrencyINR(totPaid, financialUnit), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'PAID VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps.filter(v => v.paidAmount > 0) }) },
-          { label: 'Outstanding Payable', value: formatCurrencyINR(totOut, financialUnit), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'OUTSTANDING PAYMENT VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps.filter(v => v.payableAmount - v.paidAmount > 1) }) },
-          { label: 'Total Premium', value: formatCurrencyINR(totPrem, financialUnit), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'PREMIUM VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps.filter(v => v.premiumAmount > 0) }) }
-        ],
-        charts: (
+        kpis: isPremiumReport
+          ? [
+              {
+                label: 'Total Premium',
+                value: formatCurrencyINR(totPrem, financialUnit),
+                onClick: () =>
+                  onOpenDrillDown({
+                    type: 'payment_vouchers',
+                    title: 'PREMIUM VOUCHERS',
+                    reportingPeriod: reportingPeriodLabel,
+                    vouchers: payOps.filter(v => v.premiumAmount > 0)
+                  })
+              }
+            ]
+          : [
+              { label: 'Total Vouchers', value: formatCount(payOps.length), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'ALL PAYMENT VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps }) },
+              { label: 'Payable Amount', value: formatCurrencyINR(totPayable, financialUnit) },
+              { label: 'Payment Made', value: formatCurrencyINR(totPaid, financialUnit), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'PAID VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps.filter(v => v.paidAmount > 0) }) },
+              { label: 'Outstanding Payable', value: formatCurrencyINR(totOut, financialUnit), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'OUTSTANDING PAYMENT VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps.filter(v => v.payableAmount - v.paidAmount > 1) }) },
+              { label: 'Total Premium', value: formatCurrencyINR(totPrem, financialUnit), onClick: () => onOpenDrillDown({ type: 'payment_vouchers', title: 'PREMIUM VOUCHERS', reportingPeriod: reportingPeriodLabel, vouchers: payOps.filter(v => v.premiumAmount > 0) }) }
+            ],
+        charts: isPremiumReport ? (
+          <FullDatasetVerticalColumnChart
+            title={`${dimLabel} Wise Quality Premium`}
+            data={grouped.filter(g => g.premium > 0).map(g => ({ name: g.key, value: g.premium, payload: g }))}
+            valueFormatter={v => formatCurrencyINR(v, financialUnit)}
+            yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
+            primaryColor="#D94B5A"
+            onBarClick={item => item.payload && openPayPopup(item.payload)}
+          />
+        ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2">
-              {sk === 'premium_report' ? (
-                <FullDatasetVerticalColumnChart
-                  title={`${dimLabel} Wise Quality Premium`}
-                  data={grouped.filter(g => g.premium > 0).map(g => ({ name: g.key, value: g.premium, payload: g }))}
-                  valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-                  yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
-                  primaryColor="#D94B5A"
-                  onBarClick={item => item.payload && openPayPopup(item.payload)}
-                />
-              ) : (
-                <GroupedVerticalColumnChart
-                  title={`${dimLabel} Wise Payment Made vs Outstanding`}
-                  data={grouped.slice(0, 30)}
-                  xKey="key"
-                  stacked
-                  series={[
-                    { dataKey: 'paid', label: 'Payment Made', color: '#16A34A' },
-                    { dataKey: 'outstanding', label: 'Outstanding', color: '#D69E18' }
-                  ]}
-                  valueFormatter={v => formatCurrencyINR(v, financialUnit)}
-                  yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
-                  onCategoryClick={row => openPayPopup(row as PRow)}
-                />
-              )}
+              <GroupedVerticalColumnChart
+                title={`${dimLabel} Wise Payment Made vs Outstanding`}
+                data={grouped.slice(0, 30)}
+                xKey="key"
+                stacked
+                series={[
+                  { dataKey: 'paid', label: 'Payment Made', color: '#16A34A' },
+                  { dataKey: 'outstanding', label: 'Outstanding', color: '#D69E18' }
+                ]}
+                valueFormatter={v => formatCurrencyINR(v, financialUnit)}
+                yAxisFormatter={v => formatAxisCurrencyINR(v, financialUnit)}
+                onCategoryClick={row => openPayPopup(row as PRow)}
+              />
             </div>
             <ModernDoughnutChart
               title="Paid vs Outstanding Split"
@@ -858,9 +885,9 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             />
           </div>
         ),
-        columns,
+        columns: allColumns,
         rows: grouped,
-        defaultSortKey: sk === 'premium_report' ? 'premium' : sk === 'outstanding_payment' ? 'outstanding' : 'payable',
+        defaultSortKey: isPremiumReport ? 'premium' : sk === 'outstanding_payment' ? 'outstanding' : 'payable',
         onRowClick: openPayPopup
       };
     }
@@ -1501,6 +1528,9 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     }
 
     // 14. PURCHASE / SAUDA / RATE / VALUE / AREA CONTRIBUTION / EFFECTIVE COST / COMPARISON (Default Rich Subject View)
+    const isBusinessDimensions = report.id === 'business_dimensions';
+    const isBusinessBrokerGroupWise = isBusinessDimensions && groupBy === 'broker';
+
     const grouped = groupTransactionsByDimension(txns, groupBy);
     const totalQty = txns.reduce((s, t) => s + t.quantityMT, 0);
     const totalVal = txns.reduce((s, t) => s + t.grossPurchaseValue, 0);
@@ -1509,6 +1539,319 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     const totalPrem = txns.reduce((s, t) => s + t.premiumAmount, 0);
     const totalDed = txns.reduce((s, t) => s + t.deductionAmount, 0);
     const totalEff = txns.reduce((s, t) => s + t.effectiveCost, 0);
+
+    // Business & Dimensions — Broker Group-Wise Consolidation (`broker_gropu`)
+    if (isBusinessBrokerGroupWise) {
+      const allGroupRows = calculateBrokerGroupWiseReport({
+        transactions: txns,
+        millInspections: millInsp,
+        brokerGroupMap: dataset.brokerGroupMap
+      });
+
+      const scopedGroupRows = allGroupRows
+        .filter(row => {
+          if (bizGroupScope === 'MAIN_GROUP') return row.groupType !== 'UNGROUPED';
+          if (bizGroupScope === 'UNGROUPED') return row.groupType === 'UNGROUPED';
+          return true;
+        })
+        .sort((a, b) => {
+          const aUn = a.groupType === 'UNGROUPED' ? 1 : 0;
+          const bUn = b.groupType === 'UNGROUPED' ? 1 : 0;
+          if (aUn !== bUn) return aUn - bUn;
+          return Number(b.purchaseValue || 0) - Number(a.purchaseValue || 0);
+        });
+
+      const openGroupPopup = (row: MillInspectionRankingRow) => {
+        onOpenDrillDown({
+          type: 'broker_performance',
+          title: `${row.key} — BROKER GROUP DETAILS`,
+          reportingPeriod: reportingPeriodLabel,
+          rankingRow: row,
+          initialTab: 'associated'
+        });
+      };
+
+      const openSubBrokerTransactions = (groupName: string, sub: BrokerGroupSubBrokerRow) => {
+        onOpenDrillDown({
+          type: 'transactions',
+          title: `${sub.subBrokerName} (${groupName}) — PURCHASE ORDERS`,
+          reportingPeriod: reportingPeriodLabel,
+          records: sub.transactions || []
+        });
+      };
+
+      const toggleExpandBizRow = (key: string) => {
+        setExpandedBizRows(prev => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        });
+      };
+
+      const expandableKeys = scopedGroupRows
+        .filter(r => (r.subBrokers?.length || 0) > 0)
+        .map(r => r.key);
+      const allExpanded =
+        expandableKeys.length > 0 && expandableKeys.every(k => expandedBizRows.has(k));
+
+      const toggleExpandAllBiz = () => {
+        if (allExpanded) setExpandedBizRows(new Set());
+        else setExpandedBizRows(new Set(expandableKeys));
+      };
+
+      const renderSubBrokerTable = (groupRow: MillInspectionRankingRow) => {
+        const subs = groupRow.subBrokers || [];
+        const mappedSubs = groupRow.mappedSubBrokers || [];
+        return (
+          <div className="px-6 py-3 bg-[#FFF8F6] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="font-semibold text-[#171717]">
+                {groupRow.groupType === 'UNGROUPED'
+                  ? `Ungrouped Individual Brokers (${formatCount(subs.length)})`
+                  : `Sub-Broker Breakdown for ${groupRow.key} (${formatCount(subs.length)} active)`}
+              </div>
+              {mappedSubs.length > 0 && (
+                <div className="text-[11px] text-[#64748B]">
+                  broker_gropu mapping:{' '}
+                  <span className="font-medium text-[#262626]">{mappedSubs.join(' · ')}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="overflow-x-auto border border-[#E5E7EB] rounded-lg bg-[#FFFFFF]">
+              <table className="w-full border-collapse text-xs tabular-nums">
+                <thead>
+                  <tr className="bg-[#FFF2CC] text-[#111111] border-b border-[#E5E7EB]">
+                    <th className="px-3 py-2 text-left font-bold">Sub-Broker / Broker Name</th>
+                    <th className="px-3 py-2 text-right font-bold">PO Count</th>
+                    <th className="px-3 py-2 text-right font-bold">Purchase MT</th>
+                    <th className="px-3 py-2 text-right font-bold">Received MT</th>
+                    <th className="px-3 py-2 text-right font-bold">Pending MT</th>
+                    <th className="px-3 py-2 text-right font-bold">Purchase Value</th>
+                    <th className="px-3 py-2 text-right font-bold">Deduction</th>
+                    <th className="px-3 py-2 text-right font-bold">Group Share %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E7EB]">
+                  {subs.map(sub => (
+                    <tr
+                      key={sub.subBrokerName}
+                      onClick={() => openSubBrokerTransactions(groupRow.key, sub)}
+                      className="hover:bg-[#FFFBEB] cursor-pointer transition-colors"
+                    >
+                      <td className="px-3 py-1.5 text-left font-semibold text-[#D94B5A] hover:underline">
+                        {sub.subBrokerName}
+                        {sub.isMainSelf && (
+                          <span className="ml-1.5 text-[11px] font-normal text-[#64748B]">
+                            (Main Broker Self)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-1.5 text-right">{formatCount(sub.poCount)}</td>
+                      <td className="px-3 py-1.5 text-right">{formatQuantityMT(sub.purchaseQtyMt)}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        {formatQuantityMT(Number(sub.arrivedMt ?? sub.receivedMt ?? 0))}
+                      </td>
+                      <td className="px-3 py-1.5 text-right">
+                        {formatQuantityMT(Number(sub.pendingMt ?? 0))}
+                      </td>
+                      <td className="px-3 py-1.5 text-right">
+                        {formatCurrencyINR(sub.purchaseValue, financialUnit)}
+                      </td>
+                      <td className="px-3 py-1.5 text-right">
+                        {formatCurrencyINR(Number(sub.poDeductionAmt ?? sub.totalDeductionAmt ?? 0), financialUnit)}
+                      </td>
+                      <td className="px-3 py-1.5 text-right font-medium">
+                        {formatPercent(sub.groupValueSharePct)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      };
+
+      const groupColumns: EnterpriseTableColumn<MillInspectionRankingRow>[] = [
+        { key: 'sl', label: '#', align: 'center', totalMode: 'none', getValue: (_, i) => i + 1 },
+        {
+          key: 'key',
+          label: 'Master Broker (Group)',
+          clickable: true,
+          onClick: openGroupPopup,
+          getValue: r => r.key,
+          renderCell: r => (
+            <div className="min-w-[180px]">
+              <div className={r.groupType === 'UNGROUPED' ? 'font-bold text-[#92400E]' : 'font-semibold text-[#D94B5A]'}>
+                {r.key}
+              </div>
+              <div className="text-[11px] font-normal text-[#64748B] tabular-nums">
+                {r.groupType === 'UNGROUPED'
+                  ? `${formatCount(r.subBrokerCount || 0)} unassigned individual broker(s)`
+                  : `${formatCount(r.subBrokerCount || 0)} sub-broker(s)`}
+              </div>
+            </div>
+          )
+        },
+        { key: 'subBrokerCount', label: 'Sub-Brokers', type: 'count', totalMode: 'sum', getValue: r => r.subBrokerCount || 0 },
+        { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
+        { key: 'purchaseQtyMt', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => Number(r.purchaseQtyMt || 0) },
+        { key: 'arrivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => Number(r.arrivedMt ?? r.totalMt ?? 0) },
+        { key: 'pendingMt', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => Number(r.pendingMt || 0) },
+        { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => Number(r.purchaseValue || 0) },
+        { key: 'poDeductionAmt', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => Number(r.poDeductionAmt || 0) },
+        {
+          key: 'valueContributionPct',
+          label: 'Value Share %',
+          type: 'percent',
+          grandTotalValue: scopedGroupRows.reduce((s, r) => s + Number(r.valueContributionPct || 0), 0),
+          getValue: r => Number(r.valueContributionPct || 0)
+        }
+      ];
+
+      const groupExportCols: ReportExportColumn<MillInspectionRankingRow>[] = [
+        { key: 'sl', label: '#', align: 'center', totalMode: 'none', getValue: (_, i) => i + 1 },
+        { key: 'key', label: 'Master Broker (Group)', getValue: r => r.key },
+        { key: 'subBrokerCount', label: 'Sub-Brokers', type: 'count', totalMode: 'sum', getValue: r => r.subBrokerCount || 0 },
+        { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
+        { key: 'purchaseQtyMt', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => Number(r.purchaseQtyMt || 0) },
+        { key: 'arrivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => Number(r.arrivedMt ?? r.totalMt ?? 0) },
+        { key: 'pendingMt', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => Number(r.pendingMt || 0) },
+        { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => Number(r.purchaseValue || 0) },
+        { key: 'poDeductionAmt', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => Number(r.poDeductionAmt || 0) },
+        {
+          key: 'valueContributionPct',
+          label: 'Value Share %',
+          type: 'percent',
+          grandTotalValue: scopedGroupRows.reduce((s, r) => s + Number(r.valueContributionPct || 0), 0),
+          getValue: r => Number(r.valueContributionPct || 0)
+        }
+      ];
+
+      return {
+        kpis: [
+          {
+            label: 'Total Purchase Orders',
+            value: formatCount(txns.length),
+            onClick: () =>
+              onOpenDrillDown({
+                type: 'transactions',
+                title: `${report.title.toUpperCase()} — ORDERS`,
+                reportingPeriod: reportingPeriodLabel,
+                records: txns
+              })
+          },
+          { label: 'Purchase Quantity MT', value: `${formatQuantityMT(totalQty)} MT` },
+          { label: 'Received Quantity MT', value: `${formatQuantityMT(totalArr)} MT` }
+        ],
+        charts: (
+          <div className="space-y-3">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'value', label: 'Purchase Value' },
+                { id: 'qty', label: 'Purchase Quantity (MT)' }
+              ].map(m => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPurchaseMetric(m.id as any)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                    purchaseMetric === m.id
+                      ? 'bg-[#D94B5A] text-white border-[#D94B5A]'
+                      : 'bg-[#FFFCFB] text-[#404040] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:text-[#D94B5A]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <FullDatasetVerticalColumnChart
+              title={`Master Broker (Group) Wise ${report.title}`}
+              data={scopedGroupRows.map(g => {
+                const val = purchaseMetric === 'qty' ? Number(g.purchaseQtyMt || 0) : Number(g.purchaseValue || 0);
+                return {
+                  name: g.key,
+                  value: Number(val.toFixed(2)),
+                  label:
+                    purchaseMetric === 'qty'
+                      ? `${val.toFixed(1)} MT`
+                      : formatCurrencyINR(val, financialUnit),
+                  color: g.groupType === 'UNGROUPED' ? '#D69E18' : '#D94B5A',
+                  payload: g,
+                  meta: {
+                    'Sub-Brokers': formatCount(g.subBrokerCount || 0),
+                    'Purchase MT': `${formatQuantityMT(Number(g.purchaseQtyMt || 0))} MT`,
+                    'Purchase Value': formatCurrencyINR(Number(g.purchaseValue || 0), financialUnit),
+                    'Share %': formatPercent(Number(g.valueContributionPct || 0))
+                  }
+                };
+              })}
+              valueFormatter={v =>
+                purchaseMetric === 'qty' ? `${formatQuantityMT(v)} MT` : formatCurrencyINR(v, financialUnit)
+              }
+              primaryColor="#D94B5A"
+              onBarClick={item => item.payload && openGroupPopup(item.payload)}
+            />
+          </div>
+        ),
+        columns: groupColumns,
+        exportCols: groupExportCols,
+        rows: scopedGroupRows,
+        getRowKey: r => r.key,
+        onRowClick: openGroupPopup,
+        isRowExpandable: r => (r.subBrokers?.length || 0) > 0,
+        renderExpandedRow: renderSubBrokerTable,
+        expandedRowKeys: expandedBizRows,
+        onToggleExpandRow: toggleExpandBizRow,
+        toolbarExtra: (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center bg-[#FFFCFB] border border-[#E5E7EB] rounded-lg p-0.5">
+              {(
+                [
+                  { id: 'ALL', label: 'All (Groups + Ungrouped)' },
+                  { id: 'MAIN_GROUP', label: 'Mapped Groups Only' },
+                  { id: 'UNGROUPED', label: 'Ungrouped Only' }
+                ] as const
+              ).map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setBizGroupScope(opt.id)}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    bizGroupScope === opt.id
+                      ? 'bg-[#D94B5A] text-white'
+                      : 'text-[#404040] hover:bg-[#FFF2CC]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {expandableKeys.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleExpandAllBiz}
+                className="px-2.5 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg bg-[#FFFFFF] text-[#171717] hover:bg-[#FFF2CC] hover:border-[#F5B942] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {allExpanded ? (
+                  <>
+                    <ChevronsDownUp className="w-3.5 h-3.5" />
+                    <span>Collapse All</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronsUpDown className="w-3.5 h-3.5" />
+                    <span>Expand All Sub-Brokers</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )
+      };
+    }
 
     type DimRow = typeof grouped[number];
     const openDimPopup = (r: DimRow) =>
@@ -1594,7 +1937,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             {[
               { id: 'value', label: 'Purchase Value' },
               { id: 'qty', label: 'Purchase Quantity (MT)' },
-              { id: 'rate', label: 'Weighted Avg Rate' }
+              ...(isBusinessDimensions ? [] : [{ id: 'rate', label: 'Weighted Avg Rate' }])
             ].map(m => (
               <button
                 key={m.id}
@@ -1613,19 +1956,20 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
           <FullDatasetVerticalColumnChart
             title={`${dimLabel} Wise ${report.title}`}
             data={grouped.map(g => {
+              const effectiveMetric = isBusinessDimensions && purchaseMetric === 'rate' ? 'value' : purchaseMetric;
               const val =
-                sk === 'purchase_rate' || purchaseMetric === 'rate'
+                sk === 'purchase_rate' || effectiveMetric === 'rate'
                   ? g.avgPurchaseRate
-                  : sk === 'purchase_qty' || purchaseMetric === 'qty'
+                  : sk === 'purchase_qty' || effectiveMetric === 'qty'
                     ? g.quantityMT
                     : g.purchaseValue;
               return {
                 name: g.key,
                 value: Number(val.toFixed(2)),
                 label:
-                  sk === 'purchase_rate' || purchaseMetric === 'rate'
+                  sk === 'purchase_rate' || effectiveMetric === 'rate'
                     ? formatRateINR(val)
-                    : sk === 'purchase_qty' || purchaseMetric === 'qty'
+                    : sk === 'purchase_qty' || effectiveMetric === 'qty'
                       ? `${val.toFixed(1)} MT`
                       : formatCurrencyINR(val, financialUnit),
                 payload: g,
@@ -1636,13 +1980,14 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 }
               };
             })}
-            valueFormatter={v =>
-              sk === 'purchase_rate' || purchaseMetric === 'rate'
+            valueFormatter={v => {
+              const effectiveMetric = isBusinessDimensions && purchaseMetric === 'rate' ? 'value' : purchaseMetric;
+              return sk === 'purchase_rate' || effectiveMetric === 'rate'
                 ? formatRateINR(v)
-                : sk === 'purchase_qty' || purchaseMetric === 'qty'
+                : sk === 'purchase_qty' || effectiveMetric === 'qty'
                   ? `${formatQuantityMT(v)} MT`
-                  : formatCurrencyINR(v, financialUnit)
-            }
+                  : formatCurrencyINR(v, financialUnit);
+            }}
             primaryColor="#D94B5A"
             onBarClick={item => item.payload && openDimPopup(item.payload)}
           />
@@ -1650,35 +1995,54 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
       );
 
     return {
-      kpis: [
-        { label: 'Total Purchase Orders', value: formatCount(txns.length), onClick: () => onOpenDrillDown({ type: 'transactions', title: `${report.title.toUpperCase()} — ORDERS`, reportingPeriod: reportingPeriodLabel, records: txns }) },
-        { label: 'Purchase Quantity MT', value: `${formatQuantityMT(totalQty)} MT` },
-        { label: 'Received Quantity MT', value: `${formatQuantityMT(totalArr)} MT` },
-        { label: 'Weighted Avg Rate', value: formatRateINR(avgRate) },
-        { label: 'Gross Purchase Value', value: formatCurrencyINR(totalVal, financialUnit) },
-        { label: 'Effective Cost', value: formatCurrencyINR(totalEff, financialUnit) }
-      ],
+      kpis: isBusinessDimensions
+        ? [
+            { label: 'Total Purchase Orders', value: formatCount(txns.length), onClick: () => onOpenDrillDown({ type: 'transactions', title: `${report.title.toUpperCase()} — ORDERS`, reportingPeriod: reportingPeriodLabel, records: txns }) },
+            { label: 'Purchase Quantity MT', value: `${formatQuantityMT(totalQty)} MT` },
+            { label: 'Received Quantity MT', value: `${formatQuantityMT(totalArr)} MT` }
+          ]
+        : [
+            { label: 'Total Purchase Orders', value: formatCount(txns.length), onClick: () => onOpenDrillDown({ type: 'transactions', title: `${report.title.toUpperCase()} — ORDERS`, reportingPeriod: reportingPeriodLabel, records: txns }) },
+            { label: 'Purchase Quantity MT', value: `${formatQuantityMT(totalQty)} MT` },
+            { label: 'Received Quantity MT', value: `${formatQuantityMT(totalArr)} MT` },
+            { label: 'Weighted Avg Rate', value: formatRateINR(avgRate) },
+            { label: 'Gross Purchase Value', value: formatCurrencyINR(totalVal, financialUnit) },
+            { label: 'Effective Cost', value: formatCurrencyINR(totalEff, financialUnit) }
+          ],
       charts: chartsNode,
-      columns: [
-        { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
-        { key: 'key', label: dimLabel, clickable: true, onClick: openDimPopup, getValue: r => r.key },
-        { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
-        { key: 'quantityMT', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
-        { key: 'arrivedMT', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.arrivedMT },
-        { key: 'pendingMT', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => r.pendingMT },
-        { key: 'avgPurchaseRate', label: 'Avg Rate', type: 'rate', grandTotalValue: avgRate, getValue: r => r.avgPurchaseRate },
-        { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => r.purchaseValue },
-        { key: 'premiumAmount', label: 'Premium', type: 'currency', totalMode: 'sum', getValue: r => r.premiumAmount },
-        { key: 'deductionAmount', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount },
-        { key: 'effectiveCost', label: 'Effective Cost', type: 'currency', totalMode: 'sum', getValue: r => r.effectiveCost },
-        { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
-      ],
+      columns: isBusinessDimensions
+        ? [
+            { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+            { key: 'key', label: dimLabel, clickable: true, onClick: openDimPopup, getValue: r => r.key },
+            { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
+            { key: 'quantityMT', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
+            { key: 'arrivedMT', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.arrivedMT },
+            { key: 'pendingMT', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => r.pendingMT },
+            { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => r.purchaseValue },
+            { key: 'deductionAmount', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount },
+            { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
+          ]
+        : [
+            { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+            { key: 'key', label: dimLabel, clickable: true, onClick: openDimPopup, getValue: r => r.key },
+            { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
+            { key: 'quantityMT', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
+            { key: 'arrivedMT', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.arrivedMT },
+            { key: 'pendingMT', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => r.pendingMT },
+            { key: 'avgPurchaseRate', label: 'Avg Rate', type: 'rate', grandTotalValue: avgRate, getValue: r => r.avgPurchaseRate },
+            { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => r.purchaseValue },
+            { key: 'premiumAmount', label: 'Premium', type: 'currency', totalMode: 'sum', getValue: r => r.premiumAmount },
+            { key: 'deductionAmount', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount },
+            { key: 'effectiveCost', label: 'Effective Cost', type: 'currency', totalMode: 'sum', getValue: r => r.effectiveCost },
+            { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
+          ],
       rows: grouped,
       defaultSortKey: sk === 'purchase_qty' ? 'quantityMT' : sk === 'purchase_rate' ? 'avgPurchaseRate' : 'purchaseValue',
       onRowClick: openDimPopup
     };
   }, [
     sk,
+    report.id,
     report.title,
     groupBy,
     dimLabel,
@@ -1692,6 +2056,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     apmcDetails,
     deliveryClaims,
     settlements,
+    dataset.brokerGroupMap,
     financialUnit,
     reportingPeriodLabel,
     ratingFilter,
@@ -1701,6 +2066,8 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     gdMetric,
     purchaseMetric,
     pipelineTab,
+    bizGroupScope,
+    expandedBizRows,
     onOpenDrillDown
   ]);
 
@@ -1713,10 +2080,23 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     });
   }, [report.id, report.title, groupBy, dimLabel, model.exportCols, model.columns, model.rows, onExportReady]);
 
+  const kpiGridCols =
+    model.kpis.length <= 1
+      ? 'grid-cols-1 sm:grid-cols-1 max-w-xs'
+      : model.kpis.length === 2
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : model.kpis.length === 3
+          ? 'grid-cols-1 sm:grid-cols-3'
+          : model.kpis.length === 4
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+            : model.kpis.length === 5
+              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6';
+
   return (
     <div className="space-y-4">
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+      <div className={`grid ${kpiGridCols} gap-3`}>
         {model.kpis.map(k => (
           <button
             key={k.label}
@@ -1741,13 +2121,20 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
       <EnterpriseDataTable
         title={`${report.title} — ${dimLabel} Summary`}
         columns={model.columns}
+        exportColumns={model.exportCols}
         rows={model.rows}
         financialUnit={financialUnit}
         exportFileName={`${report.id}_${groupBy}`}
         exportMeta={{ reportName: `${report.title} (${dimLabel} Wise)`, reportingPeriod: reportingPeriodLabel }}
         defaultSortKey={model.defaultSortKey}
         highlightTopRows={model.highlightTopRows}
+        getRowKey={model.getRowKey}
         onRowClick={model.onRowClick}
+        isRowExpandable={model.isRowExpandable}
+        renderExpandedRow={model.renderExpandedRow}
+        expandedRowKeys={model.expandedRowKeys}
+        onToggleExpandRow={model.onToggleExpandRow}
+        toolbarExtra={model.toolbarExtra}
       />
     </div>
   );
