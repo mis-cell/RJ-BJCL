@@ -18,16 +18,9 @@ import {
   MillInspectionRankingRow
 } from '../../services/systemReportEngine';
 import { cn } from '../../lib/utils';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend
-} from 'recharts';
+import { KpiSparklineCard } from '../reports/charts/KpiSparklineCard';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
+import { TreemapChart } from '../reports/charts/TreemapChart';
 
 interface ExceptionAuditViewProps {
   dataset: SystemReportDataset;
@@ -89,7 +82,9 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
   // =========================================================================
   const brokerRows = useMemo(
     () =>
-      calculateMillInspectionRankings(filteredMillInspections, 'broker').map(r => ({
+      calculateMillInspectionRankings(filteredMillInspections, 'broker', {
+        useSupplierForDirectBroker: false
+      }).map(r => ({
         ...r,
         entityType: 'Broker' as const
       })),
@@ -357,7 +352,7 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
   };
 
   // =========================================================================
-  // CHART 1: GRADE DOWN WISE (Stacked Bar by Party — High / Medium / Low GD Lots)
+  // CHART 1: GRADE DOWN WISE (07. Stacked Column — High / Medium / Low GD Lots)
   // =========================================================================
   const gradeDownChartData = useMemo(() => {
     const withGd = filteredPartyRows
@@ -371,10 +366,9 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
           else if (r.gradeDownPct >= 5) medium += 1;
           else if (r.gradeDownPct > 0.01) low += 1;
         });
-        const shortName = p.key.length > 15 ? `${p.key.slice(0, 13)}…` : p.key;
         return {
-          party: shortName,
-          fullName: `${p.key} (${p.entityType})`,
+          party: p.key,
+          fullName: `${p.key} (${p.entityType}) · Avg GD: ${p.avgGradeDown.toFixed(2)}%`,
           High: high,
           Medium: medium,
           Low: low,
@@ -383,24 +377,23 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
         };
       })
       .sort((a, b) => b.totalGdLots - a.totalGdLots || b.avgGradeDown - a.avgGradeDown)
-      .slice(0, 12);
+      .slice(0, 8);
 
     return withGd;
   }, [filteredPartyRows]);
 
   // =========================================================================
-  // CHART 2: MOISTURE WISE (Avg Moisture % Split into Within Limit % + Excess Above Limit %)
+  // CHART 2: MOISTURE WISE (07. Stacked Column — Within Limit % + Excess %)
   // =========================================================================
   const moistureChartData = useMemo(() => {
     return filteredPartyRows
       .filter(p => p.avgMoisture > 0 && (p.avgExcessMoisture > 0.01 || p.excessMoistureLots > 0))
       .map(p => {
-        const shortName = p.key.length > 15 ? `${p.key.slice(0, 13)}…` : p.key;
         const withinLimit = Number(Math.min(p.avgMoisture, p.avgMoistureLimit).toFixed(2));
         const excessPct = Number(Math.max(0, p.avgMoisture - p.avgMoistureLimit).toFixed(2));
         return {
-          party: shortName,
-          fullName: `${p.key} (${p.entityType})`,
+          party: p.key,
+          fullName: `${p.key} (${p.entityType}) · Moist ${p.avgMoisture.toFixed(1)}% (+${p.avgExcessMoisture.toFixed(2)}%)`,
           withinLimit,
           excessPct,
           avgMoisture: Number(p.avgMoisture.toFixed(2)),
@@ -410,8 +403,48 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
         };
       })
       .sort((a, b) => b.avgExcessMoisture - a.avgExcessMoisture || b.avgMoisture - a.avgMoisture || b.mrCount - a.mrCount)
-      .slice(0, 12);
+      .slice(0, 8);
   }, [filteredPartyRows]);
+
+  // =========================================================================
+  // CHART 3: MASTER BROKER EXCEPTION & DEFECT SHARE (15. Treemap Chart)
+  // =========================================================================
+  const masterBrokerExceptionTreemap = useMemo(() => {
+    const rows = brokerRows
+      .map(b => {
+        const defectLots = Math.max(b.gradeDownLots + b.excessMoistureLots, b.mrCount - b.cleanLots);
+        return {
+          name: b.key,
+          size: Number(b.totalMt.toFixed(2)),
+          secondaryLabel: `${defectLots} exception flags · GD ${b.avgGradeDown.toFixed(1)}% · Moist +${b.avgExcessMoisture.toFixed(1)}%`
+        };
+      })
+      .filter(x => x.size > 0)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 14);
+    const total = rows.reduce((s, r) => s + r.size, 0);
+    return rows.map(r => ({
+      ...r,
+      sharePct: total > 0 ? (r.size / total) * 100 : 0
+    }));
+  }, [brokerRows]);
+
+  // Monthly Sparklines for Exception KPI Strip
+  const exceptionSparklines = useMemo(() => {
+    const map = new Map<string, { total: number; gd: number; moist: number; clean: number }>();
+    filteredMillInspections.forEach(r => {
+      if (!r.month) return;
+      const cur = map.get(r.month) || { total: 0, gd: 0, moist: 0, clean: 0 };
+      cur.total += 1;
+      if (r.gradeDownPct > 0.01) cur.gd += 1;
+      if (r.excessMoisture > 0.01) cur.moist += 1;
+      if (r.gradeDownPct <= 0.01 && r.excessMoisture <= 0.01) cur.clean += 1;
+      map.set(r.month, cur);
+    });
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([label, v]) => ({ label, ...v }));
+  }, [filteredMillInspections]);
 
   // =========================================================================
   // PART 1: GRADE DOWN WISE — TOP 10 TOO GOOD & TOP 10 TOO BAD PARTIES
@@ -552,7 +585,7 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
             </div>
           </div>
           <span className={cn(
-            'text-[10px] font-black font-mono px-2 py-0.5 rounded-full border shrink-0',
+            'text-[10px] font-black font-mono px-2 py-0.5 rounded-md border shrink-0',
             isGood
               ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
               : 'bg-rose-100 text-rose-800 border-rose-300'
@@ -689,137 +722,83 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
         </div>
       </div>
 
-      {/* ================= KPI CARDS RIBBON ================= */}
+      {/* ================= KPI SPARKLINE CARDS RIBBON (44. KPI Sparkline Chart) ================= */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Parties Evaluated</span>
-          <span className="text-xl font-black text-slate-900 font-mono tabular-nums mt-0.5 block">{totalPartiesEvaluated}</span>
-          <span className="text-[10px] text-slate-500">Brokers &amp; Suppliers in Mill Insp</span>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl border border-rose-200 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">Grade Down Parties</span>
-          <span className="text-xl font-black text-rose-700 font-mono tabular-nums mt-0.5 block">{gdFlaggedParties}</span>
-          <span className="text-[10px] text-rose-600">Parties with Grade Down &gt; 0%</span>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">Moisture Excess Parties</span>
-          <span className="text-xl font-black text-amber-800 font-mono tabular-nums mt-0.5 block">{moistFlaggedParties}</span>
-          <span className="text-[10px] text-amber-700">Exceeding seasonal DAISEE / Std limit</span>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Clean (Too Good) Parties</span>
-          <span className="text-xl font-black text-emerald-800 font-mono tabular-nums mt-0.5 block">{zeroDefectParties}</span>
-          <span className="text-[10px] text-emerald-700">0% Grade Down &amp; within moisture limit</span>
-        </div>
+        <KpiSparklineCard
+          title="Parties Evaluated"
+          value={`${totalPartiesEvaluated}`}
+          subtitle="Master Brokers & Suppliers in Mill Insp"
+          sparkData={exceptionSparklines.map(s => ({ label: s.label, value: s.total }))}
+          accentColor="#0f766e"
+        />
+        <KpiSparklineCard
+          title="Grade Down Parties"
+          value={`${gdFlaggedParties}`}
+          subtitle="Parties with Grade Down > 0%"
+          sparkData={exceptionSparklines.map(s => ({ label: s.label, value: s.gd }))}
+          accentColor="#D94B5A"
+        />
+        <KpiSparklineCard
+          title="Moisture Excess Parties"
+          value={`${moistFlaggedParties}`}
+          subtitle="Exceeding seasonal DAISEE / Std limit"
+          sparkData={exceptionSparklines.map(s => ({ label: s.label, value: s.moist }))}
+          accentColor="#d97706"
+        />
+        <KpiSparklineCard
+          title="Clean (Too Good) Parties"
+          value={`${zeroDefectParties}`}
+          subtitle="0% Grade Down & within moisture limit"
+          sparkData={exceptionSparklines.map(s => ({ label: s.label, value: s.clean }))}
+          accentColor="#10b981"
+          dark
+        />
       </div>
 
-      {/* ================= CHARTS ROW: GRADE DOWN WISE + MOISTURE WISE ================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Chart 1: Grade Down Wise */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2">
-          <div className="pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                Grade Down Wise
-              </h4>
-              <p className="text-[11px] text-slate-500">
-                Top parties ranked by Mill Inspection Grade Down lot severity (High ≥10%, Medium 5–10%, Low &gt;0–5%)
-              </p>
-            </div>
-            <span className="text-[10px] font-mono text-slate-400 shrink-0">Mill Inspection</span>
-          </div>
-          <div style={{ width: '100%', height: 300 }}>
-            {gradeDownChartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                No Grade Down lots recorded in current filter range.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={gradeDownChartData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                  <XAxis
-                    dataKey="party"
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
-                    angle={-25}
-                    textAnchor="end"
-                    interval={0}
-                    height={68}
-                  />
-                  <YAxis tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} allowDecimals={false} />
-                  <Tooltip
-                    formatter={(val: any, name: any) => [`${val} MRs`, name]}
-                    labelFormatter={(label: any, payload: any) => {
-                      const row = payload?.[0]?.payload;
-                      return row ? `${row.fullName} · Avg GD: ${row.avgGradeDown}%` : label;
-                    }}
-                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Bar dataKey="High" stackId="gd" name="High GD (≥10%)" fill="#be123c" />
-                  <Bar dataKey="Medium" stackId="gd" name="Medium GD (5–10%)" fill="#d97706" />
-                  <Bar dataKey="Low" stackId="gd" name="Low GD (>0–5%)" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
+      {/* ================= PORTRAIT 3-COLUMN CHARTS ROW (07. STACKED COLUMN x2 + 15. TREEMAP) ================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <PortraitBarColumnChart
+          title="Grade Down Wise"
+          subtitle="Top parties by Grade Down severity (High ≥10%, Med 5–10%, Low >0–5%)"
+          data={gradeDownChartData}
+          categoryKey="party"
+          variant="stacked_column"
+          height={320}
+          series={[
+            { dataKey: 'High', name: 'High GD (≥10%)', color: '#be123c', stackId: 'gd' },
+            { dataKey: 'Medium', name: 'Medium GD (5–10%)', color: '#d97706', stackId: 'gd' },
+            { dataKey: 'Low', name: 'Low GD (>0–5%)', color: '#3b82f6', stackId: 'gd' }
+          ]}
+          valueFormatter={(val) => `${val} MRs`}
+          tickFormatter={(v) => `${v}`}
+        />
 
-        {/* Chart 2: Moisture Wise */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2">
-          <div className="pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                Moisture Wise
-              </h4>
-              <p className="text-[11px] text-slate-500">
-                Top parties ranked by Avg Excess Moisture % above active seasonal limit (Jul–Dec: 20%/18% · Jan–Jun: 18%/16%)
-              </p>
-            </div>
-            <span className="text-[10px] font-mono text-slate-400 shrink-0">Mill Inspection</span>
-          </div>
-          <div style={{ width: '100%', height: 300 }}>
-            {moistureChartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                No excess moisture records found in current filter range.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={moistureChartData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                  <XAxis
-                    dataKey="party"
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
-                    angle={-25}
-                    textAnchor="end"
-                    interval={0}
-                    height={68}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }}
-                    tickFormatter={(v) => `${v}%`}
-                    width={44}
-                  />
-                  <Tooltip
-                    formatter={(val: any, name: any) => [`${Number(val).toFixed(2)}%`, name]}
-                    labelFormatter={(label: any, payload: any) => {
-                      const row = payload?.[0]?.payload;
-                      return row
-                        ? `${row.fullName} · Avg: ${row.avgMoisture}% (Limit ${row.avgMoistureLimit}%, Excess +${row.avgExcessMoisture}% · ${row.mrCount} MRs)`
-                        : label;
-                    }}
-                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Bar dataKey="withinLimit" stackId="moist" name="Within Limit (%)" fill="#0284c7" />
-                  <Bar dataKey="excessPct" stackId="moist" name="Excess Above Limit (%)" fill="#e11d48" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
+        <PortraitBarColumnChart
+          title="Moisture Wise"
+          subtitle="Avg Moisture % split into Within Limit + Excess Above Limit"
+          data={moistureChartData}
+          categoryKey="party"
+          variant="stacked_column"
+          height={320}
+          series={[
+            { dataKey: 'withinLimit', name: 'Within Limit (%)', color: '#0284c7', stackId: 'moist' },
+            { dataKey: 'excessPct', name: 'Excess Above Limit (%)', color: '#e11d48', stackId: 'moist' }
+          ]}
+          valueFormatter={(val) => `${Number(val).toFixed(2)}%`}
+          tickFormatter={(v) => `${v}%`}
+        />
+
+        <TreemapChart
+          title="Master Broker Volume & Defect Share"
+          subtitle="Proportional Mill Inspection MT by Master Broker (click to filter)"
+          data={masterBrokerExceptionTreemap}
+          valueFormatter={(val) => `${Number(val).toFixed(2)} MT`}
+          height={320}
+          onItemClick={(item) => {
+            setEntityTypeFilter('Broker');
+            setSelectedEntity(prev => (prev === item.name ? 'ALL' : item.name));
+          }}
+        />
       </div>
 
       {/* ================= FILTER & 2-PART SELECTION TOOLBAR ================= */}
@@ -870,8 +849,8 @@ export const ExceptionAuditView: React.FC<ExceptionAuditViewProps> = ({
             }}
             className="h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
           >
-            <option value="ALL">Brokers &amp; Suppliers</option>
-            <option value="Broker">Brokers Only</option>
+            <option value="ALL">Master Brokers &amp; Suppliers</option>
+            <option value="Broker">Master Brokers Only</option>
             <option value="Supplier">Suppliers Only</option>
           </select>
 

@@ -1,15 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend
-} from 'recharts';
-import {
   Search,
   Download,
   RefreshCcw,
@@ -20,9 +10,10 @@ import { supabase } from '../../lib/supabase';
 import { exportToCSV } from '../../utils/exportHelpers';
 import { ReportFilterCriteria, createBrokerGroupResolver } from '../../services/systemReportEngine';
 import { extractInspectionMrNo } from '../../lib/mrNumberUtils';
-import { HorizontalRankBarChart } from '../reports/charts/HorizontalRankBarChart';
-import { HistogramChart } from '../reports/charts/HistogramChart';
 import { matchesFilters } from './newCustomReportsFilterService';
+import { KpiSparklineCard } from '../reports/charts/KpiSparklineCard';
+import { TreemapChart } from '../reports/charts/TreemapChart';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
 
 interface GradeDownReportViewProps {
   filters?: ReportFilterCriteria;
@@ -492,50 +483,80 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
       .sort((a, b) => b.gdMrs - a.gdMrs || b.effectiveAvg - a.effectiveAvg);
   }, [baseFilteredRows, groupBy, onlyAffected]);
 
-  // Chart 1: Horizontal Rank Bar (Avg Effective Grade Down % with MR count annotated)
-  const horizontalRankData = useMemo(() => {
-    return groupedSummary.slice(0, 12).map(g => ({
-      label: g.key,
-      fullName: g.key,
-      value: g.effectiveAvg,
-      annotation: `${g.gdMrs}/${g.totalMrs} MRs (${g.incidencePct.toFixed(0)}%)`,
-      color: g.effectiveAvg >= 20 ? '#be123c' : g.effectiveAvg >= 10 ? '#d97706' : '#0f766e'
-    }));
+  // Chart 1: 15. Treemap Chart (Share of Affected Tonnage / GD Lots by selected dimension)
+  const gdTreemapData = useMemo(() => {
+    const totalAffectedMt = groupedSummary.reduce((s, g) => s + g.affectedMt, 0);
+    return groupedSummary
+      .filter(g => g.affectedMt > 0 || g.gdMrs > 0)
+      .slice(0, 14)
+      .map(g => ({
+        name: g.key,
+        size: Number((g.affectedMt > 0 ? g.affectedMt : g.gdMrs).toFixed(2)),
+        sharePct: totalAffectedMt > 0 ? (g.affectedMt / totalAffectedMt) * 100 : 0,
+        secondaryLabel: `${g.gdMrs}/${g.totalMrs} MRs · Avg GD ${g.effectiveAvg.toFixed(1)}%`
+      }));
   }, [groupedSummary]);
 
-  // Chart 2: Grouped Bar (Actual vs Claim vs Settled Grade Down %)
+  // Chart 2: 01. Column Chart (Actual vs Claim vs Settled Grade Down %)
   const comparisonChartData = useMemo(() => {
     return groupedSummary.slice(0, 8).map(g => ({
-      name: g.key.length > 16 ? `${g.key.slice(0, 15)}…` : g.key,
+      name: g.key,
       fullName: g.key,
-      'Actual GD %': g.avgAct,
-      'Claim GD %': g.avgClaim,
-      'Settled GD %': g.avgSett
+      actualGdPct: g.avgAct,
+      claimGdPct: g.avgClaim,
+      settledGdPct: g.avgSett
     }));
   }, [groupedSummary]);
 
-  // Chart 3: Distribution Histogram of Grade Down % across affected lots
-  const gdHistogramBins = useMemo(() => {
+  // Chart 3: 01. Column Chart (Distribution of Grade Down % across affected lots)
+  const gdDistributionData = useMemo(() => {
     const affected = baseFilteredRows.filter(r => r.effectiveGdPct > 0);
     const buckets = [
-      { bin: '1–5%', min: 0.01, max: 5, count: 0 },
-      { bin: '5–10%', min: 5.01, max: 10, count: 0 },
-      { bin: '10–20%', min: 10.01, max: 20, count: 0 },
-      { bin: '20–35%', min: 20.01, max: 35, count: 0 },
-      { bin: '35–50%', min: 35.01, max: 50, count: 0 },
-      { bin: '50%+', min: 50.01, max: 1000, count: 0 }
+      { bin: '1–5%', min: 0.01, max: 5, count: 0, color: '#0f766e' },
+      { bin: '5–10%', min: 5.01, max: 10, count: 0, color: '#2563eb' },
+      { bin: '10–20%', min: 10.01, max: 20, count: 0, color: '#d97706' },
+      { bin: '20–35%', min: 20.01, max: 35, count: 0, color: '#D94B5A' },
+      { bin: '35–50%', min: 35.01, max: 50, count: 0, color: '#be123c' },
+      { bin: '50%+', min: 50.01, max: 1000, count: 0, color: '#881337' }
     ];
     affected.forEach(r => {
       const b = buckets.find(bk => r.effectiveGdPct >= bk.min && r.effectiveGdPct <= bk.max);
       if (b) b.count += 1;
     });
-    const totalAffected = affected.length;
     return buckets.map(b => ({
       binRange: b.bin,
-      count: b.count,
-      pct: totalAffected > 0 ? Number(((b.count / totalAffected) * 100).toFixed(1)) : 0,
-      isWarning: b.min >= 20
+      fullName: `Severity Band ${b.bin}`,
+      lots: b.count,
+      color: b.color
     }));
+  }, [baseFilteredRows]);
+
+  // Monthly Sparklines for KPI strip
+  const gdSparklines = useMemo(() => {
+    const map = new Map<string, { mrs: number; mt: number; gdSum: number; gdCnt: number; impact: number }>();
+    baseFilteredRows.forEach(r => {
+      if (!r.hasGradeDown) return;
+      const m = String(r.mrDate || '').slice(0, 7);
+      if (!m || m.length < 7) return;
+      const cur = map.get(m) || { mrs: 0, mt: 0, gdSum: 0, gdCnt: 0, impact: 0 };
+      cur.mrs += 1;
+      cur.mt += r.weightMt;
+      if (r.effectiveGdPct > 0) {
+        cur.gdSum += r.effectiveGdPct;
+        cur.gdCnt += 1;
+      }
+      cur.impact += r.gdDeductionAmt;
+      map.set(m, cur);
+    });
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([label, v]) => ({
+        label,
+        mrs: v.mrs,
+        mt: Number(v.mt.toFixed(1)),
+        avgGd: v.gdCnt > 0 ? Number((v.gdSum / v.gdCnt).toFixed(2)) : 0,
+        impact: Math.round(v.impact / 1000)
+      }));
   }, [baseFilteredRows]);
 
   const handleExportCSV = () => {
@@ -623,7 +644,7 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
             {(
               [
                 { id: 'grade', label: 'Grade Wise' },
-                { id: 'broker', label: 'Broker Wise' },
+                { id: 'broker', label: 'Master Broker Wise' },
                 { id: 'supplier', label: 'Supplier Wise' },
                 { id: 'area', label: 'Area Wise' },
                 { id: 'mr', label: 'MR Ledger' }
@@ -689,51 +710,44 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Sparkline Strip (44. KPI Sparkline Chart) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Grade Down MRs</span>
-          <span className="text-lg font-black font-mono tabular-nums text-rose-700 mt-1 block">
-            {kpis.affectedMrs} <span className="text-xs font-semibold text-slate-400">/ {kpis.totalInspectedMrs}</span>
-          </span>
-          <span className="text-[11px] text-slate-500 block mt-0.5">
-            {kpis.incidencePct.toFixed(1)}% incidence ({kpis.affectedLotCount} lots)
-          </span>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Affected Volume</span>
-          <span className="text-lg font-black font-mono tabular-nums text-slate-900 mt-1 block">
-            {kpis.affectedMt.toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT
-          </span>
-          <span className="text-[11px] text-slate-500 block mt-0.5">Inspected weight with GD &gt; 0</span>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Avg Dept Actual GD %</span>
-          <span className="text-lg font-black font-mono tabular-nums text-slate-900 mt-1 block">
-            {kpis.avgActual.toFixed(2)}%
-          </span>
-          <span className="text-[11px] text-slate-500 block mt-0.5">Mean of actual GD &gt; 0</span>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-amber-700 block">Avg Claim GD %</span>
-          <span className="text-lg font-black font-mono tabular-nums text-amber-800 mt-1 block">
-            {kpis.avgClaim.toFixed(2)}%
-          </span>
-          <span className="text-[11px] text-slate-500 block mt-0.5">Mean of claim GD &gt; 0</span>
-        </div>
-
-        <div className="bg-slate-900 text-white border border-slate-800 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-400 block">Avg Mill Settled GD %</span>
-          <span className="text-lg font-black font-mono tabular-nums text-emerald-300 mt-1 block">
-            {kpis.avgSettled.toFixed(2)}%
-          </span>
-          <span className="text-[11px] text-slate-300 font-mono block mt-0.5">
-            Impact: ₹{kpis.totalImpact.toLocaleString('en-IN')}
-          </span>
-        </div>
+        <KpiSparklineCard
+          title="Grade Down MRs"
+          value={`${kpis.affectedMrs} / ${kpis.totalInspectedMrs}`}
+          subtitle={`${kpis.incidencePct.toFixed(1)}% incidence (${kpis.affectedLotCount} lots)`}
+          sparkData={gdSparklines.map(s => ({ label: s.label, value: s.mrs }))}
+          accentColor="#D94B5A"
+        />
+        <KpiSparklineCard
+          title="Affected Volume"
+          value={`${kpis.affectedMt.toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT`}
+          subtitle="Inspected weight with GD > 0"
+          sparkData={gdSparklines.map(s => ({ label: s.label, value: s.mt }))}
+          accentColor="#0f766e"
+        />
+        <KpiSparklineCard
+          title="Avg Dept Actual GD %"
+          value={`${kpis.avgActual.toFixed(2)}%`}
+          subtitle="Mean of actual GD > 0"
+          sparkData={gdSparklines.map(s => ({ label: s.label, value: s.avgGd }))}
+          accentColor="#64748b"
+        />
+        <KpiSparklineCard
+          title="Avg Claim GD %"
+          value={`${kpis.avgClaim.toFixed(2)}%`}
+          subtitle="Mean of claim GD > 0"
+          sparkData={gdSparklines.map(s => ({ label: s.label, value: s.avgGd }))}
+          accentColor="#d97706"
+        />
+        <KpiSparklineCard
+          title="Avg Mill Settled GD %"
+          value={`${kpis.avgSettled.toFixed(2)}%`}
+          subtitle={`Impact: ₹${kpis.totalImpact.toLocaleString('en-IN')}`}
+          sparkData={gdSparklines.map(s => ({ label: s.label, value: s.impact }))}
+          accentColor="#34d399"
+          dark
+        />
       </div>
 
       {loading ? (
@@ -742,59 +756,46 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
         </div>
       ) : (
         <>
-          {/* Charts Row */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5">
-              <HorizontalRankBarChart
-                title={`Top ${groupBy === 'mr' ? 'Grades' : `${groupBy.charAt(0).toUpperCase() + groupBy.slice(1)}s`} by Avg Grade Down %`}
-                subtitle="Annotated with affected MRs out of total inspected MRs"
-                data={horizontalRankData}
-                valueFormatter={(v) => `${v.toFixed(1)}%`}
-                height={290}
-              />
-            </div>
+          {/* Portrait 3-Column Charts Row (15. Treemap + 01. Column + 01. Column) */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <TreemapChart
+              title={`${groupBy === 'mr' ? 'Grade' : groupBy === 'broker' ? 'Master Broker' : groupBy.charAt(0).toUpperCase() + groupBy.slice(1)} Grade Down Share`}
+              subtitle="Affected volume & average GD % per group (click to filter)"
+              data={gdTreemapData}
+              valueFormatter={(v) => `${Number(v).toFixed(2)} MT`}
+              height={320}
+              onItemClick={(item) => setSelectedEntityKey(prev => (prev === item.name ? '' : item.name))}
+            />
 
-            <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2">
-              <div className="pb-2 border-b border-slate-100">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                  Actual vs Claim vs Settled GD %
-                </h4>
-                <p className="text-[11px] text-slate-500">Compare inspection actual, claim &amp; mill settlement side by side</p>
-              </div>
-              <div style={{ width: '100%', height: 265 }}>
-                {comparisonChartData.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                    No Grade Down records in current filter.
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={comparisonChartData} margin={{ top: 8, right: 8, left: -12, bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#475569' }} angle={-20} textAnchor="end" interval={0} />
-                      <YAxis tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} tickFormatter={(v) => `${v}%`} />
-                      <Tooltip
-                        formatter={(val: any, name: any) => [`${Number(val).toFixed(2)}%`, name]}
-                        contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '10px', paddingTop: '6px' }} />
-                      <Bar dataKey="Actual GD %" fill="#64748b" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="Claim GD %" fill="#d97706" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="Settled GD %" fill="#D94B5A" radius={[3, 3, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
+            <PortraitBarColumnChart
+              title="Actual vs Claim vs Settled GD %"
+              subtitle="Compare inspection actual, claim & mill settlement side by side"
+              data={comparisonChartData}
+              categoryKey="name"
+              variant="column"
+              height={320}
+              series={[
+                { dataKey: 'actualGdPct', name: 'Actual GD %', color: '#64748b' },
+                { dataKey: 'claimGdPct', name: 'Claim GD %', color: '#d97706' },
+                { dataKey: 'settledGdPct', name: 'Settled GD %', color: '#D94B5A' }
+              ]}
+              valueFormatter={(val) => `${Number(val).toFixed(2)}%`}
+              tickFormatter={(v) => `${v}%`}
+            />
 
-            <div className="lg:col-span-3">
-              <HistogramChart
-                title="Grade Down % Distribution"
-                subtitle="Lot count across severity bands"
-                bins={gdHistogramBins}
-                metricLabel="Grade Down Lots"
-                height={265}
-              />
-            </div>
+            <PortraitBarColumnChart
+              title="Grade Down % Severity Bands"
+              subtitle="Inspected lots distributed across Grade Down % buckets"
+              data={gdDistributionData}
+              categoryKey="binRange"
+              variant="column"
+              height={320}
+              series={[
+                { dataKey: 'lots', name: 'Affected Lots', color: '#D94B5A' }
+              ]}
+              valueFormatter={(val) => `${val} lots`}
+              tickFormatter={(v) => `${v}`}
+            />
           </div>
 
           {/* Grouped Summary Table (when not in pure MR Ledger mode) */}
@@ -887,7 +888,7 @@ export const GradeDownReportView: React.FC<GradeDownReportViewProps> = ({ filter
                     <th className="p-2.5">MR No</th>
                     <th className="p-2.5">Date</th>
                     <th className="p-2.5">PO No</th>
-                    <th className="p-2.5">Broker</th>
+                    <th className="p-2.5">Master Broker</th>
                     <th className="p-2.5">Supplier</th>
                     <th className="p-2.5">Area</th>
                     <th className="p-2.5">Arrival → Stock Grade</th>

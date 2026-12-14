@@ -22,19 +22,10 @@ import { calculateWeightTolerance } from '../../lib/weightTolerance';
 import { ExcessShortSettlementModal } from '../ExcessShortSettlementModal';
 import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../../lib/mrNumberUtils';
 import { arePoNumbersExactMatch } from '../../lib/contractRelationshipEngine';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip
-} from 'recharts';
-import { HorizontalRankBarChart } from '../reports/charts/HorizontalRankBarChart';
-import { HistogramChart } from '../reports/charts/HistogramChart';
-import { TornadoChart } from '../reports/charts/TornadoChart';
-import { WaterfallChart } from '../reports/charts/WaterfallChart';
+import { KpiSparklineCard } from '../reports/charts/KpiSparklineCard';
+import { TreemapChart } from '../reports/charts/TreemapChart';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
+import { PortraitComboChart } from '../reports/charts/PortraitComboChart';
 
 export type NewReportTab =
   | 'outstanding_po'
@@ -1633,39 +1624,66 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
     return Number.isInteger(avg) ? String(avg) : avg.toFixed(1);
   }, [filteredDeliveryClaimList]);
 
-  // Outstanding PO Chart 1: Horizontal Bar (Top Pending POs or Grouped Entity by Pending MT)
+  // Outstanding PO Chart 1: Portrait Bar (Top Pending POs or Grouped Entity by Pending MT)
   const outstandingPoBarData = useMemo(() => {
     if (poGroupBy === 'all') {
       return [...filteredPoList]
         .sort((a, b) => b.pendingQty - a.pendingQty)
-        .slice(0, 12)
+        .slice(0, 10)
         .map(po => ({
           label: po.poNo,
           fullName: `${po.poNo} · ${po.broker}`,
-          value: Number(po.pendingQty.toFixed(2)),
-          annotation: `${po.pendingQty.toFixed(1)} MT`,
-          secondaryText: `Contract: ${po.totalQty.toFixed(2)} MT · Pending: ${po.pendingQty.toFixed(2)} MT`,
+          pendingMt: Number(po.pendingQty.toFixed(2)),
           color: '#D94B5A'
         }));
     }
-    return groupedPoSummary.slice(0, 12).map(g => ({
+    return groupedPoSummary.slice(0, 10).map(g => ({
       label: g.key,
-      fullName: g.key,
-      value: Number(g.pendingQty.toFixed(2)),
-      annotation: `${g.pendingQty.toFixed(1)} MT (${g.totalPoCount} POs)`,
-      secondaryText: `Est. Pending Value: ₹${Math.round(g.pendingValue).toLocaleString('en-IN')}`,
+      fullName: `${g.key} (${g.totalPoCount} POs)`,
+      pendingMt: Number(g.pendingQty.toFixed(2)),
       color: '#D94B5A'
     }));
   }, [filteredPoList, groupedPoSummary, poGroupBy]);
 
-  // Outstanding PO Chart 2: Area Chart (Pending MT build-up / fall over time by PO month)
-  const outstandingPoAreaData = useMemo(() => {
-    const map = new Map<string, { pendingMt: number; poCount: number }>();
+  // Outstanding PO Chart 2: Treemap (Master Broker or selected group share in Pending Value)
+  const outstandingPoTreemapData = useMemo(() => {
+    const map = new Map<string, { val: number; mt: number; count: number }>();
+    filteredPoList.forEach(po => {
+      const key =
+        poGroupBy === 'supplier'
+          ? po.supplier || 'UNSPECIFIED'
+          : poGroupBy === 'area'
+          ? po.area || 'UNSPECIFIED'
+          : po.broker || 'DIRECT';
+      const cur = map.get(key) || { val: 0, mt: 0, count: 0 };
+      cur.val += po.pendingValue || 0;
+      cur.mt += po.pendingQty || 0;
+      cur.count += 1;
+      map.set(key, cur);
+    });
+    const total = Array.from(map.values()).reduce((s, x) => s + x.val, 0);
+    return Array.from(map.entries())
+      .map(([name, v]) => ({
+        name,
+        size: Math.round(v.val),
+        sharePct: total > 0 ? (v.val / total) * 100 : 0,
+        secondaryLabel: `${v.mt.toFixed(1)} MT · ${v.count} POs`
+      }))
+      .filter(x => x.size > 0)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 14);
+  }, [filteredPoList, poGroupBy]);
+
+  // Outstanding PO Chart 3: Combo Chart (Monthly Pending MT vs Contract MT & Open PO Count)
+  const outstandingPoComboData = useMemo(() => {
+    const map = new Map<string, { pendingMt: number; contractMt: number; pendingVal: number; poCount: number }>();
     filteredPoList.forEach(po => {
       const m = String(po.poDate || '').slice(0, 7);
       if (!m || m.length < 7) return;
-      const cur = map.get(m) || { pendingMt: 0, poCount: 0 };
-      cur.pendingMt += po.pendingQty;
+      const cur = map.get(m) || { pendingMt: 0, contractMt: 0, pendingVal: 0, poCount: 0 };
+      cur.pendingMt += po.pendingQty || 0;
+      cur.contractMt += po.totalQty || 0;
+      cur.pendingVal += po.pendingValue || 0;
       cur.poCount += 1;
       map.set(m, cur);
     });
@@ -1674,63 +1692,194 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
       .map(([month, v]) => ({
         month,
         pendingMt: Number(v.pendingMt.toFixed(2)),
+        contractMt: Number(v.contractMt.toFixed(2)),
+        pendingValL: Number((v.pendingVal / 1e5).toFixed(2)),
         poCount: v.poCount
       }));
   }, [filteredPoList]);
 
-  // Delivery Claim Chart: Histogram of Delay / Detention Days
-  const deliveryDelayHistogramBins = useMemo(() => {
+  // Advance Eligible Charts (Treemap + Bar + Combo by Master Broker)
+  const advanceBrokerStats = useMemo(() => {
+    const map = new Map<string, { adv: number; matVal: number; mrCount: number }>();
+    filteredAdvanceMrList.forEach(r => {
+      const broker = r.broker || 'DIRECT';
+      const cur = map.get(broker) || { adv: 0, matVal: 0, mrCount: 0 };
+      cur.adv += r.pendingAdvancePayable || 0;
+      cur.matVal += r.materialValue || 0;
+      cur.mrCount += 1;
+      map.set(broker, cur);
+    });
+    return Array.from(map.entries())
+      .map(([name, v]) => ({
+        name,
+        adv: v.adv,
+        advL: Number((v.adv / 1e5).toFixed(2)),
+        matValL: Number((v.matVal / 1e5).toFixed(2)),
+        mrCount: v.mrCount
+      }))
+      .sort((a, b) => b.adv - a.adv);
+  }, [filteredAdvanceMrList]);
+
+  const advanceTreemapData = useMemo(() => {
+    const total = advanceBrokerStats.reduce((s, b) => s + b.adv, 0);
+    return advanceBrokerStats
+      .filter(b => b.adv > 0)
+      .slice(0, 14)
+      .map(b => ({
+        name: b.name,
+        size: Math.round(b.adv),
+        sharePct: total > 0 ? (b.adv / total) * 100 : 0,
+        secondaryLabel: `${b.mrCount} MRs`
+      }));
+  }, [advanceBrokerStats]);
+
+  // APMC Charts (Treemap + Column + Combo by Master Broker)
+  const apmcBrokerStats = useMemo(() => {
+    const map = new Map<string, { challan: number; actual: number; diff: number; mrCount: number }>();
+    filteredApmcList.forEach(r => {
+      const broker = r.broker || 'DIRECT';
+      const cur = map.get(broker) || { challan: 0, actual: 0, diff: 0, mrCount: 0 };
+      cur.challan += r.challanApmc || 0;
+      cur.actual += r.actualApmc || 0;
+      cur.diff += r.apmcDiff || 0;
+      cur.mrCount += 1;
+      map.set(broker, cur);
+    });
+    return Array.from(map.entries())
+      .map(([name, v]) => ({
+        name,
+        actual: v.actual,
+        challanK: Number((v.challan / 1e3).toFixed(2)),
+        actualK: Number((v.actual / 1e3).toFixed(2)),
+        diffK: Number((v.diff / 1e3).toFixed(2)),
+        mrCount: v.mrCount
+      }))
+      .sort((a, b) => b.actual - a.actual);
+  }, [filteredApmcList]);
+
+  const apmcTreemapData = useMemo(() => {
+    const total = apmcBrokerStats.reduce((s, b) => s + b.actual, 0);
+    return apmcBrokerStats
+      .filter(b => b.actual > 0)
+      .slice(0, 14)
+      .map(b => ({
+        name: b.name,
+        size: Math.round(b.actual),
+        sharePct: total > 0 ? (b.actual / total) * 100 : 0,
+        secondaryLabel: `${b.mrCount} MRs · Diff ₹${(b.diffK).toFixed(1)}K`
+      }));
+  }, [apmcBrokerStats]);
+
+  // Delivery Claim Charts: Column Delay Buckets + Treemap + Combo by Master Broker
+  const deliveryDelayColumnData = useMemo(() => {
     const buckets = [
-      { label: '1–5 Days', min: 1, max: 5, count: 0 },
-      { label: '6–10 Days', min: 6, max: 10, count: 0 },
-      { label: '11–20 Days', min: 11, max: 20, count: 0 },
-      { label: '21–30 Days', min: 21, max: 30, count: 0 },
-      { label: '31+ Days', min: 31, max: Infinity, count: 0 }
+      { label: '1–5d', fullName: '1–5 Delay Days', min: 1, max: 5, count: 0, color: '#0f766e' },
+      { label: '6–10d', fullName: '6–10 Delay Days', min: 6, max: 10, count: 0, color: '#0284c7' },
+      { label: '11–20d', fullName: '11–20 Delay Days', min: 11, max: 20, count: 0, color: '#d97706' },
+      { label: '21–30d', fullName: '21–30 Delay Days', min: 21, max: 30, count: 0, color: '#ea580c' },
+      { label: '31+d', fullName: '31+ Delay Days', min: 31, max: Infinity, count: 0, color: '#D94B5A' }
     ];
     filteredDeliveryClaimList.forEach(item => {
       const b = buckets.find(x => item.detentionDays >= x.min && item.detentionDays <= x.max);
       if (b) b.count += 1;
     });
-    const total = Math.max(1, filteredDeliveryClaimList.length);
     return buckets.map(b => ({
-      binRange: b.label,
-      count: b.count,
-      pct: Number(((b.count / total) * 100).toFixed(1)),
-      isWarning: b.min >= 11
+      bucket: b.label,
+      fullName: b.fullName,
+      mrCount: b.count,
+      color: b.color
     }));
   }, [filteredDeliveryClaimList]);
 
-  // Short & Excess Chart 1: Tornado Chart (Shortage left of zero, Excess right of zero on SAME MT scale)
-  const shortExcessTornadoData = useMemo(() => {
-    return filteredShortExcessList
-      .filter(r => r.variationType === 'short' || r.variationType === 'excess')
+  const deliveryBrokerStats = useMemo(() => {
+    const map = new Map<string, { claim: number; days: number; mrCount: number }>();
+    filteredDeliveryClaimList.forEach(r => {
+      const broker = r.broker || 'DIRECT';
+      const cur = map.get(broker) || { claim: 0, days: 0, mrCount: 0 };
+      cur.claim += r.claimAmt || 0;
+      cur.days += r.detentionDays || 0;
+      cur.mrCount += 1;
+      map.set(broker, cur);
+    });
+    return Array.from(map.entries())
+      .map(([name, v]) => ({
+        name,
+        claim: v.claim,
+        claimK: Number((v.claim / 1e3).toFixed(2)),
+        avgDelay: v.mrCount > 0 ? Number((v.days / v.mrCount).toFixed(1)) : 0,
+        mrCount: v.mrCount
+      }))
+      .sort((a, b) => b.claim - a.claim);
+  }, [filteredDeliveryClaimList]);
+
+  const deliveryClaimTreemapData = useMemo(() => {
+    const total = deliveryBrokerStats.reduce((s, b) => s + b.claim, 0);
+    return deliveryBrokerStats
+      .filter(b => b.claim > 0)
       .slice(0, 14)
-      .map(r => {
-        const diff = Number((r.totalReceivedMt - r.contractMt).toFixed(3));
-        return {
-          label: r.poNo,
-          fullName: `${r.poNo} · ${r.broker}`,
-          shortageMt: diff < 0 ? Math.abs(diff) : 0,
-          excessMt: diff > 0 ? diff : 0,
-          deductionAmt: r.deductionAmount,
-          contractMt: r.contractMt,
-          receivedMt: r.totalReceivedMt
-        };
-      });
+      .map(b => ({
+        name: b.name,
+        size: Math.round(b.claim),
+        sharePct: total > 0 ? (b.claim / total) * 100 : 0,
+        secondaryLabel: `${b.mrCount} MRs · Avg ${b.avgDelay}d`
+      }));
+  }, [deliveryBrokerStats]);
+
+  // Short & Excess Charts: Treemap (Master Broker) + Clustered Bar (Contract vs Received MT) + Stacked Column (Short vs Excess)
+  const shortExcessTreemapData = useMemo(() => {
+    const map = new Map<string, { ded: number; poCount: number }>();
+    filteredShortExcessList.forEach(r => {
+      const broker = r.broker || 'DIRECT';
+      const cur = map.get(broker) || { ded: 0, poCount: 0 };
+      cur.ded += r.deductionAmount || 0;
+      cur.poCount += 1;
+      map.set(broker, cur);
+    });
+    const total = Array.from(map.values()).reduce((s, x) => s + x.ded, 0);
+    return Array.from(map.entries())
+      .map(([name, v]) => ({
+        name,
+        size: Math.round(v.ded),
+        sharePct: total > 0 ? (v.ded / total) * 100 : 0,
+        secondaryLabel: `${v.poCount} POs`
+      }))
+      .filter(x => x.size > 0)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 14);
   }, [filteredShortExcessList]);
 
-  // Short & Excess Chart 2: Waterfall of Contract Value -> -Short -> -Excess -> Final Payable
-  const shortExcessWaterfallData = useMemo(() => {
-    const grossVal = filteredShortExcessList.reduce((acc, r) => acc + (r.saudaMaterialValue || 0), 0);
-    const shortDed = filteredShortExcessList.filter(r => r.variationType === 'short').reduce((acc, r) => acc + r.deductionAmount, 0);
-    const excessDed = filteredShortExcessList.filter(r => r.variationType === 'excess').reduce((acc, r) => acc + r.deductionAmount, 0);
-    const finalPayable = Math.max(0, grossVal - shortDed - excessDed);
-    return [
-      { name: 'Contract Value', value: Math.round(grossVal), isTotal: true, color: '#0f172a' },
-      { name: '− Short Ded.', value: -Math.round(shortDed), color: '#d97706' },
-      { name: '− Excess Ded.', value: -Math.round(excessDed), color: '#4f46e5' },
-      { name: 'Net Payable', value: Math.round(finalPayable), isTotal: true, color: '#0f766e' }
-    ];
+  const shortExcessClusteredData = useMemo(() => {
+    return filteredShortExcessList
+      .filter(r => r.variationType === 'short' || r.variationType === 'excess')
+      .slice(0, 10)
+      .map(r => ({
+        poNo: r.poNo,
+        fullName: `${r.poNo} · ${r.broker}`,
+        contractMt: Number(r.contractMt.toFixed(2)),
+        receivedMt: Number(r.totalReceivedMt.toFixed(2))
+      }));
+  }, [filteredShortExcessList]);
+
+  const shortExcessStackedData = useMemo(() => {
+    const map = new Map<string, { shortL: number; excessL: number; total: number }>();
+    filteredShortExcessList.forEach(r => {
+      const broker = r.broker || 'DIRECT';
+      const cur = map.get(broker) || { shortL: 0, excessL: 0, total: 0 };
+      if (r.variationType === 'short') cur.shortL += (r.deductionAmount || 0) / 1e5;
+      if (r.variationType === 'excess') cur.excessL += (r.deductionAmount || 0) / 1e5;
+      cur.total += r.deductionAmount || 0;
+      map.set(broker, cur);
+    });
+    return Array.from(map.entries())
+      .map(([name, v]) => ({
+        name,
+        shortL: Number(v.shortL.toFixed(2)),
+        excessL: Number(v.excessL.toFixed(2)),
+        total: v.total
+      }))
+      .filter(x => x.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8);
   }, [filteredShortExcessList]);
 
   // CSV Export for active report
@@ -1909,7 +2058,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                       poGroupBy === grp ? 'bg-[#D94B5A] text-white shadow' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {grp === 'all' ? 'P.O Wise' : grp === 'broker' ? 'Broker' : grp === 'supplier' ? 'Supplier' : 'Area'}
+                    {grp === 'all' ? 'P.O Wise' : grp === 'broker' ? 'Master Broker' : grp === 'supplier' ? 'Supplier' : 'Area'}
                   </button>
                 ))}
               </div>
@@ -1939,76 +2088,89 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           {activeSubReport === 'outstanding_po' && (
             <div className="space-y-4">
               {/* Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="bg-slate-900 text-white p-3.5 rounded-xl border border-slate-800 shadow-2xs space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Open Outstanding POs</span>
-                  <div className="text-xl font-black font-mono tabular-nums text-white">{filteredPoList.length} POs</div>
-                  <span className="text-[10px] text-slate-300">
-                    Sauda Check Point POs pending Mill Inspection
-                  </span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <KpiSparklineCard
+                  title="Open Outstanding POs"
+                  value={`${filteredPoList.length} POs`}
+                  subtitle="Sauda Check Point POs pending Mill Inspection"
+                  sparkData={outstandingPoComboData.map(m => ({ label: m.month, value: m.poCount }))}
+                  accentColor="#f59e0b"
+                  dark
+                />
 
-                <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-500">Total Contract Qty</span>
-                  <div className="text-xl font-black font-mono tabular-nums text-slate-900">
-                    {filteredPoList.reduce((a, c) => a + c.totalQty, 0).toFixed(2)} MT
-                  </div>
-                  <span className="text-[10px] text-teal-700 font-semibold">
-                    Recd: {filteredPoList.reduce((a, c) => a + c.rcvdQty, 0).toFixed(2)} MT
-                  </span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Contract Qty"
+                  value={`${filteredPoList.reduce((a, c) => a + c.totalQty, 0).toFixed(2)} MT`}
+                  subtitle={`Recd: ${filteredPoList.reduce((a, c) => a + c.rcvdQty, 0).toFixed(2)} MT`}
+                  sparkData={outstandingPoComboData.map(m => ({ label: m.month, value: m.contractMt }))}
+                  accentColor="#0f766e"
+                />
 
-                <div className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-2xs space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-amber-700">Total Pending Balance</span>
-                  <div className="text-xl font-black font-mono tabular-nums text-amber-800">
-                    {filteredPoList.reduce((a, c) => a + c.pendingQty, 0).toFixed(2)} MT
-                  </div>
-                  <span className="text-[10px] text-slate-500">Awaiting physical receipt</span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Pending Balance"
+                  value={`${filteredPoList.reduce((a, c) => a + c.pendingQty, 0).toFixed(2)} MT`}
+                  subtitle="Awaiting physical receipt"
+                  sparkData={outstandingPoComboData.map(m => ({ label: m.month, value: m.pendingMt }))}
+                  accentColor="#d97706"
+                />
 
-                <div className="bg-white p-3.5 rounded-xl border border-rose-200 shadow-2xs space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-rose-700">Est. Outstanding Value</span>
-                  <div className="text-xl font-black font-mono tabular-nums text-rose-800">
-                    ₹{filteredPoList.reduce((a, c) => a + c.pendingValue, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-slate-500">Pending balance value</span>
-                </div>
+                <KpiSparklineCard
+                  title="Est. Outstanding Value"
+                  value={`₹${filteredPoList.reduce((a, c) => a + c.pendingValue, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Pending balance value"
+                  sparkData={outstandingPoComboData.map(m => ({ label: m.month, value: m.pendingValL }))}
+                  accentColor="#D94B5A"
+                />
               </div>
 
-              {/* Outstanding PO Charts: Horizontal Bar + Pending MT Over Time Area */}
+              {/* Outstanding PO Portrait Charts: Treemap + Bar + Combo */}
               {filteredPoList.length > 0 && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <HorizontalRankBarChart
-                    title={poGroupBy === 'all' ? 'Top Outstanding POs by Pending MT' : `Top ${poGroupBy.toUpperCase()}s by Pending MT`}
-                    subtitle="Ranked by remaining balance tonnage (MT)"
-                    data={outstandingPoBarData}
-                    valueFormatter={(v) => `${v.toFixed(2)} MT`}
-                    barColor="#D94B5A"
-                    height={280}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <TreemapChart
+                    title={
+                      poGroupBy === 'supplier'
+                        ? 'Supplier Share in Pending Value'
+                        : poGroupBy === 'area'
+                        ? 'Area Share in Pending Value'
+                        : 'Master Broker Share in Pending Value'
+                    }
+                    subtitle="Share in total outstanding PO balance value (₹)"
+                    data={outstandingPoTreemapData}
+                    valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+                    height={330}
                   />
 
-                  <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col justify-between space-y-2">
-                    <div className="pb-2 border-b border-slate-100">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                        Pending MT Build-Up Over Time
-                      </h4>
-                      <p className="text-[11px] text-slate-500">Open balance tonnage distributed by PO booking month</p>
-                    </div>
-                    <div style={{ width: '100%', height: 280 }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={outstandingPoAreaData} margin={{ top: 10, right: 16, left: 4, bottom: 4 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                          <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} />
-                          <YAxis tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} tickFormatter={(v) => `${v} MT`} width={58} />
-                          <Tooltip
-                            formatter={(val: any) => [`${Number(val).toFixed(2)} MT`, 'Pending MT']}
-                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
-                          />
-                          <Area type="monotone" dataKey="pendingMt" stroke="#D94B5A" fill="#fecdd3" fillOpacity={0.55} strokeWidth={2.2} />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
+                  <PortraitBarColumnChart
+                    title={poGroupBy === 'all' ? 'Top Outstanding POs (MT)' : `Top ${poGroupBy === 'broker' ? 'Master Brokers' : poGroupBy.toUpperCase()} (MT)`}
+                    subtitle="Ranked by remaining pending balance tonnage (MT)"
+                    data={outstandingPoBarData}
+                    categoryKey="label"
+                    variant="bar"
+                    series={[{ dataKey: 'pendingMt', name: 'Pending MT', color: '#D94B5A' }]}
+                    valueFormatter={(v) => `${v.toFixed(2)} MT`}
+                    tickFormatter={(v) => `${v}`}
+                    height={330}
+                  />
+
+                  <PortraitComboChart
+                    title="Monthly Pending Balance & Open POs"
+                    subtitle="Contract vs Pending MT (bars) & PO count (line)"
+                    data={outstandingPoComboData}
+                    categoryKey="month"
+                    secondaryBarKey="contractMt"
+                    secondaryBarName="Contract MT"
+                    secondaryBarColor="#94a3b8"
+                    barKey="pendingMt"
+                    barName="Pending MT"
+                    barColor="#0f766e"
+                    lineKey="poCount"
+                    lineName="Open POs"
+                    lineColor="#D94B5A"
+                    leftTickFormatter={(v) => `${v}`}
+                    rightTickFormatter={(v) => `${v}`}
+                    valueFormatter={(v, name) => (name === 'Open POs' ? `${v} POs` : `${v.toFixed(2)} MT`)}
+                    height={330}
+                  />
                 </div>
               )}
 
@@ -2034,7 +2196,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                           <th className="p-2.5">P.O Number</th>
                           <th className="p-2.5">P.O Date</th>
                           <th className="p-2.5">Supplier / Party</th>
-                          <th className="p-2.5">Broker</th>
+                          <th className="p-2.5">Master Broker</th>
                           <th className="p-2.5">Area / Agency</th>
                           <th className="p-2.5 text-right">Contract (MT)</th>
                           <th className="p-2.5 text-right">Received (MT)</th>
@@ -2140,33 +2302,81 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           {activeSubReport === 'mr_advance_eligible' && (
             <div className="space-y-4">
               {/* Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                <div className="bg-gradient-to-br from-indigo-900 to-indigo-800 text-white p-3.5 rounded-2xl border border-indigo-700 shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-indigo-300">Eligible Mill Inspections (MR)</span>
-                  <div className="text-xl font-black text-white">{filteredAdvanceMrList.length} MRs</div>
-                  <span className="text-[10px] text-indigo-200">No Mismatch / L4 Cleared &amp; Advance Unpaid</span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <KpiSparklineCard
+                  title="Eligible Mill Inspections (MR)"
+                  value={`${filteredAdvanceMrList.length} MRs`}
+                  subtitle="No Mismatch / L4 Cleared & Advance Unpaid"
+                  sparkData={advanceBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.mrCount }))}
+                  accentColor="#f59e0b"
+                  dark
+                />
 
-                <div className="bg-gradient-to-br from-emerald-700 to-emerald-800 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-emerald-200">Total Est. Material Value</span>
-                  <div className="text-xl font-black text-white">
-                    ₹{filteredAdvanceMrList.reduce((a, c) => a + c.materialValue, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-emerald-200">Inspected Material Value</span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Est. Material Value"
+                  value={`₹${filteredAdvanceMrList.reduce((a, c) => a + c.materialValue, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Inspected Material Value"
+                  sparkData={advanceBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.matValL }))}
+                  accentColor="#0f766e"
+                />
 
-                <div className="bg-gradient-to-br from-rose-600 to-rose-700 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-rose-100">Total Eligible Advance Payable</span>
-                  <div className="text-xl font-black text-white">
-                    ₹{filteredAdvanceMrList.reduce((a, c) => a + c.pendingAdvancePayable, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-rose-100">Ready for Advance Payment</span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Eligible Advance Payable"
+                  value={`₹${filteredAdvanceMrList.reduce((a, c) => a + c.pendingAdvancePayable, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Ready for Advance Payment"
+                  sparkData={advanceBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.advL }))}
+                  accentColor="#D94B5A"
+                />
               </div>
 
+              {/* Portrait Charts: Master Broker Advance Share + Top Master Brokers Bar + Combo */}
+              {filteredAdvanceMrList.length > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <TreemapChart
+                    title="Master Broker Share in Eligible Advance"
+                    subtitle="Share in total unpaid eligible advance payable (₹)"
+                    data={advanceTreemapData}
+                    valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+                    height={320}
+                  />
+
+                  <PortraitBarColumnChart
+                    title="Top Master Brokers by Advance (₹ L)"
+                    subtitle="Eligible advance payable across top Master Brokers"
+                    data={advanceBrokerStats.slice(0, 10)}
+                    categoryKey="name"
+                    variant="bar"
+                    series={[{ dataKey: 'advL', name: 'Eligible Adv (₹ L)', color: '#D94B5A' }]}
+                    valueFormatter={(v) => `₹${v.toFixed(2)} L`}
+                    tickFormatter={(v) => `₹${v}L`}
+                    height={320}
+                  />
+
+                  <PortraitComboChart
+                    title="Material vs Advance & MR Count"
+                    subtitle="Value & Advance (₹ L bars) vs Eligible MRs (line)"
+                    data={advanceBrokerStats.slice(0, 8)}
+                    categoryKey="name"
+                    secondaryBarKey="matValL"
+                    secondaryBarName="Material Val (₹ L)"
+                    secondaryBarColor="#94a3b8"
+                    barKey="advL"
+                    barName="Eligible Adv (₹ L)"
+                    barColor="#0f766e"
+                    lineKey="mrCount"
+                    lineName="MR Count"
+                    lineColor="#D94B5A"
+                    leftTickFormatter={(v) => `₹${v}L`}
+                    rightTickFormatter={(v) => `${v}`}
+                    valueFormatter={(v, name) => (name === 'MR Count' ? `${v} MRs` : `₹${v.toFixed(2)} L`)}
+                    height={320}
+                  />
+                </div>
+              )}
+
               {/* Table View */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                   <h3 className="text-xs font-black uppercase text-slate-800 flex items-center gap-2">
                     <UserCheck className="w-4 h-4 text-[#D94B5A]" />
                     <span>LIST OF MRs ELIGIBLE FOR ADVANCE (MILL INSPECTION SECTION)</span>
@@ -2179,11 +2389,11 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                 <div className="overflow-x-auto">
                   <table className="w-full text-[11px] text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-800 text-white font-bold uppercase text-[10px]">
+                      <tr className="bg-slate-900 text-white font-bold uppercase text-[10px]">
                         <th className="p-2.5">Mill Inspection No &amp; Date</th>
                         <th className="p-2.5">PO No</th>
                         <th className="p-2.5">Supplier / Party</th>
-                        <th className="p-2.5">Broker</th>
+                        <th className="p-2.5">Master Broker</th>
                         <th className="p-2.5">Lorry No</th>
                         <th className="p-2.5 text-center">Mismatch / Clearance Status</th>
                         <th className="p-2.5 text-right">Inspected Wt (MT)</th>
@@ -2211,12 +2421,12 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                             <td className="p-2.5 font-mono text-slate-700">{row.lorryNumber}</td>
                             <td className="p-2.5 text-center">
                               {row.mismatchStatus.includes('Cleared') ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black rounded-full bg-indigo-100 text-indigo-800">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black rounded-md bg-indigo-100 text-indigo-800">
                                   <ShieldCheck className="w-3 h-3" />
                                   {row.mismatchStatus}
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black rounded-full bg-emerald-100 text-emerald-800">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black rounded-md bg-emerald-100 text-emerald-800">
                                   <CheckCircle2 className="w-3 h-3" />
                                   {row.mismatchStatus}
                                 </span>
@@ -2243,35 +2453,81 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           {activeSubReport === 'mr_apmc_details' && (
             <div className="space-y-4">
               {/* Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-3.5 rounded-2xl border border-slate-700 shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Total Challan APMC Fees</span>
-                  <div className="text-xl font-black text-amber-300">
-                    ₹{filteredApmcList.reduce((a, c) => a + c.challanApmc, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-slate-300">Declared on Challan at Gate</span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <KpiSparklineCard
+                  title="Total Challan APMC Fees"
+                  value={`₹${filteredApmcList.reduce((a, c) => a + c.challanApmc, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Declared on Challan at Gate"
+                  sparkData={apmcBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.challanK }))}
+                  accentColor="#f59e0b"
+                  dark
+                />
 
-                <div className="bg-gradient-to-br from-indigo-700 to-indigo-800 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-indigo-200">Total Actual APMC (1%)</span>
-                  <div className="text-xl font-black text-white">
-                    ₹{filteredApmcList.reduce((a, c) => a + c.actualApmc, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-indigo-200">Calculated 1% of Material Value</span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Actual APMC (1%)"
+                  value={`₹${filteredApmcList.reduce((a, c) => a + c.actualApmc, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Calculated 1% of Material Value"
+                  sparkData={apmcBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.actualK }))}
+                  accentColor="#0f766e"
+                />
 
-                <div className="bg-gradient-to-br from-rose-700 to-rose-800 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-rose-200">Total APMC Settlement Deduction</span>
-                  <div className="text-xl font-black text-white">
-                    ₹{filteredApmcList.reduce((a, c) => a + c.apmcDiff, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-rose-200">Net APMC Adjustment charged</span>
-                </div>
+                <KpiSparklineCard
+                  title="Total APMC Settlement Deduction"
+                  value={`₹${filteredApmcList.reduce((a, c) => a + c.apmcDiff, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Net APMC Adjustment charged"
+                  sparkData={apmcBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.diffK }))}
+                  accentColor="#D94B5A"
+                />
               </div>
 
+              {/* Portrait Charts: Master Broker APMC Share + Challan vs Actual Column + Combo */}
+              {filteredApmcList.length > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <TreemapChart
+                    title="Master Broker Share in Actual APMC"
+                    subtitle="Share in total 1% actual APMC cess across Master Brokers"
+                    data={apmcTreemapData}
+                    valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+                    height={320}
+                  />
+
+                  <PortraitBarColumnChart
+                    title="Challan vs Actual APMC (₹ K)"
+                    subtitle="Top Master Brokers comparing declared vs actual 1%"
+                    data={apmcBrokerStats.slice(0, 8)}
+                    categoryKey="name"
+                    variant="column"
+                    series={[
+                      { dataKey: 'challanK', name: 'Challan APMC (₹ K)', color: '#d97706' },
+                      { dataKey: 'actualK', name: 'Actual APMC 1% (₹ K)', color: '#0f766e' }
+                    ]}
+                    valueFormatter={(v) => `₹${v.toFixed(2)} K`}
+                    tickFormatter={(v) => `₹${v}K`}
+                    height={320}
+                  />
+
+                  <PortraitComboChart
+                    title="APMC Cess (₹ K) vs MR Count"
+                    subtitle="Actual APMC 1% (bar) & MRs settled (line)"
+                    data={apmcBrokerStats.slice(0, 8)}
+                    categoryKey="name"
+                    barKey="actualK"
+                    barName="Actual APMC (₹ K)"
+                    barColor="#0f766e"
+                    lineKey="mrCount"
+                    lineName="Settled MRs"
+                    lineColor="#D94B5A"
+                    leftTickFormatter={(v) => `₹${v}K`}
+                    rightTickFormatter={(v) => `${v}`}
+                    valueFormatter={(v, name) => (name === 'Settled MRs' ? `${v} MRs` : `₹${v.toFixed(2)} K`)}
+                    height={320}
+                  />
+                </div>
+              )}
+
               {/* Table View */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                   <h3 className="text-xs font-black uppercase text-slate-800 flex items-center gap-2">
                     <DollarSign className="w-4 h-4 text-[#D94B5A]" />
                     <span>MR WISE APMC DETAILS REPORT</span>
@@ -2284,11 +2540,11 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                 <div className="overflow-x-auto">
                   <table className="w-full text-[11px] text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-800 text-white font-bold uppercase text-[10px]">
+                      <tr className="bg-slate-900 text-white font-bold uppercase text-[10px]">
                         <th className="p-2.5">MR No &amp; Date</th>
                         <th className="p-2.5">PO No</th>
                         <th className="p-2.5">Supplier</th>
-                        <th className="p-2.5">Broker</th>
+                        <th className="p-2.5">Master Broker</th>
                         <th className="p-2.5 text-right">Material Value (₹)</th>
                         <th className="p-2.5 text-right text-amber-300">Challan APMC (₹)</th>
                         <th className="p-2.5 text-right text-emerald-300">Actual APMC (1%) (₹)</th>
@@ -2330,44 +2586,78 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
           {activeSubReport === 'mr_delivery_claim' && (
             <div className="space-y-4">
               {/* Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-3.5 rounded-2xl border border-slate-700 shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Total MRs Analyzed</span>
-                  <div className="text-xl font-black text-white">{filteredDeliveryClaimList.length} MRs</div>
-                  <span className="text-[10px] text-slate-300">Arrival Receipts</span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <KpiSparklineCard
+                  title="Total MRs Analyzed"
+                  value={`${filteredDeliveryClaimList.length} MRs`}
+                  subtitle="Delayed Arrival Receipts"
+                  sparkData={deliveryDelayColumnData.map(b => ({ label: b.bucket, value: b.mrCount }))}
+                  accentColor="#f59e0b"
+                  dark
+                />
 
-                <div className="bg-gradient-to-br from-amber-600 to-amber-700 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-amber-100">Total Detention / Delay Days (Average)</span>
-                  <div className="text-xl font-black text-white">
-                    {avgDetentionDays} Days
-                  </div>
-                  <span className="text-[10px] text-amber-100">Average Delayed Arrival Period</span>
-                </div>
+                <KpiSparklineCard
+                  title="Avg Detention / Delay Days"
+                  value={`${avgDetentionDays} Days`}
+                  subtitle="Average Delayed Arrival Period"
+                  sparkData={deliveryBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.avgDelay }))}
+                  accentColor="#d97706"
+                />
 
-                <div className="bg-gradient-to-br from-rose-700 to-rose-800 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-rose-200">Total Delivery Claims</span>
-                  <div className="text-xl font-black text-white">
-                    ₹{filteredDeliveryClaimList.reduce((a, c) => a + c.claimAmt, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                  <span className="text-[10px] text-rose-200">Late Delivery Penalty Charged</span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Delivery Claims"
+                  value={`₹${filteredDeliveryClaimList.reduce((a, c) => a + c.claimAmt, 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  subtitle="Late Delivery Penalty Charged"
+                  sparkData={deliveryBrokerStats.slice(0, 8).map(b => ({ label: b.name, value: b.claimK }))}
+                  accentColor="#D94B5A"
+                />
               </div>
 
-              {/* Delivery Claim Histogram: Delay Days Distribution */}
+              {/* Delivery Claim Portrait Charts: Delay Bucket Column + Master Broker Treemap + Claim vs Avg Delay Combo */}
               {filteredDeliveryClaimList.length > 0 && (
-                <HistogramChart
-                  title="Delivery Delay Days Distribution Histogram"
-                  subtitle="Frequency of delayed MRs grouped by detention / late-delivery day ranges"
-                  bins={deliveryDelayHistogramBins}
-                  metricLabel="Delayed MRs"
-                  height={240}
-                />
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <PortraitBarColumnChart
+                    title="Delivery Delay Days Distribution"
+                    subtitle="Delayed MRs grouped by detention / delay day buckets"
+                    data={deliveryDelayColumnData}
+                    categoryKey="bucket"
+                    variant="column"
+                    series={[{ dataKey: 'mrCount', name: 'Delayed MRs', color: '#D94B5A' }]}
+                    valueFormatter={(v) => `${v} MRs`}
+                    tickFormatter={(v) => `${v}`}
+                    height={320}
+                  />
+
+                  <TreemapChart
+                    title="Master Broker Share in Delivery Claims"
+                    subtitle="Share in total late-delivery claim amount (₹)"
+                    data={deliveryClaimTreemapData}
+                    valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+                    height={320}
+                  />
+
+                  <PortraitComboChart
+                    title="Delivery Claim (₹ K) vs Avg Delay"
+                    subtitle="Claim amount (bar) & average delay days (line)"
+                    data={deliveryBrokerStats.slice(0, 8)}
+                    categoryKey="name"
+                    barKey="claimK"
+                    barName="Claim (₹ K)"
+                    barColor="#0f766e"
+                    lineKey="avgDelay"
+                    lineName="Avg Delay (Days)"
+                    lineColor="#D94B5A"
+                    leftTickFormatter={(v) => `₹${v}K`}
+                    rightTickFormatter={(v) => `${v}d`}
+                    valueFormatter={(v, name) => (name.includes('Delay') ? `${v} days` : `₹${v.toFixed(2)} K`)}
+                    height={320}
+                  />
+                </div>
               )}
 
               {/* Table View */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                   <h3 className="text-xs font-black uppercase text-slate-800 flex items-center gap-2">
                     <Clock className="w-4 h-4 text-[#D94B5A]" />
                     <span>MR WISE DELIVERY CLAIM REPORT (SAUDA CHECK POINT TO TEMPORARY ARRIVAL)</span>
@@ -2380,12 +2670,12 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                 <div className="overflow-x-auto">
                   <table className="w-full text-[11px] text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-800 text-white font-bold uppercase text-[10px]">
+                      <tr className="bg-slate-900 text-white font-bold uppercase text-[10px]">
                         <th className="p-2.5">Mill Inspection No</th>
                         <th className="p-2.5">PO No &amp; PO Date</th>
                         <th className="p-2.5">Delivery Due Date</th>
                         <th className="p-2.5">Supplier</th>
-                        <th className="p-2.5">Broker</th>
+                        <th className="p-2.5">Master Broker</th>
                         <th className="p-2.5 text-center">Delay / Detention Days</th>
                         <th className="p-2.5 text-right text-rose-300">Delivery Claim (₹)</th>
                         <th className="p-2.5">Remarks</th>
@@ -2438,63 +2728,77 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             <div className="space-y-4">
               {/* Summary KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-3.5 rounded-2xl border border-slate-700 shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Total Settled / Deducted P.Os</span>
-                  <div className="text-xl font-black text-white">{filteredShortExcessList.length} P.Os</div>
-                  <span className="text-[10px] text-slate-300">
-                    Excess: {filteredShortExcessList.filter(r => r.variationType === 'excess').length} • Short: {filteredShortExcessList.filter(r => r.variationType === 'short').length}
-                  </span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Settled / Deducted P.Os"
+                  value={`${filteredShortExcessList.length} P.Os`}
+                  subtitle={`Excess: ${filteredShortExcessList.filter(r => r.variationType === 'excess').length} • Short: ${filteredShortExcessList.filter(r => r.variationType === 'short').length}`}
+                  sparkData={shortExcessClusteredData.map(r => ({ label: r.poNo, value: r.contractMt }))}
+                  accentColor="#f59e0b"
+                  dark
+                />
 
-                <div className="bg-gradient-to-br from-amber-600 to-amber-700 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-amber-100">Total Final Receipt Claim</span>
-                  <div className="text-xl font-black text-white">
-                    {filteredShortExcessList.reduce((a, c) => a + c.totalReceivedQtl, 0).toFixed(2)} Qtl
-                  </div>
-                  <span className="text-[10px] text-amber-100">
-                    Against {filteredShortExcessList.reduce((a, c) => a + c.contractQtl, 0).toFixed(2)} Qtl Sauda Contract
-                  </span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Final Receipt Claim"
+                  value={`${filteredShortExcessList.reduce((a, c) => a + c.totalReceivedQtl, 0).toFixed(2)} Qtl`}
+                  subtitle={`Against ${filteredShortExcessList.reduce((a, c) => a + c.contractQtl, 0).toFixed(2)} Qtl Sauda Contract`}
+                  sparkData={shortExcessClusteredData.map(r => ({ label: r.poNo, value: r.receivedMt }))}
+                  accentColor="#0f766e"
+                />
 
-                <div className="bg-gradient-to-br from-rose-700 to-rose-800 text-white p-3.5 rounded-2xl shadow-md space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-rose-200">Total Short &amp; Excess Deduction</span>
-                  <div className="text-xl font-black text-white">
-                    ₹{filteredShortExcessList.reduce((a, c) => a + c.deductionAmount, 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                  <span className="text-[10px] text-rose-200">
-                    Formula: Deductible Quintal (Qtl) × Rate Diff / Qtl
-                  </span>
-                </div>
+                <KpiSparklineCard
+                  title="Total Short & Excess Deduction"
+                  value={`₹${filteredShortExcessList.reduce((a, c) => a + c.deductionAmount, 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  subtitle="Formula: Deductible Quintal (Qtl) × Rate Diff / Qtl"
+                  sparkData={shortExcessStackedData.map(b => ({ label: b.name, value: Number((b.total / 1e5).toFixed(2)) }))}
+                  accentColor="#D94B5A"
+                />
               </div>
 
-              {/* Short & Excess Charts: Symmetric Tornado (Shortage left, Excess right, same MT scale) + Cost Waterfall */}
+              {/* Short & Excess Portrait Charts: Treemap + Clustered Bar + Stacked Column */}
               {filteredShortExcessList.length > 0 && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div className="lg:col-span-7">
-                    <TornadoChart
-                      title="Shortage vs Excess Weight Tornado Chart"
-                      subtitle="Shortage plotted left of 0 and Excess right of 0 on identical MT scale"
-                      data={shortExcessTornadoData}
-                      unit="MT"
-                      leftLabel="Shortage (MT)"
-                      rightLabel="Excess (MT)"
-                      height={310}
-                    />
-                  </div>
-                  <div className="lg:col-span-5">
-                    <WaterfallChart
-                      title="Short & Excess Cost Deduction Impact"
-                      subtitle="Contract Material Value − Short & Excess Deductions = Net Payable"
-                      data={shortExcessWaterfallData}
-                      unit="₹"
-                      height={310}
-                    />
-                  </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <TreemapChart
+                    title="Master Broker Share in Deductions"
+                    subtitle="Share in total Short & Excess deduction amount (₹)"
+                    data={shortExcessTreemapData}
+                    valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+                    height={330}
+                  />
+
+                  <PortraitBarColumnChart
+                    title="Contract vs Final Receipt (Top POs)"
+                    subtitle="Contracted MT vs Final Received MT on top deducted POs"
+                    data={shortExcessClusteredData}
+                    categoryKey="poNo"
+                    variant="clustered_bar"
+                    series={[
+                      { dataKey: 'contractMt', name: 'Contract (MT)', color: '#64748b' },
+                      { dataKey: 'receivedMt', name: 'Received (MT)', color: '#D94B5A' }
+                    ]}
+                    valueFormatter={(v) => `${v.toFixed(2)} MT`}
+                    tickFormatter={(v) => `${v}`}
+                    height={330}
+                  />
+
+                  <PortraitBarColumnChart
+                    title="Short vs Excess by Master Broker"
+                    subtitle="Stacked deduction breakdown (₹ L) per Master Broker"
+                    data={shortExcessStackedData}
+                    categoryKey="name"
+                    variant="stacked_column"
+                    series={[
+                      { dataKey: 'shortL', name: 'Short Ded. (₹ L)', color: '#d97706', stackId: 'ded' },
+                      { dataKey: 'excessL', name: 'Excess Ded. (₹ L)', color: '#4f46e5', stackId: 'ded' }
+                    ]}
+                    valueFormatter={(v) => `₹${v.toFixed(2)} L`}
+                    tickFormatter={(v) => `₹${v}L`}
+                    height={330}
+                  />
                 </div>
               )}
 
               {/* Main Table */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
                 <div className="p-3 bg-slate-900 text-white border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
                     <Scale className="w-4 h-4 text-amber-400" />
@@ -2515,7 +2819,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
                     <thead>
                       <tr className="bg-slate-800 text-white font-bold uppercase text-[10px]">
                         <th className="p-2.5">P.O No &amp; Sauda Date</th>
-                        <th className="p-2.5">Supplier &amp; Broker</th>
+                        <th className="p-2.5">Supplier &amp; Master Broker</th>
                         <th className="p-2.5">Linked MRs &amp; Last MR</th>
                         <th className="p-2.5 text-right">Sauda Contract Qty</th>
                         <th className="p-2.5 text-right">Total Final Receipt Claim</th>

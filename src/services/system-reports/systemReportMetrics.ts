@@ -37,6 +37,10 @@ export interface MillInspectionRankingRow {
   tier: 'Excellent' | 'Good' | 'Watch' | 'Poor';
   valueSharePct: number;
   mtSharePct: number;
+  totalDeliveryPenaltyAmt: number;
+  delayedLots: number;
+  avgDeliveryDelayDays: number;
+  deliveryPenaltyRatePct: number;
   records: MillInspectionQualityRecord[];
 }
 
@@ -295,6 +299,9 @@ export function calculateMillInspectionRankings(
     ncvLots: number;
     ctLots: number;
     cleanLots: number;
+    totalDeliveryPenaltyAmt: number;
+    delayedLots: number;
+    wDelayDays: number;
     records: MillInspectionQualityRecord[];
   }>();
 
@@ -333,6 +340,9 @@ export function calculateMillInspectionRankings(
         ncvLots: 0,
         ctLots: 0,
         cleanLots: 0,
+        totalDeliveryPenaltyAmt: 0,
+        delayedLots: 0,
+        wDelayDays: 0,
         records: []
       });
     }
@@ -367,6 +377,12 @@ export function calculateMillInspectionRankings(
     if (hasNcv) g.ncvLots += 1;
     if (hasCt) g.ctLots += 1;
     if (!hasMoist && !hasGd && !hasDust && !hasNcv && !hasCt) g.cleanLots += 1;
+
+    const penAmt = Number(rec.deliveryPenaltyAmount || 0);
+    const delayDays = Number(rec.deliveryDelayDays || 0);
+    g.totalDeliveryPenaltyAmt += penAmt;
+    if (delayDays > 0 || penAmt > 0) g.delayedLots += 1;
+    g.wDelayDays += delayDays * wt;
 
     g.records.push(rec);
   });
@@ -404,6 +420,9 @@ export function calculateMillInspectionRankings(
       else if (performanceScore < 70) tier = 'Watch';
       else if (performanceScore < 85) tier = 'Good';
 
+      const avgDeliveryDelayDays = g.wDelayDays / denom;
+      const deliveryPenaltyRatePct = g.estimatedValue > 0 ? (g.totalDeliveryPenaltyAmt / g.estimatedValue) * 100 : 0;
+
       return {
         key: g.key,
         mrCount: g.mrSet.size || g.lotCount,
@@ -430,6 +449,10 @@ export function calculateMillInspectionRankings(
         tier,
         valueSharePct: totalAllValue > 0 ? (g.estimatedValue / totalAllValue) * 100 : 0,
         mtSharePct: totalAllMt > 0 ? (g.totalMt / totalAllMt) * 100 : 0,
+        totalDeliveryPenaltyAmt: g.totalDeliveryPenaltyAmt,
+        delayedLots: g.delayedLots,
+        avgDeliveryDelayDays,
+        deliveryPenaltyRatePct,
         records: g.records
       };
     })

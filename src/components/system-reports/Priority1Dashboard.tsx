@@ -1,29 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Table2, Info } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Legend
-} from 'recharts';
+import { Table2, Info } from 'lucide-react';
 import { SystemReportDataset, ReportTransactionLine, groupTransactionsByDimension } from '../../services/systemReportEngine';
 import { DrillDownViewMode } from './DrillDownModal';
-import { HalfDoughnutChart } from '../reports/charts/HalfDoughnutChart';
 import { AllPoReportView } from './AllPoReportView';
+import { KpiSparklineCard } from '../reports/charts/KpiSparklineCard';
+import { TreemapChart } from '../reports/charts/TreemapChart';
+import { PortraitComboChart } from '../reports/charts/PortraitComboChart';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
 
 interface Priority1DashboardProps {
   dataset: SystemReportDataset;
   onDrillDown: (title: string, txns: ReportTransactionLine[], viewMode?: DrillDownViewMode) => void;
 }
 
-const DOUGHNUT_COLORS = ['#0f766e', '#2563eb', '#d97706'];
+function formatInrShort(value: number): string {
+  const abs = Math.abs(value || 0);
+  if (abs >= 10000000) return `₹${(value / 10000000).toFixed(2)} Cr`;
+  if (abs >= 100000) return `₹${(value / 100000).toFixed(2)} L`;
+  return `₹${Math.round(value).toLocaleString('en-IN')}`;
+}
 
 export const Priority1Dashboard: React.FC<Priority1DashboardProps> = ({
   dataset,
@@ -54,25 +49,7 @@ export const Priority1Dashboard: React.FC<Priority1DashboardProps> = ({
   const [showAllPoRegister, setShowAllPoRegister] = useState(false);
   const [showFormulaGuide, setShowFormulaGuide] = useState(false);
 
-  // 1. Completion % for Half-Doughnut (Mill Inspection Received MT vs Sauda Check Point Contracted MT)
-  const receivedPct = useMemo(() => {
-    if (eo.contractedVolumeMT <= 0) return 0;
-    return Math.min(100, (metrics.arrivedMT / eo.contractedVolumeMT) * 100);
-  }, [metrics.arrivedMT, eo.contractedVolumeMT]);
-
-  // 2. Parts of 1 Total (Received / In-Transit / Pending MT) for Doughnut
-  const fulfillmentParts = useMemo(() => {
-    const inTransitMT = filtered.reduce((sum, t) => sum + (t.inTransitWeightMT || 0), 0);
-    const receivedMT = Math.max(0, metrics.arrivedMT);
-    const rawPendingMT = Math.max(0, eo.contractedVolumeMT - receivedMT - inTransitMT);
-    return [
-      { name: 'Received MT', value: Number(receivedMT.toFixed(2)), color: DOUGHNUT_COLORS[0] },
-      { name: 'In Transit MT', value: Number(inTransitMT.toFixed(2)), color: DOUGHNUT_COLORS[1] },
-      { name: 'Pending MT', value: Number(rawPendingMT.toFixed(2)), color: DOUGHNUT_COLORS[2] }
-    ].filter(p => p.value > 0);
-  }, [filtered, metrics.arrivedMT, eo.contractedVolumeMT]);
-
-  // 3. Monthly Purchased MT Trend for Line Chart
+  // Monthly Trend Data (Combo Chart + KPI Sparklines)
   const monthlyTrendData = useMemo(() => {
     const grouped = groupTransactionsByDimension(filtered, 'month');
     return grouped
@@ -81,8 +58,49 @@ export const Priority1Dashboard: React.FC<Priority1DashboardProps> = ({
         month: g.key,
         contractedMT: Number(g.quantityMT.toFixed(2)),
         receivedMT: Number(g.arrivedMT.toFixed(2)),
-        valueCr: Number((g.purchaseValue / 10000000).toFixed(2))
+        pendingMT: Number(Math.max(0, g.quantityMT - g.arrivedMT).toFixed(2)),
+        valueCr: Number((g.purchaseValue / 10000000).toFixed(2)),
+        paidCr: Number((g.paidAmount / 10000000).toFixed(2)),
+        premiumK: Number((g.premiumAmount / 1000).toFixed(1)),
+        deductionK: Number((g.deductionAmount / 1000).toFixed(1)),
+        inspCount: g.txnCount
       }));
+  }, [filtered]);
+
+  // Master Broker Purchase Share (15. Treemap Chart)
+  const masterBrokerTreemap = useMemo(() => {
+    const grouped = groupTransactionsByDimension(filtered, 'broker', {
+      useSupplierForDirectBroker: false
+    });
+    const totalVal = grouped.reduce((s, g) => s + g.purchaseValue, 0);
+    return grouped
+      .filter(g => g.purchaseValue > 0)
+      .slice(0, 15)
+      .map(g => ({
+        name: g.key,
+        size: Math.round(g.purchaseValue),
+        sharePct: totalVal > 0 ? (g.purchaseValue / totalVal) * 100 : 0,
+        secondaryLabel: `${g.quantityMT.toFixed(1)} MT · ${g.txnCount} POs`
+      }));
+  }, [filtered]);
+
+  // Master Broker Volume Fulfillment Mix (07. Stacked Column Chart)
+  const fulfillmentStackedData = useMemo(() => {
+    const grouped = groupTransactionsByDimension(filtered, 'broker', {
+      useSupplierForDirectBroker: false
+    });
+    return grouped
+      .slice(0, 8)
+      .map(g => {
+        const rec = Math.max(0, Number(g.arrivedMT.toFixed(2)));
+        const pending = Math.max(0, Number((g.quantityMT - rec).toFixed(2)));
+        return {
+          name: g.key,
+          fullName: g.key,
+          receivedMT: rec,
+          pendingMT: pending
+        };
+      });
   }, [filtered]);
 
   return (
@@ -148,7 +166,7 @@ export const Priority1Dashboard: React.FC<Priority1DashboardProps> = ({
                   <td className="p-2">Sauda Check Point ∩ Mill Inspection</td>
                 </tr>
                 <tr>
-                  <td className="p-2 font-bold text-slate-900">Suppliers / Brokers / Areas / Grades</td>
+                  <td className="p-2 font-bold text-slate-900">Suppliers / Master Brokers / Areas / Grades</td>
                   <td className="p-2 font-mono">COUNT(DISTINCT entity) strictly from Sauda Check Point</td>
                   <td className="p-2">Sauda Check Point (sauda_check_point)</td>
                 </tr>
@@ -178,235 +196,116 @@ export const Priority1Dashboard: React.FC<Priority1DashboardProps> = ({
         </div>
       )}
 
-      {/* ================= TOP EXECUTIVE KPI STRIP ================= */}
+      {/* ================= TOP EXECUTIVE KPI SPARKLINE STRIP (44. KPI Sparkline Chart) ================= */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <button
-          type="button"
+        <KpiSparklineCard
+          title="Contracted Volume"
+          value={`${eo.contractedVolumeMT.toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT`}
+          subtitle={`${eo.scpPoCount} POs · ${eo.scpUniqueBrokers} Master Brokers`}
+          sparkData={monthlyTrendData.map(m => ({ label: m.month, value: m.contractedMT }))}
+          accentColor="#0f766e"
           onClick={() => onDrillDown('Sauda Check Point Contracted Volume', filtered, 'sauda_quantity')}
-          className="text-left bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 shadow-2xs transition cursor-pointer group"
-        >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Contracted Volume</span>
-          <div className="text-lg font-black font-mono tabular-nums text-slate-900 mt-1">
-            {eo.contractedVolumeMT.toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT
-          </div>
-          <span className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{eo.scpPoCount} POs · {eo.scpUniqueBrokers} Brokers</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-          </span>
-        </button>
-
-        <button
-          type="button"
+        />
+        <KpiSparklineCard
+          title="Purchase Value"
+          value={`₹${(eo.paymentPayableAmt / 10000000).toFixed(2)} Cr`}
+          subtitle={`${eo.paymentVoucherCount} Payment Vouchers · Payable`}
+          sparkData={monthlyTrendData.map(m => ({ label: m.month, value: m.valueCr }))}
+          accentColor="#34d399"
+          dark
           onClick={() => onDrillDown('Payment Operations — Payable Contracts', filtered)}
-          className="text-left bg-slate-900 text-white border border-slate-800 hover:bg-slate-800 rounded-xl p-3.5 shadow-2xs transition cursor-pointer group"
-        >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Purchase Value</span>
-          <div className="text-lg font-black font-mono tabular-nums text-white mt-1">
-            ₹{(eo.paymentPayableAmt / 10000000).toFixed(2)} Cr
-          </div>
-          <span className="text-[11px] text-emerald-300 font-mono mt-1 block">
-            {eo.paymentVoucherCount} Payment Vouchers · Payable
-          </span>
-        </button>
-
-        <button
-          type="button"
+        />
+        <KpiSparklineCard
+          title="Disbursed Payment"
+          value={`₹${(eo.paymentPaidAmt / 10000000).toFixed(2)} Cr`}
+          subtitle="Paid Amount · Payment Ops"
+          sparkData={monthlyTrendData.map(m => ({ label: m.month, value: m.paidCr }))}
+          accentColor="#0f766e"
           onClick={() => onDrillDown('Disbursed Payment Contracts', filtered.filter(t => t.paidAmount > 0))}
-          className="text-left bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 shadow-2xs transition cursor-pointer group"
-        >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Disbursed Payment</span>
-          <div className="text-lg font-black font-mono tabular-nums text-teal-800 mt-1">
-            ₹{(eo.paymentPaidAmt / 10000000).toFixed(2)} Cr
-          </div>
-          <span className="text-[11px] text-slate-500 mt-1 block">
-            Paid Amount · Payment Ops
-          </span>
-        </button>
-
-        <button
-          type="button"
+        />
+        <KpiSparklineCard
+          title="Total Premium"
+          value={`₹${Math.round(eo.paymentPremiumAmt).toLocaleString('en-IN')}`}
+          subtitle={`${eo.paymentPremiumMrCount} MRs with premium`}
+          sparkData={monthlyTrendData.map(m => ({ label: m.month, value: m.premiumK }))}
+          accentColor="#d97706"
           onClick={() => onDrillDown('Premium Paid Contracts', filtered.filter(t => t.premiumAmount > 0))}
-          className="text-left bg-white border border-slate-200 hover:border-amber-400 rounded-xl p-3.5 shadow-2xs transition cursor-pointer group"
-        >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">Total Premium</span>
-          <div className="text-lg font-black font-mono tabular-nums text-amber-900 mt-1">
-            ₹{Math.round(eo.paymentPremiumAmt).toLocaleString('en-IN')}
-          </div>
-          <span className="text-[11px] text-slate-500 mt-1 block">
-            {eo.paymentPremiumMrCount} MRs with premium
-          </span>
-        </button>
-
-        <button
-          type="button"
+        />
+        <KpiSparklineCard
+          title="Short & Excess Deductions"
+          value={`₹${Math.round(eo.shortExcessDeductionAmt).toLocaleString('en-IN')}`}
+          subtitle={`${eo.shortExcessPoCount} POs · Extra & Short Wt/Rate`}
+          sparkData={monthlyTrendData.map(m => ({ label: m.month, value: m.deductionK }))}
+          accentColor="#D94B5A"
           onClick={() => onDrillDown('Short & Excess Weight/Rate Deduction POs', filtered.filter(t => t.deductionAmount > 0))}
-          className="text-left bg-white border border-slate-200 hover:border-rose-400 rounded-xl p-3.5 shadow-2xs transition cursor-pointer group"
-        >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">Short &amp; Excess Deductions</span>
-          <div className="text-lg font-black font-mono tabular-nums text-rose-800 mt-1">
-            ₹{Math.round(eo.shortExcessDeductionAmt).toLocaleString('en-IN')}
-          </div>
-          <span className="text-[11px] text-slate-500 mt-1 block">
-            {eo.shortExcessPoCount} POs · Extra &amp; Short Wt/Rate
-          </span>
-        </button>
-
-        <button
-          type="button"
+        />
+        <KpiSparklineCard
+          title="Flagged Deals"
+          value={`${eo.scpInMillInspectionUniqueCount} / ${eo.scpTotalSaudaCount}`}
+          subtitle={`Unique SCP in Mill Insp · ${eo.pendingArrivalCount} open`}
+          sparkData={monthlyTrendData.map(m => ({ label: m.month, value: m.inspCount }))}
+          accentColor="#e11d48"
           onClick={() => onDrillDown('Sauda Check Point Contracts Present in Mill Inspection', filtered.filter(t => t.hasInspection))}
-          className="text-left bg-white border border-rose-200 hover:border-rose-400 rounded-xl p-3.5 shadow-2xs transition cursor-pointer group"
-        >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">Flagged Deals</span>
-          <div className="text-lg font-black font-mono tabular-nums text-rose-900 mt-1">
-            {eo.scpInMillInspectionUniqueCount} <span className="text-xs font-semibold text-slate-400">/ {eo.scpTotalSaudaCount}</span>
-          </div>
-          <span className="text-[11px] text-rose-600 mt-1 block">
-            Unique SCP in Mill Insp · {eo.pendingArrivalCount} open
-          </span>
-        </button>
+        />
       </div>
 
-      {/* ================= PRIMARY DASHBOARD CHARTS (HALF-DOUGHNUT, DOUGHNUT, MONTHLY LINE) ================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* 1. Half-Doughnut: % of Contracted MT Received */}
-        <div className="lg:col-span-3">
-          <HalfDoughnutChart
-            title="Contracted MT Received"
-            subtitle="Sauda Check Point vs Mill Inspection"
-            percentage={receivedPct}
-            primaryLabel="Received MT"
-            primaryValue={`${metrics.arrivedMT.toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT`}
-            secondaryLabel="Contracted MT"
-            secondaryValue={`${eo.contractedVolumeMT.toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT`}
-            accentColor="#0f766e"
-          />
-        </div>
+      {/* ================= PRIMARY PORTRAIT CHARTS (15. TREEMAP, 09. COMBO, 07. STACKED COLUMN) ================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <TreemapChart
+          title="Master Broker Share in Total Purchase"
+          subtitle="Proportional contracted purchase value across Master Brokers"
+          data={masterBrokerTreemap}
+          valueFormatter={(v) => formatInrShort(v)}
+          height={330}
+          onItemClick={(item) =>
+            onDrillDown(
+              `Master Broker: ${item.name}`,
+              filtered.filter(t => (t.broker || 'Direct').trim().toUpperCase() === item.name.trim().toUpperCase())
+            )
+          }
+        />
 
-        {/* 2. Doughnut: Received / In-Transit / Pending MT */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
-          <div className="pb-2 border-b border-slate-100">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-              Volume Fulfillment Mix
-            </h4>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Share of Sauda Check Point MT across Received, In Transit &amp; Pending
-            </p>
-          </div>
+        <PortraitComboChart
+          title="Monthly Contracted vs Received MT & Value"
+          subtitle="Monthly tonnage fulfillment bars paired with Purchase Value (₹ Cr)"
+          data={monthlyTrendData}
+          categoryKey="month"
+          secondaryBarKey="contractedMT"
+          secondaryBarName="Contracted MT"
+          secondaryBarColor="#D94B5A"
+          barKey="receivedMT"
+          barName="Received MT"
+          barColor="#0f766e"
+          lineKey="valueCr"
+          lineName="Value (₹ Cr)"
+          lineColor="#2563eb"
+          leftTickFormatter={(v) => `${v}`}
+          rightTickFormatter={(v) => `₹${v}Cr`}
+          valueFormatter={(v, name) => (name.includes('Cr') ? `₹${Number(v).toFixed(2)} Cr` : `${Number(v).toFixed(2)} MT`)}
+          height={330}
+        />
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 pt-2">
-            <div className="sm:col-span-7" style={{ height: 200 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={fulfillmentParts}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius="56%"
-                    outerRadius="86%"
-                    paddingAngle={2}
-                    stroke="#ffffff"
-                    strokeWidth={2}
-                  >
-                    {fulfillmentParts.map((entry, index) => (
-                      <Cell key={`mix-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(val: any, name: any) => [`${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT`, name]}
-                    contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
-                      color: '#f8fafc',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      fontFamily: 'monospace'
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="sm:col-span-5 space-y-2.5 text-xs">
-              {fulfillmentParts.map((part) => {
-                const share = eo.contractedVolumeMT > 0 ? (part.value / eo.contractedVolumeMT) * 100 : 0;
-                return (
-                  <div key={part.name} className="space-y-0.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
-                      <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: part.color }} />
-                      <span>{part.name}</span>
-                    </div>
-                    <div className="font-mono tabular-nums text-xs font-black text-slate-900 pl-4">
-                      {part.value.toLocaleString('en-IN', { maximumFractionDigits: 1 })} MT
-                      <span className="text-[10px] font-normal text-slate-500 ml-1.5">({share.toFixed(1)}%)</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Line Chart: Monthly Purchased MT Trend */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
-          <div className="pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                Monthly Purchased vs Received MT Trend
-              </h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Sauda Check Point contracted MT vs Mill Inspection received MT
-              </p>
-            </div>
-            <span className="text-[10px] font-mono text-slate-500">{monthlyTrendData.length} months</span>
-          </div>
-
-          <div className="pt-2" style={{ width: '100%', height: 225 }}>
-            {monthlyTrendData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                No monthly data in current filter range.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={monthlyTrendData} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} />
-                  <YAxis tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} tickFormatter={(v) => `${v} MT`} width={58} />
-                  <Tooltip
-                    formatter={(val: any, name: any) => [`${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} MT`, name]}
-                    contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
-                      color: '#f8fafc',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      fontFamily: 'monospace'
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Line
-                    type="monotone"
-                    dataKey="contractedMT"
-                    name="Contracted MT"
-                    stroke="#D94B5A"
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, fill: '#D94B5A' }}
-                    activeDot={{ r: 5 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="receivedMT"
-                    name="Received MT"
-                    stroke="#0f766e"
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, fill: '#0f766e' }}
-                    activeDot={{ r: 5 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
+        <PortraitBarColumnChart
+          title="Fulfillment Mix by Master Broker"
+          subtitle="Received vs Pending MT stacked across top Master Brokers"
+          data={fulfillmentStackedData}
+          categoryKey="name"
+          variant="stacked_column"
+          height={330}
+          series={[
+            { dataKey: 'receivedMT', name: 'Received MT', color: '#0f766e', stackId: 'vol' },
+            { dataKey: 'pendingMT', name: 'Pending MT', color: '#d97706', stackId: 'vol' }
+          ]}
+          valueFormatter={(val) => `${Number(val).toFixed(2)} MT`}
+          tickFormatter={(v) => `${v}`}
+          onBarClick={(row) => {
+            if (!row?.fullName) return;
+            onDrillDown(
+              `Master Broker: ${row.fullName}`,
+              filtered.filter(t => (t.broker || 'Direct').trim().toUpperCase() === String(row.fullName).trim().toUpperCase())
+            );
+          }}
+        />
       </div>
 
       {/* ================= SOURCING FOOTPRINT & STAGE HEALTH STRIP ================= */}
@@ -431,7 +330,7 @@ export const Priority1Dashboard: React.FC<Priority1DashboardProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
           {[
             { label: 'Suppliers', value: String(eo.scpUniqueSuppliers), sub: 'Unique in SCP', onClick: () => onDrillDown('Unique Sourcing Suppliers (Sauda Check Point)', filtered, 'suppliers') },
-            { label: 'Brokers', value: String(eo.scpUniqueBrokers), sub: 'Unique in SCP', onClick: () => onDrillDown('Unique Sourcing Brokers (Sauda Check Point)', filtered, 'brokers') },
+            { label: 'Master Brokers', value: String(eo.scpUniqueBrokers), sub: 'Unique Master Brokers', onClick: () => onDrillDown('Unique Sourcing Master Brokers (Sauda Check Point)', filtered, 'brokers') },
             { label: 'Agencies', value: String(eo.scpUniqueAgencies), sub: 'PO Items Matrix Name', onClick: () => onDrillDown('Unique Purchasing Agencies (Purchase Order Details Items Table Matrix)', filtered, 'agencies') },
             { label: 'Areas', value: String(eo.scpUniqueAreas), sub: 'Unique in SCP', onClick: () => onDrillDown('Unique Sourcing Areas (Sauda Check Point)', filtered, 'areas') },
             { label: 'Grades', value: String(eo.scpUniqueGrades), sub: 'Unique in SCP', onClick: () => onDrillDown('Unique Quality Grades (Sauda Check Point)', filtered, 'grades') },

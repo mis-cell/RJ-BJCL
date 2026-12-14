@@ -1,17 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip
-} from 'recharts';
 import { RefreshCw, Download, Search, Clock, ArrowRight, History } from 'lucide-react';
 import { fetchAppAuditLogs, AppAuditLogEntry } from '../../services/auditLogService';
-import { HorizontalRankBarChart } from '../reports/charts/HorizontalRankBarChart';
-import { HeatmapChart } from '../reports/charts/HeatmapChart';
+import { KpiSparklineCard } from '../reports/charts/KpiSparklineCard';
+import { PortraitComboChart } from '../reports/charts/PortraitComboChart';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
+import { TreemapChart } from '../reports/charts/TreemapChart';
 
 const formatTimestamp = (raw?: string) => {
   if (!raw) return '—';
@@ -82,21 +75,25 @@ export const SystemChangeLogReportView: React.FC = () => {
     });
   }, [logs, searchQuery, sectionFilter, userFilter]);
 
-  // 1. Daily Line Chart (Edit trends over time)
+  // 1. Daily Combo Data (Daily Edits bar + Cumulative Edits line)
   const dailyTrendData = useMemo(() => {
     const map = new Map<string, number>();
     filteredLogs.forEach(l => {
       const dk = toDateKey(l.timestamp || l.created_at);
       if (dk) map.set(dk, (map.get(dk) || 0) + 1);
     });
+    let cumulative = 0;
     return Array.from(map.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-30)
-      .map(([date, edits]) => ({ date, edits }));
+      .slice(-18)
+      .map(([date, edits]) => {
+        cumulative += edits;
+        return { date, edits, cumulative };
+      });
   }, [filteredLogs]);
 
-  // 2. Horizontal Bar (Changes by Section or User)
-  const horizontalBarData = useMemo(() => {
+  // 2. Portrait Bar Data (Changes by Section or User)
+  const activityBarData = useMemo(() => {
     const map = new Map<string, number>();
     filteredLogs.forEach(l => {
       const key = barMode === 'section' ? (l.module || 'General') : (l.user_name || 'System User');
@@ -104,39 +101,32 @@ export const SystemChangeLogReportView: React.FC = () => {
     });
     return Array.from(map.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 12)
+      .slice(0, 10)
       .map(([label, value]) => ({
         label,
         fullName: label,
-        value,
-        annotation: `${value} edits`,
+        edits: value,
         color: barMode === 'section' ? '#0f766e' : '#D94B5A'
       }));
   }, [filteredLogs, barMode]);
 
-  // 3. Heatmap (Section x Date — last 12 active dates)
-  const heatmapData = useMemo(() => {
-    const dateSet = new Set<string>();
-    const rowSet = new Set<string>();
+  // 3. Treemap Data (Section Share of Audit Changes)
+  const sectionTreemapData = useMemo(() => {
+    const map = new Map<string, number>();
     filteredLogs.forEach(l => {
-      const dk = toDateKey(l.timestamp || l.created_at);
-      if (dk) dateSet.add(dk);
-      rowSet.add(l.module || 'General');
+      const mod = l.module || 'General';
+      map.set(mod, (map.get(mod) || 0) + 1);
     });
-    const cols = Array.from(dateSet).sort().slice(-12);
-    const colAllowed = new Set(cols);
-    const cells: Array<{ row: string; col: string; value: number }> = [];
-    filteredLogs.forEach(l => {
-      const dk = toDateKey(l.timestamp || l.created_at);
-      if (dk && colAllowed.has(dk)) {
-        cells.push({ row: l.module || 'General', col: dk, value: 1 });
-      }
-    });
-    return {
-      rows: Array.from(rowSet).sort(),
-      cols,
-      cells
-    };
+    const total = filteredLogs.length || 1;
+    return Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 14)
+      .map(([name, count]) => ({
+        name,
+        size: count,
+        sharePct: (count / total) * 100,
+        secondaryLabel: `${count} logged edits`
+      }));
   }, [filteredLogs]);
 
   // 4. Record Timeline (for selected PO / MR / Record ID)
@@ -246,30 +236,37 @@ export const SystemChangeLogReportView: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Sparkline Strip (44. KPI Sparkline Chart) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Total Logged Changes</span>
-          <span className="text-xl font-black font-mono tabular-nums text-slate-900 mt-0.5 block">{filteredLogs.length}</span>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Active Operators</span>
-          <span className="text-xl font-black font-mono tabular-nums text-teal-800 mt-0.5 block">
-            {new Set(filteredLogs.map(l => l.user_name || 'System')).size}
-          </span>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Sections Modified</span>
-          <span className="text-xl font-black font-mono tabular-nums text-slate-900 mt-0.5 block">
-            {new Set(filteredLogs.map(l => l.module || 'General')).size}
-          </span>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-slate-500 block">Distinct Records Touched</span>
-          <span className="text-xl font-black font-mono tabular-nums text-[#D94B5A] mt-0.5 block">
-            {new Set(filteredLogs.map(l => l.record_id).filter(Boolean)).size}
-          </span>
-        </div>
+        <KpiSparklineCard
+          title="Total Logged Changes"
+          value={`${filteredLogs.length}`}
+          subtitle="Field update history"
+          sparkData={dailyTrendData.map(d => ({ label: d.date, value: d.edits }))}
+          accentColor="#D94B5A"
+        />
+        <KpiSparklineCard
+          title="Active Operators"
+          value={`${new Set(filteredLogs.map(l => l.user_name || 'System')).size}`}
+          subtitle="Users with logged updates"
+          sparkData={dailyTrendData.map(d => ({ label: d.date, value: d.edits }))}
+          accentColor="#0f766e"
+        />
+        <KpiSparklineCard
+          title="Sections Modified"
+          value={`${new Set(filteredLogs.map(l => l.module || 'General')).size}`}
+          subtitle="Modules audited"
+          sparkData={dailyTrendData.map(d => ({ label: d.date, value: d.cumulative }))}
+          accentColor="#2563eb"
+        />
+        <KpiSparklineCard
+          title="Distinct Records Touched"
+          value={`${new Set(filteredLogs.map(l => l.record_id).filter(Boolean)).size}`}
+          subtitle="Unique PO / MR / vouchers"
+          sparkData={dailyTrendData.map(d => ({ label: d.date, value: d.cumulative }))}
+          accentColor="#34d399"
+          dark
+        />
       </div>
 
       {loading ? (
@@ -278,75 +275,68 @@ export const SystemChangeLogReportView: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* ROW 1: Daily Line Chart + Horizontal Bar (by Section or User) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2">
-              <div className="pb-2 border-b border-slate-100">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                  Daily Edit Activity Trend
-                </h4>
-                <p className="text-[11px] text-slate-500">Number of recorded field updates per day (last 30 active days)</p>
-              </div>
-              <div style={{ width: '100%', height: 270 }}>
-                {dailyTrendData.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-slate-400">No daily activity found.</div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={dailyTrendData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} />
-                      <YAxis tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} allowDecimals={false} />
-                      <Tooltip
-                        formatter={(val: any) => [`${val} edits`, 'Changes']}
-                        contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
-                      />
-                      <Line type="monotone" dataKey="edits" stroke="#D94B5A" strokeWidth={2.5} dot={{ r: 3.5, fill: '#D94B5A' }} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
+          {/* Portrait 3-Column Analytics Grid (09. Combo + 02. Bar + 15. Treemap) */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <PortraitComboChart
+              title="Daily Edit Activity & Cumulative Trend"
+              subtitle="Recorded field updates per day vs cumulative edits"
+              data={dailyTrendData}
+              categoryKey="date"
+              barKey="edits"
+              barName="Daily Edits"
+              barColor="#0f766e"
+              lineKey="cumulative"
+              lineName="Cumulative Edits"
+              lineColor="#D94B5A"
+              leftTickFormatter={(v) => `${v}`}
+              rightTickFormatter={(v) => `${v}`}
+              valueFormatter={(v, name) => `${v} ${name}`}
+              height={320}
+            />
 
-            <HorizontalRankBarChart
-              title={barMode === 'section' ? 'Changes by Section' : 'Changes by Operator / User'}
+            <PortraitBarColumnChart
+              title={barMode === 'section' ? 'Changes by Section' : 'Changes by Operator'}
               subtitle="Distribution of audit edits across modules or operators"
-              data={horizontalBarData}
+              data={activityBarData}
+              categoryKey="label"
+              variant="bar"
+              height={320}
+              series={[{ dataKey: 'edits', name: 'Edits', color: barMode === 'section' ? '#0f766e' : '#D94B5A' }]}
               valueFormatter={(v) => `${v} edits`}
-              height={270}
+              tickFormatter={(v) => `${v}`}
               rightSlot={
                 <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setBarMode('section')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
                       barMode === 'section' ? 'bg-slate-900 text-white' : 'text-slate-600'
                     }`}
                   >
-                    By Section
+                    Section
                   </button>
                   <button
                     type="button"
                     onClick={() => setBarMode('user')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
                       barMode === 'user' ? 'bg-slate-900 text-white' : 'text-slate-600'
                     }`}
                   >
-                    By User
+                    User
                   </button>
                 </div>
               }
             />
-          </div>
 
-          {/* ROW 2: Heatmap (Section x Date) */}
-          <HeatmapChart
-            title="Section × Date Edit Activity Heatmap"
-            subtitle="Concentrations of edits by module across recent active dates"
-            rows={heatmapData.rows}
-            cols={heatmapData.cols}
-            cells={heatmapData.cells}
-            colorScheme="teal"
-          />
+            <TreemapChart
+              title="Section Share of Audit Edits"
+              subtitle="Click any module cell to filter the ledger below"
+              data={sectionTreemapData}
+              valueFormatter={(v) => `${v} edits`}
+              height={320}
+              onItemClick={(item) => setSectionFilter(prev => (prev === item.name ? 'ALL' : item.name))}
+            />
+          </div>
 
           {/* ROW 3: Record Timeline (Selected PO / MR) */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-3">

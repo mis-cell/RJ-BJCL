@@ -167,6 +167,9 @@ export interface MillInspectionQualityRecord {
   ctPct: number;
   hasSettlement: boolean;
   hasMismatch: boolean;
+  deliveryDelayDays?: number;
+  deliveryPenaltyRate?: number;
+  deliveryPenaltyAmount?: number;
 }
 
 export interface FinalArrivalMrRef {

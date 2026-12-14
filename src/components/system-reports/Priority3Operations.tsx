@@ -1,18 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend
-} from 'recharts';
-import { SystemReportDataset, ReportTransactionLine } from '../../services/systemReportEngine';
-import { FunnelChart } from '../reports/charts/FunnelChart';
-import { SankeyFlowChart } from '../reports/charts/SankeyFlowChart';
+import { SystemReportDataset, ReportTransactionLine, groupTransactionsByDimension } from '../../services/systemReportEngine';
+import { KpiSparklineCard } from '../reports/charts/KpiSparklineCard';
+import { PortraitComboChart } from '../reports/charts/PortraitComboChart';
+import { PortraitBarColumnChart } from '../reports/charts/PortraitBarColumnChart';
+import { TreemapChart } from '../reports/charts/TreemapChart';
 
 interface Priority3OperationsProps {
   dataset: SystemReportDataset;
@@ -34,7 +26,7 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
   const stageMetrics = useMemo(() => {
     const pct = (n: number, base: number) => (base > 0 ? Number(((n / base) * 100).toFixed(1)) : 0);
 
-    // 1. PO Lifecycle Conversion Funnel — identical full pipeline numbers as Main Dashboard
+    // 1. PO Lifecycle Conversion Stages — identical full pipeline numbers as Main Dashboard
     const scpCount = dashboardPipeline ? dashboardPipeline.saudaCheckPointContracts : totalPos;
     const tempCount = dashboardPipeline ? dashboardPipeline.temporaryArrivalsCount : filtered.filter(t => t.hasAmadArrival).length;
     const finalCount = dashboardPipeline ? dashboardPipeline.finalArrivalsCount : filtered.filter(t => t.hasFinalArrival).length;
@@ -42,63 +34,13 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
     const payCount = dashboardPipeline ? dashboardPipeline.paymentVouchersCount : filtered.filter(t => t.paidAmount > 0).length;
     const settCount = dashboardPipeline ? dashboardPipeline.settlementCount : filtered.filter(t => t.settlementStatus === 'SETTLED').length;
 
-    const baseTop = Math.max(1, scpCount, tempCount);
-
     const funnelStages = [
-      {
-        id: 'sauda',
-        name: 'Sauda Check Point',
-        volume: scpCount,
-        unit: '',
-        conversionPct: 100,
-        overallPct: 100,
-        color: '#0f172a'
-      },
-      {
-        id: 'temp_arrival',
-        name: 'Temporary Arrival',
-        volume: tempCount,
-        unit: '',
-        conversionPct: pct(tempCount, Math.max(1, scpCount)),
-        overallPct: pct(tempCount, baseTop),
-        color: '#2563eb'
-      },
-      {
-        id: 'receipt',
-        name: 'Final Arrival',
-        volume: finalCount,
-        unit: '',
-        conversionPct: pct(finalCount, Math.max(1, tempCount)),
-        overallPct: pct(finalCount, baseTop),
-        color: '#0284c7'
-      },
-      {
-        id: 'inspection',
-        name: 'Mill Inspection',
-        volume: inspCount,
-        unit: '',
-        conversionPct: pct(inspCount, Math.max(1, finalCount)),
-        overallPct: pct(inspCount, baseTop),
-        color: '#0f766e'
-      },
-      {
-        id: 'payment',
-        name: 'Payment',
-        volume: payCount,
-        unit: '',
-        conversionPct: pct(payCount, Math.max(1, inspCount)),
-        overallPct: pct(payCount, baseTop),
-        color: '#d97706'
-      },
-      {
-        id: 'settlement',
-        name: 'Settlement',
-        volume: settCount,
-        unit: '',
-        conversionPct: pct(settCount, Math.max(1, payCount)),
-        overallPct: pct(settCount, baseTop),
-        color: '#7c3aed'
-      }
+      { id: 'sauda', stage: 'SCP', fullName: 'Sauda Check Point', volume: scpCount, conversionPct: 100 },
+      { id: 'temp_arrival', stage: 'Temp Arr', fullName: 'Temporary Arrival', volume: tempCount, conversionPct: pct(tempCount, Math.max(1, scpCount)) },
+      { id: 'receipt', stage: 'Final Arr', fullName: 'Final Arrival', volume: finalCount, conversionPct: pct(finalCount, Math.max(1, tempCount)) },
+      { id: 'inspection', stage: 'Mill Insp', fullName: 'Mill Inspection', volume: inspCount, conversionPct: pct(inspCount, Math.max(1, finalCount)) },
+      { id: 'payment', stage: 'Payment', fullName: 'Payment Operations', volume: payCount, conversionPct: pct(payCount, Math.max(1, inspCount)) },
+      { id: 'settlement', stage: 'Settled', fullName: 'MR Settlement', volume: settCount, conversionPct: pct(settCount, Math.max(1, payCount)) }
     ];
 
     // 2. Completed vs Pending POs by Stage — strictly from Sauda Check Point (dataset.filtered)
@@ -108,14 +50,13 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
     const settDone = filtered.filter(t => t.settlementStatus === 'SETTLED').length;
 
     const stackedStageCounts = [
-      { stage: 'Receipt', completed: receiptDone, pending: Math.max(0, totalPos - receiptDone) },
-      { stage: 'Mill Inspection', completed: inspDone, pending: Math.max(0, totalPos - inspDone) },
-      { stage: 'Payment', completed: payDone, pending: Math.max(0, totalPos - payDone) },
-      { stage: 'Settlement', completed: settDone, pending: Math.max(0, totalPos - settDone) }
+      { stage: 'Receipt', fullName: 'Final Arrival Receipt', completed: receiptDone, pending: Math.max(0, totalPos - receiptDone) },
+      { stage: 'Mill Insp', fullName: 'Mill Inspection', completed: inspDone, pending: Math.max(0, totalPos - inspDone) },
+      { stage: 'Payment', fullName: 'Payment', completed: payDone, pending: Math.max(0, totalPos - payDone) },
+      { stage: 'Settlement', fullName: 'Settlement', completed: settDone, pending: Math.max(0, totalPos - settDone) }
     ];
 
-    // 3. PO Population Flow Split — strictly from Sauda Check Point & Mill Inspection
-    // Build set of POs that have quality exceptions in Mill Inspection (Grade Down > 0, Excess Moisture > 0, Dust >= 1.5, NCV >= 1.5, CT > 0)
+    // 3. Quality exceptions count from Mill Inspection
     const flaggedPoSet = new Set<string>();
     filteredMillInspections.forEach(m => {
       const hasDefect =
@@ -130,49 +71,17 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
       }
     });
 
-    let inspectedClean = 0;
-    let pendingMillInsp = 0;
     let inspectedException = 0;
-
     filtered.forEach(t => {
       const pk = (t.poNo || '').trim().toUpperCase();
-      if (!t.hasInspection) {
-        pendingMillInsp += 1;
-      } else if (flaggedPoSet.has(pk) || t.hasMismatch || t.isAbnormal) {
+      if (t.hasInspection && (flaggedPoSet.has(pk) || t.hasMismatch || t.isAbnormal)) {
         inspectedException += 1;
-      } else {
-        inspectedClean += 1;
       }
     });
-
-    const settledClean = Math.min(inspectedClean, settDone);
-    const settledFromException = Math.min(inspectedException, Math.max(0, settDone - settledClean));
-
-    const sankeyNodes = [
-      { id: 'all_pos', name: 'Sauda Check Point POs', category: 'source' as const, value: totalPos, unit: 'POs', color: '#0f172a' },
-      { id: 'received', name: 'Mill Inspected Clean', category: 'intermediate' as const, value: inspectedClean, unit: 'POs', color: '#0f766e' },
-      { id: 'pending', name: 'Pending Mill Inspection', category: 'intermediate' as const, value: pendingMillInsp, unit: 'POs', color: '#d97706' },
-      { id: 'exception', name: 'Mill Insp Quality Flagged', category: 'intermediate' as const, value: inspectedException, unit: 'POs', color: '#D94B5A' },
-      { id: 'settled', name: 'Settled Closed', category: 'target' as const, value: settDone, unit: 'POs', color: '#4f46e5' },
-      { id: 'open_fin', name: 'Open / Unsettled', category: 'target' as const, value: Math.max(0, totalPos - settDone), unit: 'POs', color: '#64748b' }
-    ];
-
-    const sankeyLinks = [
-      { source: 'all_pos', target: 'received', value: inspectedClean, label: 'Clean Mill Inspection' },
-      { source: 'all_pos', target: 'pending', value: pendingMillInsp, label: 'Not Yet Inspected' },
-      { source: 'all_pos', target: 'exception', value: inspectedException, label: 'Quality / Mismatch Flag' },
-      { source: 'received', target: 'settled', value: settledClean, label: 'Closed Clean' },
-      { source: 'received', target: 'open_fin', value: Math.max(0, inspectedClean - settledClean), label: 'Awaiting Settlement' },
-      { source: 'pending', target: 'open_fin', value: pendingMillInsp, label: 'Open PO' },
-      { source: 'exception', target: 'settled', value: settledFromException, label: 'Settled w/ Deduction' },
-      { source: 'exception', target: 'open_fin', value: Math.max(0, inspectedException - settledFromException), label: 'Under Review' }
-    ].filter(l => l.value > 0);
 
     return {
       funnelStages,
       stackedStageCounts,
-      sankeyNodes,
-      sankeyLinks,
       receiptDone,
       inspDone,
       payDone,
@@ -180,6 +89,44 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
       exceptionCount: inspectedException
     };
   }, [filtered, totalPos, dashboardPipeline, filteredMillInspections]);
+
+  // Master Broker Pending PO Tonnage Treemap
+  const masterBrokerPendingTreemap = useMemo(() => {
+    const grouped = groupTransactionsByDimension(filtered, 'broker', {
+      useSupplierForDirectBroker: false
+    });
+    const withPending = grouped
+      .map(g => {
+        const pendingMT = Math.max(0, g.quantityMT - g.arrivedMT);
+        return {
+          name: g.key,
+          size: Number(pendingMT.toFixed(2)),
+          secondaryLabel: `${g.txnCount} POs · ${g.deliveryPct.toFixed(0)}% recd`
+        };
+      })
+      .filter(x => x.size > 0)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 14);
+    const totalPending = withPending.reduce((s, r) => s + r.size, 0);
+    return withPending.map(item => ({
+      ...item,
+      sharePct: totalPending > 0 ? (item.size / totalPending) * 100 : 0
+    }));
+  }, [filtered]);
+
+  // Monthly Sparklines for Stage KPI Cards
+  const stageSparklines = useMemo(() => {
+    const grouped = groupTransactionsByDimension(filtered, 'month');
+    return grouped
+      .filter(g => g.key && g.key !== 'UNASSIGNED')
+      .map(g => ({
+        label: g.key,
+        pos: g.txnCount,
+        arrived: Number(g.arrivedMT.toFixed(1)),
+        paid: Number((g.paidAmount / 100000).toFixed(1)),
+        value: Number((g.purchaseValue / 100000).toFixed(1))
+      }));
+  }, [filtered]);
 
   const visibleDeals = useMemo(() => {
     return filtered.filter(t => {
@@ -194,56 +141,98 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
 
   return (
     <div className="space-y-5 font-sans">
-      {/* ROW 1: Funnel Chart (Main Dashboard Pipeline) + Completed vs Pending (Sauda Check Point) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <FunnelChart
-          title="PO Lifecycle Conversion Funnel"
-          subtitle="Stage-wise record count: Sauda Check Point → Temporary Arrival → Final Arrival → Mill Inspection → Payment → Settlement"
-          stages={stageMetrics.funnelStages}
-          countOnly
-          onStageClick={(stage) => {
-            if (stage.id === 'receipt' || stage.id === 'temp_arrival') setStageFilter('pending_arrival');
-            else if (stage.id === 'inspection') setStageFilter('pending_insp');
-            else if (stage.id === 'payment') setStageFilter('pending_pay');
-            else if (stage.id === 'settlement') setStageFilter('pending_sett');
+      {/* ROW 1: KPI Sparkline Strip (44. KPI Sparkline Chart) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiSparklineCard
+          title="Receipt Completed"
+          value={`${stageMetrics.receiptDone} / ${totalPos}`}
+          subtitle={`${Math.max(0, totalPos - stageMetrics.receiptDone)} POs pending arrival`}
+          sparkData={stageSparklines.map(s => ({ label: s.label, value: s.arrived }))}
+          accentColor="#0284c7"
+          onClick={() => setStageFilter('pending_arrival')}
+        />
+        <KpiSparklineCard
+          title="Mill Inspection Done"
+          value={`${stageMetrics.inspDone} / ${totalPos}`}
+          subtitle={`${Math.max(0, totalPos - stageMetrics.inspDone)} POs pending inspection`}
+          sparkData={stageSparklines.map(s => ({ label: s.label, value: s.pos }))}
+          accentColor="#0f766e"
+          onClick={() => setStageFilter('pending_insp')}
+        />
+        <KpiSparklineCard
+          title="Payment Completed"
+          value={`${stageMetrics.payDone} / ${totalPos}`}
+          subtitle={`${Math.max(0, totalPos - stageMetrics.payDone)} POs pending payment`}
+          sparkData={stageSparklines.map(s => ({ label: s.label, value: s.paid }))}
+          accentColor="#d97706"
+          onClick={() => setStageFilter('pending_pay')}
+        />
+        <KpiSparklineCard
+          title="Settlement Closed"
+          value={`${stageMetrics.settDone} / ${totalPos}`}
+          subtitle={`${stageMetrics.exceptionCount} quality exceptions flagged`}
+          sparkData={stageSparklines.map(s => ({ label: s.label, value: s.value }))}
+          accentColor="#7c3aed"
+          dark
+          onClick={() => setStageFilter('pending_sett')}
+        />
+      </div>
+
+      {/* ROW 2: Portrait 3-Column Pipeline Charts (09. Combo + 07. Stacked Column + 15. Treemap) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <PortraitComboChart
+          title="PO Lifecycle Stage & Conversion %"
+          subtitle="SCP → Temp → Final → Mill Insp → Payment → Settlement"
+          data={stageMetrics.funnelStages}
+          categoryKey="stage"
+          barKey="volume"
+          barName="Records"
+          barColor="#0f172a"
+          lineKey="conversionPct"
+          lineName="Stage Conversion %"
+          lineColor="#D94B5A"
+          leftTickFormatter={(v) => `${v}`}
+          rightTickFormatter={(v) => `${v}%`}
+          valueFormatter={(v, name) => (name.includes('%') ? `${Number(v).toFixed(1)}%` : `${v} records`)}
+          height={320}
+          onItemClick={(row) => {
+            if (row.id === 'receipt' || row.id === 'temp_arrival') setStageFilter('pending_arrival');
+            else if (row.id === 'inspection') setStageFilter('pending_insp');
+            else if (row.id === 'payment') setStageFilter('pending_pay');
+            else if (row.id === 'settlement') setStageFilter('pending_sett');
             else setStageFilter('all');
           }}
         />
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col justify-between space-y-2">
-          <div className="pb-2 border-b border-slate-100">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-              Completed vs Pending POs by Stage
-            </h4>
-            <p className="text-[11px] text-slate-500">Sauda Check Point contracts ({totalPos} POs) tracked across downstream checkpoints</p>
-          </div>
-          <div style={{ width: '100%', height: 290 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stageMetrics.stackedStageCounts} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="stage" tick={{ fontSize: 11, fill: '#334155', fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'monospace' }} />
-                <Tooltip
-                  formatter={(val: any, name: any) => [`${val} POs`, name]}
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar dataKey="completed" stackId="st" name="Completed POs" fill="#0f766e" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="pending" stackId="st" name="Pending POs" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
+        <PortraitBarColumnChart
+          title="Completed vs Pending POs by Stage"
+          subtitle={`Sauda Check Point (${totalPos} POs) tracked across checkpoints`}
+          data={stageMetrics.stackedStageCounts}
+          categoryKey="stage"
+          variant="stacked_column"
+          height={320}
+          series={[
+            { dataKey: 'completed', name: 'Completed POs', color: '#0f766e', stackId: 'st' },
+            { dataKey: 'pending', name: 'Pending POs', color: '#f59e0b', stackId: 'st' }
+          ]}
+          valueFormatter={(val) => `${val} POs`}
+          tickFormatter={(v) => `${v}`}
+        />
 
-      {/* ROW 2: Sankey Flow Split (Sauda Check Point & Mill Inspection) */}
-      <SankeyFlowChart
-        title="PO Population Flow Split (Received · Pending · Exception)"
-        subtitle="Sauda Check Point POs reconciled with Mill Inspection (Clean Inspected · Pending Mill Insp · Quality/Mismatch Exception)"
-        mode="pipeline"
-        nodes={stageMetrics.sankeyNodes}
-        links={stageMetrics.sankeyLinks}
-      />
+        <TreemapChart
+          title="Master Broker Pending Backlog (MT)"
+          subtitle="Share of unreceived balance MT across Master Brokers"
+          data={masterBrokerPendingTreemap}
+          valueFormatter={(v) => `${Number(v).toFixed(2)} MT`}
+          height={320}
+          onItemClick={(item) =>
+            onDrillDown(
+              `Pending Backlog — Master Broker: ${item.name}`,
+              filtered.filter(t => (t.broker || 'Direct').trim().toUpperCase() === item.name.trim().toUpperCase() && !t.hasInspection)
+            )
+          }
+        />
+      </div>
 
       {/* STAGE-WISE DEAL TRACKER TABLE */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -281,7 +270,7 @@ export const Priority3Operations: React.FC<Priority3OperationsProps> = ({
               <tr>
                 <th className="p-2.5">Date</th>
                 <th className="p-2.5">PO No</th>
-                <th className="p-2.5">Supplier / Broker</th>
+                <th className="p-2.5">Supplier / Master Broker</th>
                 <th className="p-2.5 text-right">Contract MT</th>
                 <th className="p-2.5 text-right">Mill Insp MT</th>
                 <th className="p-2.5 text-right">Pending MT</th>

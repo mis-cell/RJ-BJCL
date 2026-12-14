@@ -1,0 +1,3044 @@
+MODULE: REPORT SECTION ONLY
+
+============================================================
+01. ROLE AND RESPONSIBILITY
+============================================================
+
+Act as a highly experienced:
+
+- Senior ERP Software Architect
+- Business Intelligence Architect
+- Raw Jute Procurement Business Analyst
+- Financial Reporting Expert
+- Data Analytics Specialist
+- Database Relationship Expert
+- Senior React and TypeScript Developer
+- Enterprise UI/UX Designer
+- Executive Dashboard Designer
+- Quality Assurance Engineer
+
+Your responsibility is to completely analyse, redesign,
+restructure, optimise and improve the existing REPORT MODULE.
+
+Create a premium enterprise-level reporting and business
+intelligence system designed specifically for the CEO,
+Managing Director, Purchase Department, Commercial Department,
+Accounts Department, Mill Management and Internal Audit.
+
+The CEO should understand the company's business position,
+performance, financial exposure, quality issues and pending
+activities immediately after opening the Report module.
+
+The interface must be exceptionally beautiful, professional,
+modern, interactive, accurate and easy to understand.
+
+Do not perform a superficial redesign by simply changing
+colours, headings or existing card positions.
+
+Completely reconsider how business information should be
+presented, analysed and verified.
+
+============================================================
+02. MANDATORY FIRST STEP — COMPLETE SOURCE CODE ANALYSIS
+============================================================
+
+Before making any modifications, completely read the existing
+Report module line by line.
+
+Read every relevant file and understand every calculation,
+relationship, business condition and reporting workflow.
+
+Review completely:
+
+src/pages/Reports.tsx
+src/services/systemReportEngine.ts
+src/types/systemReport.types.ts
+
+src/services/system-reports/systemReportDataLoader.ts
+src/services/system-reports/systemReportMetrics.ts
+src/services/system-reports/systemReportSanitizers.ts
+src/services/system-reports/shortExcessCalculator.ts
+src/services/system-reports/brokerGroupResolver.ts
+
+src/components/system-reports/
+src/components/reports/
+
+Review all relevant dependencies in read-only mode.
+
+Understand:
+
+- Sauda Entry
+- Sauda Check Point
+- Purchase Orders
+- Purchase Order Details
+- Temporary Arrival
+- Final Arrival
+- Material Receipts
+- Material Inspection
+- Mill Inspection
+- Payment Operations
+- Advance Payment
+- MR Settlement
+- Premium
+- APMC
+- Grade Down
+- Moisture
+- Dust
+- NCV
+- Habijabi
+- Chatta
+- Rope
+- Quality Deductions
+- Delivery Claims
+- Short and Excess Weight
+- Short and Excess Rate
+- Broker Master
+- Broker Group
+- Supplier Master
+- Area Master
+- Agency Master
+- Grade Master
+
+Identify:
+
+- Incorrect calculations
+- Duplicate transaction counting
+- Missing transaction relationships
+- Inconsistent filters
+- Incorrect chart data
+- Incorrect dashboard totals
+- Incorrect drill-downs
+- Unnecessary UI information
+- Irrelevant report columns
+- Unnecessary charts
+- Performance issues
+- Duplicate components
+- Incorrect export calculations
+
+Understand the actual business data before starting
+implementation.
+
+Do not assume database relationships or calculation formulas.
+
+============================================================
+03. STRICT SCOPE — REPORT MODULE ONLY
+============================================================
+
+MODIFY ONLY THE REPORT MODULE.
+
+Do not modify:
+
+- Main Application Dashboard
+- Login System
+- User Management
+- Master Entry
+- Broker Master
+- Broker Group Master
+- Supplier Master
+- Sauda Entry
+- Sauda Check Point Entry
+- Purchase Order Entry
+- Temporary Arrival Entry
+- Final Arrival Entry
+- Mill Inspection Entry
+- Payment Operations Entry
+- Settlement Entry
+- Stock Module
+- Administration
+- Email Module
+- Other unrelated modules
+
+Do not:
+
+- Change database structure.
+- Delete database records.
+- Update business transaction records.
+- Change approved business formulas.
+- Change existing permissions.
+- Modify unrelated application functionality.
+- Create dummy transactions.
+- Create artificial financial figures.
+- Create hardcoded business totals.
+- Create non-functional buttons.
+- Create placeholder reports.
+- Remove existing business capabilities.
+
+Use existing application data as read-only reporting
+sources.
+
+Preserve all approved business logic and data security.
+
+============================================================
+04. HIGHEST PRIORITY — INTERACTIVE POPUP REPORT SYSTEM
+============================================================
+
+THIS IS A MANDATORY REQUIREMENT THROUGHOUT THE REPORT MODULE.
+
+Every relevant business figure must be clickable.
+
+Every applicable:
+
+- KPI Card
+- Master Broker Name
+- Supplier Name
+- Area Name
+- Agency Name
+- Grade Name
+- Chart Column
+- Chart Segment
+- Chart Data Point
+- Percentage Value
+- Quantity Value
+- Financial Amount
+- Performance Score
+- Rating
+- Record Count
+- Summary Table Row
+- Monthly Value
+- Grand Total
+
+must open a professional detailed popup containing the
+actual underlying transaction records responsible for
+that particular figure.
+
+Do not open a generic common transaction list for every
+click.
+
+The popup must display the exact business subject selected
+by the user.
+
+============================================================
+05. INTERACTIVE POPUP EXAMPLE — MOISTURE REPORT
+============================================================
+
+EXAMPLE ONLY:
+
+Suppose the Moisture Report displays:
+
+Master Broker Name: ABC TRADING
+Average Moisture: 25.00%
+Inspected MRs: 120
+
+When the user clicks:
+
+- ABC TRADING
+- 25.00%
+- The corresponding chart column
+- The corresponding broker summary row
+
+Open a large professional popup.
+
+POPUP HEADING:
+
+ABC TRADING — MOISTURE DETAILS
+
+POPUP SUMMARY CARDS:
+
+- Total Inspected MRs
+- Received Quantity MT
+- Average Moisture %
+- Excess Moisture MRs
+- Excess Moisture Incidence %
+- Moisture Deduction Amount
+
+POPUP DETAILED TABLE:
+
+Sl No
+MR No
+MR Date
+PO No
+Sauda No
+Master Broker
+Individual Broker
+Supplier
+Area
+Agency
+Grade
+Received MT
+Actual Moisture %
+Applicable Moisture Limit %
+Excess Moisture %
+Moisture Deduction Quantity
+Moisture Deduction Amount
+
+Display all applicable underlying MR records.
+
+If the displayed average moisture is 25.00%, the popup
+records must mathematically reconcile to that average
+using the same approved calculation methodology.
+
+If 120 MRs contributed to the displayed value, all 120
+applicable MRs must be accessible inside the popup.
+
+Do not restrict the popup to the first few records.
+
+When clicking the Excess Moisture MRs card, show only
+the MRs exceeding applicable moisture limits.
+
+When clicking Moisture Deduction Amount, show only the
+applicable deduction records contributing to that amount.
+
+When clicking Total Inspected MRs, show all applicable
+inspection records.
+
+This is an example of the required behaviour.
+
+Apply the same intelligent metric-specific popup
+functionality throughout every Report section.
+
+============================================================
+06. UNIVERSAL METRIC-SPECIFIC POPUP BEHAVIOUR
+============================================================
+
+Implement the following mandatory click behaviour.
+
+CLICKED VALUE                POPUP CONTENT
+
+Total Purchase Orders        Applicable purchase orders
+Purchase Quantity            Contract quantity details
+Purchase Value               Purchase value transactions
+Received Quantity            Actual received MR records
+Outstanding Quantity         Outstanding PO balances
+In-Transit Quantity          Applicable transit records
+Pending Arrival              Pending and partial arrivals
+Pending Inspection           Unmatched eligible MRs
+Inspection Count             Inspection MR records
+Average Purchase Rate        Rate and quantity details
+Average Moisture             Moisture inspection records
+Excess Moisture              Excess moisture records
+Grade Down Count             Grade Down MR records
+Grade Down Amount            Grade Down deductions
+Average Dust                 Dust inspection records
+Average NCV                  NCV inspection records
+Premium Amount               Premium transaction records
+Payment Made                 Payment vouchers
+Advance Payment              Advance payment records
+Outstanding Payment          Unpaid obligations
+Pending Settlement           Unsettled eligible records
+Settlement Amount            Settlement transactions
+APMC Amount                  APMC applicable records
+Delivery Delay               Delayed delivery records
+Delivery Claim               Delivery claim transactions
+Short Weight                 Short weight transactions
+Excess Weight                Excess weight transactions
+Weight Deduction             Weight deduction records
+Rate Deduction               Rate deduction records
+Total Deduction              Deduction breakdown
+Broker Score                 Inspection scoring records
+Broker Rating                Performance details
+Contribution Percentage      Contributing transactions
+
+Each popup must respect:
+
+- Selected financial year
+- Selected date range
+- Selected report
+- Selected metric
+- Selected Master Broker
+- Selected supplier
+- Selected area
+- Selected agency
+- Selected grade
+- All applicable active filters
+
+Only display records contributing to the selected value.
+
+============================================================
+07. PROFESSIONAL POPUP DESIGN
+============================================================
+
+Create a reusable enterprise-level responsive popup system.
+
+Desktop Popup Size:
+
+Width: Approximately 90–95% of available screen.
+Height: Approximately 85–92% of available screen.
+
+Provide full-screen mode.
+
+POPUP STRUCTURE:
+
+------------------------------------------------------------
+MASTER BROKER NAME — SELECTED REPORT DETAILS
+Reporting Period                         Excel PDF Print  X
+------------------------------------------------------------
+Relevant Summary KPI Cards
+------------------------------------------------------------
+Search | Relevant Filters | Record Count | Reset
+------------------------------------------------------------
+Detailed Transaction Table
+------------------------------------------------------------
+Grand Total | Applicable Average | Matching Record Count
+------------------------------------------------------------
+Back                                   Close
+------------------------------------------------------------
+
+POPUP FEATURES:
+
+- Professional clean white background
+- Soft background overlay
+- Compact header
+- Sticky table header
+- Sticky summary footer
+- Search
+- Sorting
+- Relevant filtering
+- Column selection
+- Pagination
+- Virtual scrolling for large datasets
+- Excel Export
+- PDF Export
+- Print
+- Full-screen mode
+- Back navigation
+- Close button
+- Escape key support
+- Keyboard accessibility
+- Correct focus handling
+
+Keep the underlying report unchanged when opening a popup.
+
+Preserve:
+
+- Selected report
+- Scroll position
+- Selected filters
+- Sorting
+- Active chart metric
+- Selected grouping
+
+Closing the popup must return the user to exactly the
+previous report position.
+
+Avoid unnecessary page navigation.
+
+Avoid multiple overlapping popup windows.
+
+Use a single popup with internal drill-down navigation
+and breadcrumbs.
+
+============================================================
+08. MULTI-LEVEL DRILL-DOWN SYSTEM
+============================================================
+
+Allow deeper examination of transactions.
+
+Example navigation:
+
+Report
+→ Master Broker
+→ Associated Broker
+→ Purchase Order
+→ MR Details
+→ Inspection
+→ Payment
+→ Settlement
+
+Example:
+
+Moisture Report
+→ ABC Trading
+→ MR Wise Moisture Details
+→ Selected MR
+→ Complete Inspection Details
+
+Example:
+
+Payment Report
+→ ABC Trading
+→ Payment Vouchers
+→ Selected Voucher
+→ MR Wise Payment Allocation
+
+Example:
+
+Purchase Report
+→ ABC Trading
+→ Purchase Orders
+→ Selected PO
+→ Linked MR Records
+
+Example:
+
+Grade Down Report
+→ ABC Trading
+→ Grade Down MRs
+→ Selected MR
+→ Original Grade and Inspection Grade Details
+
+Provide Back and Close functionality.
+
+Do not require the user to leave the Report module to
+verify underlying transactions.
+
+Respect existing access permissions.
+
+============================================================
+09. MASTER BROKER — MANDATORY GLOBAL RULE
+============================================================
+
+THROUGHOUT THE REPORT MODULE:
+
+BROKER MEANS MASTER BROKER.
+
+Whenever Broker is displayed, selected, grouped, ranked,
+compared, filtered or exported, use the applicable
+MASTER BROKER according to existing Broker Master and
+Broker Group relationships.
+
+Understand the existing broker_gropu table and
+brokerGroupResolver service.
+
+MASTER BROKER AGGREGATION:
+
+1. Resolve the Master Broker.
+2. Identify associated individual brokers.
+3. Collect all applicable transactions.
+4. Aggregate under the Master Broker.
+5. Prevent duplicate counting.
+6. Recalculate metrics from original underlying data.
+7. Display Master Broker once in the main report.
+8. Make associated brokers available inside the popup.
+
+Example:
+
+MASTER BROKER A
+    Broker A1
+    Broker A2
+    Broker A3
+
+All applicable transactions belonging to A1, A2 and A3
+must be consolidated under MASTER BROKER A.
+
+Clicking MASTER BROKER A must display all associated
+broker transactions.
+
+Apply this methodology to:
+
+- Dashboard
+- Broker Ranking
+- Purchase
+- Arrival
+- Quality
+- Inspection
+- Grade Down
+- Moisture
+- Payment
+- Settlement
+- Premium
+- Deduction
+- Delivery
+- APMC
+- Short and Excess
+- Outstanding
+- Contribution
+- Charts
+- Filters
+- Popups
+- Exports
+
+Preserve direct purchases according to existing rules.
+
+Keep unmapped transactions identifiable.
+
+Never silently exclude transactions because broker
+mapping is unavailable.
+
+Do not calculate Master Broker performance by averaging
+individual broker scores incorrectly.
+
+Recalculate using the approved formula and full applicable
+underlying records.
+
+============================================================
+10. REMOVE ALL IRRELEVANT INFORMATION
+============================================================
+
+The Report module must display only useful business
+information.
+
+Completely remove unnecessary visible information.
+
+REMOVE:
+
+- Technical database table names
+- Programming terminology
+- Backend field names
+- Database mapping descriptions
+- Developer comments
+- Debug messages
+- Long descriptive subtitles
+- Unnecessary formula explanations
+- Unnecessary informational banners
+- Duplicate report headings
+- Duplicate KPI cards
+- Duplicate charts
+- Decorative statistics
+- Unrelated report columns
+- Irrelevant business information
+- Excessive explanatory paragraphs
+- Repeated filter sections
+- Hardcoded record counts
+- Unnecessary legends
+- Unnecessary icons
+- Excessive white space
+- Empty chart containers
+- Seasonal rule descriptions
+- Unnecessary internal workflow explanations
+
+Remove visible text such as:
+
+"Unified Procurement & Audit Reports"
+
+"Single source of truth across Sauda, PO, Arrival,
+Mill Inspection, Payment, Settlement & Audit Logs"
+
+"Authoritative Card Formula & Section Mapping"
+
+"How Cards Are Calculated"
+
+"Underlying PO & Sauda records matching active filters"
+
+"Active Moisture Tolerance Rules"
+
+"Mill Inspection lots evaluated"
+
+Preserve actual calculations and validation internally.
+
+Keep essential data accuracy warnings visible using
+simple business language.
+
+============================================================
+11. COMPLETE MODERN CEO-LEVEL UI REDESIGN
+============================================================
+
+Create a premium, exceptionally beautiful, modern
+enterprise business intelligence interface.
+
+The dashboard should visually communicate the business
+position immediately.
+
+Design for management users who need to understand
+information quickly without reading long explanations.
+
+DESIGN PRINCIPLES:
+
+- Clean executive dashboard
+- Strong visual hierarchy
+- Premium typography
+- Compact professional cards
+- Consistent spacing
+- Elegant colour combinations
+- Clear business numbers
+- Beautiful modern data visualisations
+- Relevant visual comparisons
+- Minimal visual distractions
+- Interactive charts
+- Responsive components
+- Maximum usable screen area
+
+The design should feel like a professionally developed
+enterprise analytics product.
+
+Do not reproduce the existing crowded report design.
+
+Avoid:
+
+- Excessive dark backgrounds
+- Excessive red banners
+- Heavy gradients
+- Heavy shadows
+- Oversized cards
+- Excessive rounded corners
+- Unnecessary information boxes
+- Unnecessary descriptive paragraphs
+- Tiny unreadable text
+- Old-fashioned chart designs
+- Excessively long pages
+- Unnecessary horizontal scrolling
+
+============================================================
+12. PROFESSIONAL COLOUR THEME
+============================================================
+
+Use a consistent premium colour palette.
+
+Page Background         #F5F7FB
+Card Background         #FFFFFF
+Primary Navy            #102A43
+Primary Teal            #0F766E
+Royal Blue              #2563EB
+Indigo                  #4F46E5
+Purple                  #7C3AED
+Emerald Green           #059669
+Amber                   #D97706
+Coral Red               #E5484D
+Primary Text            #172B4D
+Secondary Text          #64748B
+Border                  #E2E8F0
+Selected Background     #E8F5F3
+
+Use colour intentionally.
+
+Purchase                Royal Blue
+Received                Teal
+Outstanding             Amber
+Payment                 Emerald
+Premium                 Indigo
+Quality                 Purple
+Deduction               Coral Red
+Pending                 Amber
+Completed               Green
+
+Maintain consistent colours throughout charts, cards,
+popups and report tables.
+
+Do not depend on colour alone to communicate status.
+
+TYPOGRAPHY:
+
+Use Inter, Segoe UI or appropriate existing enterprise font.
+
+Report Heading          20–24px
+Section Heading         15–17px
+KPI Value               24–30px
+KPI Label               12–14px
+Table Header            12–13px
+Table Data              12–14px
+
+Use tabular numbers for financial and quantity figures.
+
+============================================================
+13. CHART DESIGN — EXTREMELY IMPORTANT
+============================================================
+
+DO NOT USE THE OLD HORIZONTAL BAR CHART DESIGN SHOWN
+IN THE REFERENCE SCREENSHOT.
+
+Landscape-style horizontal bar charts are not required.
+
+Do not use conventional line charts.
+
+Do not use long horizontal strips representing individual
+brokers.
+
+Do not use a dense chart with tiny broker names and
+unreadable figures.
+
+Use modern PORTRAIT / VERTICAL chart presentation.
+
+For broker and categorical comparisons:
+
+- Vertical columns
+- Bottom-to-top presentation
+- Broker names on X-axis
+- Values on Y-axis
+- Rounded column tops
+- Clean visual spacing
+- Subtle gridlines
+- Clearly visible value labels
+- Professional colours
+- Interactive tooltips
+- Clickable chart elements
+- Highlight selected broker
+- Smooth, restrained transitions
+
+Use modern chart types according to business purpose.
+
+APPROVED CHART TYPES:
+
+1. Modern Vertical Column Chart
+2. Rounded Vertical Bar Chart
+3. Grouped Vertical Column Chart
+4. Stacked Vertical Column Chart
+5. 100% Stacked Vertical Column Chart
+6. Modern Doughnut Chart
+7. Semi-Doughnut Gauge
+8. Radial Progress Chart
+9. Circular KPI Progress Ring
+10. Treemap
+11. Heatmap
+12. Vertical Waterfall Chart
+13. Bubble Chart
+14. Scatter Plot
+15. Calendar Heatmap
+16. Modern Funnel Chart
+17. Vertical Distribution Histogram
+18. Ring-Based Contribution Chart
+19. Small Multiple Vertical Charts
+20. Compact Vertical KPI Microcharts
+
+DO NOT USE:
+
+- Horizontal broker bars
+- Conventional line charts
+- Line-based sparklines
+- Old horizontal ranking charts
+- Unnecessary 3D charts
+- Excessive pie chart slices
+- Decorative charts without business meaning
+- Unreadable legends
+- Excessive chart animations
+- Overlapping labels
+- Misleading visual scales
+
+Every chart must communicate useful information immediately.
+
+Do not add every available chart type to one page.
+
+Select the best chart for each business question.
+
+============================================================
+14. CHARTS WITH LARGE NUMBERS OF BROKERS
+============================================================
+
+If there are 54 Master Brokers, include all 54 applicable
+Master Brokers.
+
+If there are 100 Master Brokers, include all 100.
+
+Do not restrict reporting to Top 5, Top 10 or Top 20.
+
+Use the complete applicable dataset.
+
+For large categorical charts provide:
+
+- Interactive vertical column chart
+- Responsive chart width
+- Horizontal chart viewport scrolling where necessary
+- Minimum readable column width
+- Search by Master Broker
+- Chart zoom
+- Next and previous chart navigation
+- Full-screen chart mode
+- Optional overview treemap showing all brokers
+- Complete searchable detailed table
+
+Ensure every broker remains accessible.
+
+Default chart presentation must provide a readable
+overview without requiring the CEO to scroll through a
+long vertical list.
+
+Display short unique broker labels where necessary.
+
+Show complete broker names in tooltips and popups.
+
+Every broker column must be clickable.
+
+Do not silently combine remaining brokers into "Others"
+unless the user explicitly selects that presentation.
+
+============================================================
+15. REPORT NAVIGATION AND STRUCTURE
+============================================================
+
+Replace the existing crowded horizontal report navigation
+with a collapsible left-side Report menu.
+
+Create navigation inside the Report module only.
+
+Provide:
+
+- Report search
+- Expandable categories
+- Favourite reports
+- Recently viewed reports
+- Active report highlighting
+- Compact professional icons
+- Collapsible sidebar
+- Maximum space for report content
+
+REPORT HEADER:
+
+Active Report Name
+Financial Year
+Reporting Period
+Filters
+Refresh
+Excel
+PDF
+Print
+Full Screen
+
+Do not display unrelated application navigation within
+the report content.
+
+============================================================
+16. COMPLETE REPORT MENU
+============================================================
+
+01. MANAGEMENT REPORTS
+
+    Executive Overview
+    Daily Management Report
+    Monthly Performance
+    Financial Year Summary
+    Period Comparison
+    Management Exceptions
+
+02. PURCHASE REPORTS
+
+    Sauda Wise Report
+    Sauda Check Point Report
+    Purchase Order Register
+    Outstanding P.O List
+    Purchase Quantity Analysis
+    Purchase Value Analysis
+    Purchase Rate Analysis
+    Contract Completion
+    Procurement Pipeline
+
+03. BROKER REPORTS
+
+    Master Broker Summary
+    Broker Ranking
+    Broker Wise Purchase
+    Broker Wise Arrival
+    Broker Wise Premium
+    Broker Wise Quality
+    Broker Wise Grade Down
+    Broker Wise Moisture
+    Broker Wise Payment
+    Broker Wise Deduction
+    Broker Wise Delivery
+    Broker Wise Outstanding
+    Broker Comparison
+
+04. SUPPLIER REPORTS
+
+    Supplier Summary
+    Supplier Wise Purchase
+    Supplier Wise Arrival
+    Supplier Wise Quality
+    Supplier Wise Payment
+    Supplier Wise Deduction
+    Supplier Wise Outstanding
+    Supplier Ranking
+
+05. AREA & AGENCY REPORTS
+
+    Area Wise Purchase
+    Area Wise Arrival
+    Area Wise Rate
+    Area Wise Quality
+    Area Wise Contribution
+    Agency Wise Purchase
+    Agency Wise Arrival
+    Agency Performance
+
+06. GRADE & QUALITY REPORTS
+
+    Grade Wise Purchase
+    Grade Wise Arrival
+    Grade Wise Rate
+    Grade Down Report
+    Moisture Report
+    Dust Report
+    NCV Report
+    Habijabi Report
+    Chatta Report
+    Rope Report
+    CT Report
+    Quality Deduction
+    Consolidated Quality Analysis
+
+07. ARRIVAL & DELIVERY REPORTS
+
+    Temporary Arrival
+    Final Arrival
+    MR Wise Arrival
+    Pending Arrival
+    Pending Inspection
+    In-Transit Material
+    Delivery Delay
+    MR Wise Delivery Claim
+    Delivery Compliance
+    Arrival Reconciliation
+
+08. FINANCIAL REPORTS
+
+    Purchase Value Summary
+    Payment Summary
+    Payment Register
+    MR Eligible for Advance
+    Advance Payment
+    Outstanding Payment
+    Settlement Register
+    Pending Settlement
+    Premium Report
+    MR Wise APMC Details
+    Effective Purchase Cost
+    Financial Reconciliation
+
+09. DEDUCTION & CLAIM REPORTS
+
+    Short & Excess Deduction
+    Weight Deduction
+    Rate Deduction
+    Moisture Deduction
+    Grade Down Deduction
+    Quality Deduction
+    Delivery Claim
+    Other Deductions
+    Total Deduction Summary
+
+10. EXCEPTION & AUDIT
+
+    Exception / Abnormal
+    Rate Mismatch
+    Quantity Mismatch
+    Payment Mismatch
+    Settlement Mismatch
+    Duplicate Transactions
+    Missing Transactions
+    Unlinked Purchase Orders
+    Unlinked MRs
+    Transaction History
+    System Change Log
+
+11. CUSTOM REPORTS
+
+    Custom Report Builder
+    Saved Reports
+    Favourite Reports
+    Custom Period Comparison
+
+Preserve all existing reports and business functionality.
+
+Use shared report components and configurable dimensions
+to avoid unnecessary duplicate implementations.
+
+Only display functional reports supported by verified data.
+
+============================================================
+17. REPORT-SPECIFIC INFORMATION ONLY
+============================================================
+
+Each individual report must display information related
+to its own business subject.
+
+PURCHASE REPORT:
+Purchase information only.
+
+GRADE DOWN REPORT:
+Grade Down information only.
+
+MOISTURE REPORT:
+Moisture information only.
+
+DUST REPORT:
+Dust information only.
+
+NCV REPORT:
+NCV information only.
+
+PAYMENT REPORT:
+Payment information only.
+
+DELIVERY DELAY REPORT:
+Delivery delay information only.
+
+DEDUCTION REPORT:
+Deduction information only.
+
+PREMIUM REPORT:
+Premium information only.
+
+APMC REPORT:
+APMC information only.
+
+SHORT & EXCESS REPORT:
+Short and excess information only.
+
+Do not display all database fields in every report.
+
+Every analytical report should contain:
+
+1. Relevant Report Heading
+2. Relevant Filters
+3. Relevant KPI Cards
+4. Relevant Modern Chart
+5. Relevant Summary Table
+6. Interactive Transaction Popup
+7. Relevant Grand Total
+8. Export Functionality
+
+Only consolidated reports should combine multiple
+business subjects.
+
+============================================================
+18. DYNAMIC REPORT GROUPING SYSTEM
+============================================================
+
+Provide Group By selection where applicable.
+
+Available dimensions:
+
+- Master Broker Wise — Default
+- Supplier Wise
+- Area Wise
+- Agency Wise
+- Grade Wise
+- Month Wise
+- Date Wise
+- Sauda Wise
+- PO Wise
+- MR Wise
+
+Changing the grouping must preserve the selected report's
+business subject.
+
+Example:
+
+MOISTURE REPORT
+
+Master Broker Wise Moisture
+Supplier Wise Moisture
+Area Wise Moisture
+Agency Wise Moisture
+Grade Wise Moisture
+Month Wise Moisture
+MR Wise Moisture
+
+GRADE DOWN REPORT
+
+Master Broker Wise Grade Down
+Supplier Wise Grade Down
+Area Wise Grade Down
+Agency Wise Grade Down
+Grade Wise Grade Down
+Month Wise Grade Down
+MR Wise Grade Down
+
+PAYMENT REPORT
+
+Master Broker Wise Payment
+Supplier Wise Payment
+Agency Wise Payment
+Month Wise Payment
+PO Wise Payment
+MR Wise Payment
+
+When changing the grouping, update:
+
+- Chart title
+- Chart data
+- Summary table
+- Contribution percentage
+- Popup details
+- Grand total
+- Export
+
+Only allow grouping dimensions supported by verified
+transaction relationships.
+
+============================================================
+19. EXECUTIVE OVERVIEW — CEO DASHBOARD
+============================================================
+
+Create a completely new executive management dashboard.
+
+The first visible screen must immediately communicate
+the main business position.
+
+ROW 1 — PROCUREMENT KPIs
+
+- Total Purchase Orders
+- Contract Quantity MT
+- Received Quantity MT
+- Outstanding Quantity MT
+- Weighted Average Purchase Rate
+- Total Purchase Value
+
+ROW 2 — FINANCIAL KPIs
+
+- Payable Amount
+- Payment Made
+- Outstanding Payment
+- Total Premium
+- Total Deduction
+- Effective Purchase Cost
+
+KPI DESIGN:
+
+- Professional icon
+- Short business title
+- Large business value
+- Correct unit
+- Previous period comparison where available
+- Small vertical comparison microchart where useful
+- Clickable detailed popup
+
+ROW 3 — MAIN ANALYSIS
+
+Left Chart:
+Monthly Purchase vs Received Quantity
+Modern Grouped Vertical Column Chart
+
+Right Chart:
+Procurement Completion
+Modern Doughnut or Radial Progress Chart
+
+ROW 4 — CONTRIBUTION
+
+Left Chart:
+Master Broker Wise Purchase Contribution
+Modern Vertical Column Chart
+
+Right Chart:
+Area Wise Purchase Contribution
+Modern Treemap
+
+ROW 5 — FINANCIAL ANALYSIS
+
+Left Chart:
+Payment vs Outstanding
+Modern Stacked Vertical Column Chart
+
+Right Chart:
+Deduction Category Analysis
+Modern Doughnut Chart
+
+ROW 6 — PROCUREMENT LIFECYCLE
+
+Sauda
+→ Purchase Order
+→ Arrival
+→ Inspection
+→ Payment
+→ Settlement
+
+Use compact stage cards and progress indicators.
+
+Every stage must be clickable.
+
+ROW 7 — ACTION REQUIRED
+
+- Overdue Purchase Orders
+- Pending Arrival
+- Pending Inspection
+- Pending Advance
+- Pending Payment
+- Pending Settlement
+- Unresolved Mismatch
+
+Display counts and amounts where applicable.
+
+Clicking any pending activity must open the corresponding
+detailed popup.
+
+============================================================
+20. BROKER RANKING — EXACT FINAL REQUIREMENTS
+============================================================
+
+Use the attached existing screenshot as a reference for
+identifying the section that requires replacement.
+
+Do not reproduce the old horizontal chart design.
+
+REPORT HEADING:
+
+BROKER RANKING
+
+------------------------------------------------------------
+FIRST CHART
+------------------------------------------------------------
+
+TITLE:
+
+MASTER BROKER WISE CONTRIBUTION TO TOTAL PURCHASE
+
+This must be the FIRST chart displayed in Broker Ranking.
+
+CHART TYPE:
+
+Premium Modern Vertical Column Chart.
+
+Default metric:
+
+Purchase Quantity Contribution %
+
+Calculation:
+
+Master Broker Purchase Quantity MT
+------------------------------------ × 100
+Total Applicable Purchase Quantity MT
+
+Metric selection:
+
+- Purchase Quantity Contribution %
+- Purchase Value Contribution %
+- Received Quantity Contribution %
+
+CHART REQUIREMENTS:
+
+- Display all applicable Master Brokers.
+- Use full applicable purchase data.
+- Vertical columns extending upwards.
+- Rounded column tops.
+- Master Broker names on X-axis.
+- Contribution percentage on Y-axis.
+- Descending contribution order.
+- Display exact contribution above columns.
+- Show quantity and purchase value in tooltip.
+- Professional teal and blue colour treatment.
+- Highlight selected broker.
+- Support chart search and zoom.
+- Support full-screen viewing.
+- No arbitrary Top 5 or Top 10 restriction.
+
+Every column must open a detailed popup.
+
+CLICKING A MASTER BROKER COLUMN:
+
+Open:
+
+MASTER BROKER NAME — PURCHASE CONTRIBUTION DETAILS
+
+Popup cards:
+
+- Total PO Count
+- Purchase Quantity MT
+- Purchase Value
+- Weighted Average Rate
+- Contribution Percentage
+
+Popup table:
+
+PO No
+PO Date
+Sauda No
+Master Broker
+Individual Broker
+Supplier
+Area
+Agency
+Grade
+Contract MT
+Purchase Rate
+Purchase Value
+Contribution %
+
+Use complete applicable purchase records.
+
+Do not calculate total purchase contribution using only
+Mill Inspection records.
+
+Include direct and unmapped categories where necessary
+to reconcile the overall purchase total.
+
+------------------------------------------------------------
+REMOVE EXISTING MOISTURE INFORMATION
+------------------------------------------------------------
+
+Completely remove this entire visible information block:
+
+"Active Moisture Tolerance Rules:
+
+Jul–Dec (Dry): DAISEE ≤ 20% · Standard ≤ 18%
+
+Jan–Jun (Wet): DAISEE ≤ 18% · Standard ≤ 16%
+
+(1553 Mill Inspection lots evaluated)"
+
+Remove:
+
+- Container
+- Heading
+- Description
+- Seasonal percentages
+- Inspection count explanation
+- Background
+- Border
+- Icons
+- Associated empty spacing
+
+Keep all underlying approved moisture and scoring rules.
+
+------------------------------------------------------------
+SECOND SECTION — BROKER PERFORMANCE RANKING
+------------------------------------------------------------
+
+Existing heading:
+
+"Ranked Broker Mill Inspection Performance Ledger (54)"
+
+Replace with:
+
+BROKER PERFORMANCE RANKING (Dynamic Count)
+
+KEEP ONLY SIX COLUMNS:
+
+1. Rank
+2. Broker Name
+3. Insp MRs
+4. Received MT
+5. Score
+6. Rating
+
+EXACT TABLE STRUCTURE:
+
+------------------------------------------------------------
+Rank | Broker Name | Insp MRs | Received MT | Score | Rating
+------------------------------------------------------------
+
+Do not display additional columns.
+
+Remove from the main ranking table:
+
+- PO Count
+- Estimated Value
+- Average Moisture
+- Moisture Limit
+- Excess Moisture
+- Average Grade Down
+- Dust
+- NCV
+- Habijabi
+- Chatta
+- Rope
+- CT Percentage
+- Defect Score
+- Clean Lots
+- Other quality calculation fields
+
+Preserve detailed fields inside the interactive popup.
+
+FORMATTING:
+
+Rank:
+Centre aligned.
+Professional highlighting for first three ranks.
+
+Broker Name:
+Master Broker Name.
+Left aligned.
+Clickable.
+
+Insp MRs:
+Unique applicable inspection MR count.
+Right aligned.
+
+Received MT:
+Three decimal places.
+Right aligned.
+
+Score:
+Existing approved score.
+Two decimal places.
+Right aligned.
+
+Rating:
+Compact colour-coded badge.
+Centre aligned.
+
+Excellent — Green
+Good — Blue
+Watch — Amber
+Poor — Red
+
+Use existing approved rating thresholds.
+
+Sort by highest performance score first.
+
+Provide dynamic broker count.
+
+Keep all six columns within the available width.
+
+Excel, PDF and Print must contain only these six
+ranking columns.
+
+IMPORTANT:
+
+The purchase contribution chart uses purchase data.
+
+The ranking table uses inspection performance data.
+
+Both must use the same verified Master Broker mapping.
+
+Their applicable transaction populations may differ.
+
+------------------------------------------------------------
+BROKER PERFORMANCE POPUP
+------------------------------------------------------------
+
+Clicking the Broker Name, Insp MRs, Received MT,
+Score or Rating must open relevant detailed information.
+
+Popup Summary:
+
+Master Broker Name
+Inspection MRs
+Received MT
+Average Moisture
+Average Grade Down
+Performance Score
+Rating
+
+Popup Tabs:
+
+1. MR Wise Inspection Details
+2. Associated Broker Details
+3. Grade Down Details
+4. Moisture Details
+5. Applicable Quality Deductions
+
+Display the source records contributing to the score.
+
+Preserve existing approved scoring formulas.
+
+============================================================
+21. MASTER BROKER WISE PURCHASE REPORT
+============================================================
+
+KPI CARDS:
+
+- Purchase Orders
+- Purchase MT
+- Purchase Value
+- Weighted Average Rate
+
+CHART:
+
+Master Broker Wise Purchase Contribution
+Modern Vertical Column Chart
+
+TABLE:
+
+Rank
+Master Broker Name
+PO Count
+Purchase MT
+Average Rate
+Purchase Value
+Contribution %
+
+POPUP:
+
+Show applicable PO Wise and Sauda Wise purchase records.
+
+Do not display unrelated inspection or payment information.
+
+============================================================
+22. MASTER BROKER WISE GRADE DOWN REPORT
+============================================================
+
+KPI CARDS:
+
+- Total Inspected MRs
+- Grade Down MRs
+- Grade Down Quantity MT
+- Grade Down Incidence %
+- Grade Down Deduction Amount
+
+CHART:
+
+Master Broker Wise Grade Down Analysis
+Modern Vertical Column Chart
+
+Metric selection:
+
+- Grade Down MR Count
+- Grade Down Quantity MT
+- Grade Down Incidence %
+- Grade Down Deduction Amount
+- Grade Down Deduction Contribution %
+
+TABLE:
+
+Rank
+Master Broker Name
+Insp MRs
+Grade Down MRs
+Grade Down MT
+Grade Down %
+Grade Down Deduction
+Contribution %
+
+CALCULATIONS:
+
+Grade Down Incidence % =
+Grade Down MRs / Applicable Inspected MRs × 100
+
+Grade Down Deduction Contribution % =
+Master Broker Grade Down Deduction /
+Total Grade Down Deduction × 100
+
+POPUP:
+
+MR No
+MR Date
+PO No
+Master Broker
+Individual Broker
+Supplier
+Arrival Grade
+Inspection Grade
+Received MT
+Grade Down Rate
+Grade Down Deduction
+
+Clicking Grade Down MRs must display only affected MRs.
+
+Clicking Total Inspected MRs must display all applicable
+inspection MRs.
+
+Do not display moisture, dust, payment or delivery
+information in the main Grade Down report.
+
+============================================================
+23. MASTER BROKER WISE MOISTURE REPORT
+============================================================
+
+KPI CARDS:
+
+- Total Inspected MRs
+- Excess Moisture MRs
+- Weighted Average Moisture %
+- Excess Moisture Incidence %
+- Moisture Deduction Amount
+
+CHART:
+
+Master Broker Wise Moisture Analysis
+Modern Grouped Vertical Column Chart
+
+Metric selection:
+
+- Average Moisture %
+- Excess Moisture MRs
+- Excess Moisture Incidence %
+- Moisture Deduction Amount
+- Moisture Deduction Contribution %
+
+TABLE:
+
+Rank
+Master Broker Name
+Insp MRs
+Received MT
+Average Moisture %
+Excess Moisture MRs
+Excess Moisture Incidence %
+Moisture Deduction
+Contribution %
+
+POPUP:
+
+Implement the complete detailed interactive moisture
+popup specified in Section 05.
+
+Every percentage and amount must reconcile with the
+underlying MR records.
+
+Do not display seasonal moisture tolerance banners.
+
+Do not display unrelated Grade Down, payment, premium,
+delivery or dust information.
+
+============================================================
+24. DUST, NCV, HABIJABI, CHATTA, ROPE AND CT REPORTS
+============================================================
+
+Provide separate dedicated reports for each applicable
+quality parameter.
+
+DUST REPORT:
+
+Rank
+Master Broker Name
+Insp MRs
+Received MT
+Average Dust %
+Excess Dust MRs
+Dust Deduction
+Contribution %
+
+NCV REPORT:
+
+Rank
+Master Broker Name
+Insp MRs
+Received MT
+Average NCV %
+Excess NCV MRs
+NCV Deduction
+Contribution %
+
+HABIJABI REPORT:
+
+Rank
+Master Broker Name
+Insp MRs
+Received MT
+Habijabi Quantity
+Habijabi Deduction
+Contribution %
+
+Use equivalent relevant fields for Chatta, Rope and CT
+according to verified database availability.
+
+CHART:
+
+Modern Vertical Column Chart for each selected parameter.
+
+POPUP:
+
+Show all applicable MR Wise quality details relating to
+the selected parameter.
+
+Do not invent individual deductions if only a combined
+deduction is available.
+
+Provide a separate Consolidated Quality Report for
+comparing multiple quality parameters.
+
+============================================================
+25. MASTER BROKER WISE PAYMENT REPORT
+============================================================
+
+KPI CARDS:
+
+- Total Payable Amount
+- Advance Paid
+- Payment Made
+- Outstanding Payment
+- Payment Completion %
+
+CHART:
+
+Master Broker Wise Payment Analysis
+Modern Stacked Vertical Column Chart
+
+Secondary chart where appropriate:
+
+Paid vs Outstanding Doughnut Chart
+
+TABLE:
+
+Rank
+Master Broker Name
+Payable Amount
+Advance Paid
+Total Paid
+Outstanding Amount
+Payment Completion %
+Payment Contribution %
+
+Payment Contribution % =
+Master Broker Total Paid / Overall Total Paid × 100
+
+POPUP:
+
+Voucher No
+Payment Date
+MR No
+PO No
+Master Broker
+Individual Broker
+Supplier
+Payable Amount
+Advance Paid
+Paid Amount
+Outstanding Amount
+Payment Status
+
+Clicking Payment Made must open payment vouchers.
+
+Clicking Outstanding Amount must open unpaid obligations.
+
+Prevent duplicate counting of advances and adjustments.
+
+============================================================
+26. MASTER BROKER WISE DELIVERY DELAY REPORT
+============================================================
+
+KPI CARDS:
+
+- Applicable Deliveries
+- On-Time Deliveries
+- Delayed Deliveries
+- Average Delay Days
+- Delivery Claim Amount
+
+CHART:
+
+Master Broker Wise Delivery Performance
+100% Stacked Vertical Column Chart
+
+On-Time — Green
+Delayed — Amber or Red
+
+TABLE:
+
+Rank
+Master Broker Name
+Total Deliveries
+On-Time Deliveries
+Delayed Deliveries
+Delayed MT
+Average Delay Days
+Delay %
+Claim Amount
+Claim Contribution %
+
+POPUP:
+
+MR No
+PO No
+Master Broker
+Supplier
+Delivery Due Date
+Actual Arrival Date
+Applicable Grace Period
+Delay Days
+Received MT
+Claim Rate
+Claim Amount
+
+Use approved delivery and claim calculations.
+
+============================================================
+27. MASTER BROKER WISE DEDUCTION REPORT
+============================================================
+
+KPI CARDS:
+
+- Total Deduction
+- Quality Deduction
+- Weight Deduction
+- Rate Deduction
+- Other Deduction
+
+CHART:
+
+Master Broker Wise Deduction Analysis
+Stacked Vertical Column Chart
+
+Secondary Chart:
+
+Deduction Category Doughnut Chart
+
+TABLE:
+
+Rank
+Master Broker Name
+Moisture Deduction
+Grade Down Deduction
+Other Quality Deduction
+Short Weight Deduction
+Rate Deduction
+Other Deduction
+Total Deduction
+Contribution %
+
+POPUP:
+
+Show the selected deduction category and contributing
+MR or PO transactions.
+
+Prevent duplicate deductions.
+
+Distinguish calculated, approved, recovered and settled
+amounts where supported.
+
+============================================================
+28. MASTER BROKER WISE PREMIUM REPORT
+============================================================
+
+KPI CARDS:
+
+- Total Premium Amount
+- Premium Applicable MRs
+- Premium Quantity
+- Weighted Average Premium Rate
+
+CHART:
+
+Master Broker Wise Premium Contribution
+Modern Vertical Column Chart
+
+TABLE:
+
+Rank
+Master Broker Name
+Premium MRs
+Premium Quantity MT
+Average Premium Rate
+Premium Amount
+Contribution %
+
+POPUP:
+
+MR No
+PO No
+Voucher No
+Master Broker
+Supplier
+Applicable Quantity
+Premium Rate
+Premium Amount
+Payment Date
+
+Show premium-related information only.
+
+============================================================
+29. MASTER BROKER WISE SHORT & EXCESS REPORT
+============================================================
+
+KPI CARDS:
+
+- Applicable POs
+- Short Quantity MT
+- Excess Quantity MT
+- Weight Deduction
+- Rate Deduction
+- Total Deduction
+
+CHART:
+
+Short vs Excess Quantity
+Grouped Vertical Column Chart
+
+TABLE:
+
+Rank
+Master Broker Name
+PO Count
+Contract MT
+Received MT
+Short MT
+Excess MT
+Weight Deduction
+Rate Deduction
+Total Deduction
+Contribution %
+
+POPUP:
+
+PO No
+Sauda No
+Master Broker
+Supplier
+Contract MT
+Received MT
+Variation MT
+Variation %
+Applicable Rate
+Weight Deduction
+Rate Deduction
+Total Deduction
+Settlement Status
+
+Preserve existing approved business tolerance rules.
+
+============================================================
+30. MASTER BROKER WISE OUTSTANDING PO REPORT
+============================================================
+
+KPI CARDS:
+
+- Outstanding PO Count
+- Outstanding MT
+- Outstanding Value
+- Overdue PO Count
+- Overdue Quantity MT
+
+CHART:
+
+Master Broker Wise Outstanding Analysis
+Modern Vertical Column Chart
+
+Secondary Chart:
+
+Outstanding Ageing Distribution
+Vertical Histogram
+
+TABLE:
+
+Rank
+Master Broker Name
+Outstanding POs
+Contract MT
+Received MT
+Pending MT
+Overdue MT
+Outstanding Value
+Contribution %
+
+POPUP:
+
+PO No
+PO Date
+Master Broker
+Supplier
+Area
+Grade
+Contract MT
+Received MT
+Pending MT
+Delivery Due Date
+Overdue Days
+Pending Value
+Status
+
+Filters:
+
+All Outstanding
+Not Received
+Partially Received
+Overdue
+Due Today
+Upcoming Delivery
+
+============================================================
+31. MASTER BROKER WISE APMC REPORT
+============================================================
+
+KPI CARDS:
+
+- Applicable MRs
+- Applicable MT
+- Total APMC Amount
+
+CHART:
+
+Master Broker Wise APMC Contribution
+Modern Vertical Column Chart
+
+TABLE:
+
+Rank
+Master Broker Name
+MR Count
+Applicable MT
+APMC Amount
+Contribution %
+
+POPUP:
+
+MR No
+MR Date
+PO No
+Master Broker
+Supplier
+Applicable Quantity
+APMC Rate
+APMC Amount
+Status
+
+============================================================
+32. ADVANCE AND SETTLEMENT REPORTS
+============================================================
+
+ADVANCE REPORT:
+
+KPI Cards:
+
+- Eligible MRs
+- Eligible Advance Amount
+- Advance Paid
+- Pending Advance
+
+Chart:
+
+Advance Paid vs Pending
+Stacked Vertical Column Chart
+
+Table:
+
+Rank
+Master Broker Name
+Eligible MRs
+Eligible Amount
+Advance Paid
+Pending Advance
+Contribution %
+
+SETTLEMENT REPORT:
+
+KPI Cards:
+
+- Eligible MRs
+- Settled MRs
+- Pending MRs
+- Settlement Amount
+- Pending Settlement Amount
+
+Chart:
+
+Settlement Completion
+Modern Radial Progress Chart and Vertical Columns
+
+Table:
+
+Rank
+Master Broker Name
+Applicable MRs
+Settled MRs
+Pending MRs
+Settlement Amount
+Pending Amount
+Completion %
+
+Provide MR Wise and voucher Wise detailed popups.
+
+Preserve approved eligibility and settlement rules.
+
+============================================================
+33. SUPPLIER, AREA, AGENCY AND GRADE REPORTS
+============================================================
+
+SUPPLIER SUMMARY:
+
+Rank
+Supplier Name
+PO Count
+Purchase MT
+Received MT
+Pending MT
+Average Rate
+Purchase Value
+Contribution %
+
+AREA SUMMARY:
+
+Rank
+Area Name
+Supplier Count
+PO Count
+Purchase MT
+Received MT
+Average Rate
+Purchase Value
+Contribution %
+
+AGENCY SUMMARY:
+
+Rank
+Agency Name
+PO Count
+Purchase MT
+Received MT
+Pending MT
+Average Rate
+Purchase Value
+Contribution %
+
+GRADE SUMMARY:
+
+Rank
+Grade Name
+PO Count
+Purchase MT
+Received MT
+Average Rate
+Purchase Value
+Contribution %
+
+Use modern Vertical Column Charts, Treemaps,
+Doughnut Charts or Heatmaps according to the data.
+
+Every entity must open an applicable transaction popup.
+
+Correctly allocate quantities for multi-grade and
+multi-agency purchase orders.
+
+============================================================
+34. DAILY, MONTHLY AND YEARLY REPORTS
+============================================================
+
+DAILY MANAGEMENT REPORT:
+
+- Opening Outstanding
+- New Purchase Quantity
+- Purchase Value
+- Received Quantity
+- Closing Outstanding
+- Inspection Completed
+- Payment Made
+- Settlement Completed
+- Deduction Amount
+- Pending Activities
+
+MONTHLY REPORT:
+
+Month
+Purchase MT
+Received MT
+Pending MT
+Average Rate
+Purchase Value
+Payment Made
+Premium
+Deduction
+Effective Cost
+
+YEARLY REPORT:
+
+Financial Year
+Purchase MT
+Received MT
+Average Rate
+Purchase Value
+Payment Made
+Premium
+Deduction
+Effective Cost
+
+PERIOD COMPARISON:
+
+Today vs Yesterday
+Current Week vs Previous Week
+Current Month vs Previous Month
+Current Month vs Same Month Previous Year
+Current Financial Year vs Previous Financial Year
+Custom Period vs Custom Period
+
+Display:
+
+- Current Value
+- Previous Value
+- Absolute Difference
+- Percentage Change
+- Direction Indicator
+
+Use grouped vertical comparison columns.
+
+Do not use line charts.
+
+Clicking any month or financial year must open the
+corresponding transaction popup.
+
+============================================================
+35. MODERN CHART SELECTION STANDARD
+============================================================
+
+REPORT                       CHART TYPE
+
+Purchase Contribution        Vertical Column
+Broker Contribution          Rounded Vertical Column
+Broker Performance           Vertical Column
+Purchase vs Arrival          Grouped Vertical Column
+Purchase Rate Movement       Vertical Column
+Supplier Comparison          Vertical Column
+Area Contribution            Treemap
+Agency Contribution          Vertical Column
+Grade Distribution           Doughnut
+Premium Contribution         Vertical Column
+Payment vs Outstanding       Stacked Vertical Column
+Delivery Performance         100% Stacked Vertical Column
+Grade Down                   Vertical Column
+Moisture                     Grouped Vertical Column
+Dust                         Vertical Column
+NCV                          Vertical Column
+Deduction Breakdown          Doughnut
+Broker Deduction             Stacked Vertical Column
+Effective Purchase Cost      Vertical Waterfall
+Monthly Performance          Grouped Vertical Column
+Area vs Grade                Heatmap
+Procurement Completion       Radial Progress
+Settlement Completion        Semi-Doughnut Gauge
+Outstanding Ageing           Vertical Histogram
+Daily Arrival                Calendar Heatmap
+Rate vs Quality              Scatter Plot
+
+All applicable chart elements must open metric-specific
+transaction popups.
+
+Do not use horizontal bar or line charts anywhere in
+the redesigned Report module.
+
+============================================================
+36. CONTRIBUTION AND PERCENTAGE CALCULATIONS
+============================================================
+
+Clearly distinguish between different percentage types.
+
+A. CONTRIBUTION PERCENTAGE
+
+Individual Applicable Value /
+Overall Applicable Value × 100
+
+Example:
+
+Master Broker Purchase MT /
+Total Purchase MT × 100
+
+B. PERFORMANCE OR INCIDENCE PERCENTAGE
+
+Affected Applicable Records /
+Total Applicable Records × 100
+
+Example:
+
+Master Broker Grade Down MRs /
+Master Broker Total Inspected MRs × 100
+
+C. COMPLETION PERCENTAGE
+
+Completed Applicable Quantity /
+Total Applicable Quantity × 100
+
+D. PERIOD CHANGE PERCENTAGE
+
+(Current Value - Previous Value) /
+Previous Value × 100
+
+Calculate all percentages before pagination.
+
+Use the complete applicable dataset.
+
+Contribution percentages should reconcile to 100% when
+categories are mutually exclusive and the denominator
+is positive.
+
+Do not sum individual performance percentages.
+
+Recalculate overall percentages from original totals.
+
+Prevent division by zero.
+
+Display unavailable percentages appropriately.
+
+Every percentage popup must display the underlying
+records and relevant numerator and denominator totals.
+
+============================================================
+37. GLOBAL FILTER SYSTEM
+============================================================
+
+PRIMARY FILTERS:
+
+- Financial Year
+- From Date
+- To Date
+- Master Broker
+- Supplier
+- Search
+
+QUICK DATE FILTERS:
+
+- Today
+- Yesterday
+- This Week
+- Previous Week
+- This Month
+- Previous Month
+- This Quarter
+- This Financial Year
+- Previous Financial Year
+- Custom Period
+
+ADVANCED FILTERS:
+
+- Associated Broker
+- Area
+- Agency
+- Grade
+- Sauda Number
+- PO Number
+- MR Number
+- Voucher Number
+- Delivery Status
+- Inspection Status
+- Payment Status
+- Settlement Status
+- Deduction Type
+- Rating
+
+Provide:
+
+- Searchable dropdowns
+- Multi-select
+- Apply Filters
+- Reset Filters
+- Clear individual filter
+- Saved report preferences
+
+Show only relevant filters for the active report.
+
+Apply consistently to:
+
+KPI Cards
+Charts
+Summary Tables
+Detailed Popups
+Grand Totals
+Excel
+PDF
+Print
+
+Do not silently ignore selected filters.
+
+Use exact database identity matching where available.
+
+============================================================
+38. DATA CALCULATION ENGINE
+============================================================
+
+Create one consistent central reporting architecture.
+
+Separate logical datasets for:
+
+- Contracts
+- Purchase Orders
+- Purchase Order Details
+- Material Receipts
+- Arrivals
+- Inspections
+- Payments
+- Payment Allocations
+- Settlements
+- Premiums
+- Deductions
+- Claims
+- Master Broker Relationships
+
+Create reusable services for:
+
+- Master Broker Resolution
+- Date Filtering
+- Financial Year Calculation
+- Transaction Matching
+- Quantity Conversion
+- Financial Aggregation
+- Quality Aggregation
+- Percentage Calculation
+- Ranking
+- Popup Data Resolution
+- Export
+- Reconciliation
+
+Every metric must retain the source transaction identifiers
+required to build its popup.
+
+Do not independently recalculate popup data using
+different business logic.
+
+Use the same source records for:
+
+Metric → Chart → Summary → Popup → Export
+
+Prevent duplicate counting caused by:
+
+- Multiple POs against one Sauda.
+- Multiple MRs against one PO.
+- Multiple inspections against one MR.
+- Multiple payment vouchers.
+- Multiple settlement details.
+- Multiple deduction records.
+- Multiple broker group relationships.
+
+============================================================
+39. MANDATORY CALCULATION CORRECTIONS
+============================================================
+
+FINANCIAL YEAR:
+
+1 April to 31 March.
+
+Use exact financial-year matching.
+
+FY 2025-2026:
+
+01-04-2025 = Included
+31-03-2026 = Included
+01-04-2026 = Excluded
+01-05-2026 = Excluded
+
+PENDING INSPECTION:
+
+Compare individual eligible MR identifiers against
+applicable inspection records.
+
+Do not subtract unrelated record counts.
+
+PENDING ARRIVAL:
+
+Use actual contract and receipt relationships.
+
+Correctly handle partial arrivals, excess receipts,
+closed contracts and cancelled transactions.
+
+PENDING SETTLEMENT:
+
+Reconcile eligible inspection MRs against applicable
+settlement records.
+
+PAYMENT OUTSTANDING:
+
+Reconcile verified obligations with applicable payments,
+advances, reversals and adjustments.
+
+Prevent double counting.
+
+WEIGHTED AVERAGE RATE:
+
+Sum of (Quantity × Rate) / Total Quantity
+
+WEIGHTED AVERAGE QUALITY:
+
+Use approved quality calculation rules and applicable
+weights.
+
+Do not change established averaging rules without
+business approval.
+
+EFFECTIVE PURCHASE COST:
+
+Use verified commercial accounting rules.
+
+Verify treatment of:
+
+- Base Purchase Value
+- Premium
+- Freight
+- APMC
+- Additional Charges
+- Quality Deductions
+- Moisture Deductions
+- Grade Down Deductions
+- Weight Deductions
+- Rate Deductions
+- Delivery Claims
+- Other Adjustments
+
+UNIT CONVERSION:
+
+1 MT = 10 QTL
+1 MT = 1,000 KG
+1 QTL = 100 KG
+
+DATE HANDLING:
+
+Never replace missing historical dates with today's date.
+
+Use appropriate transaction dates for each report.
+
+Handle dates consistently using the applicable Indian
+business timezone.
+
+ROUNDING:
+
+Maintain original calculation precision.
+
+Round according to approved accounting and display rules.
+
+============================================================
+40. PROFESSIONAL TABLE DESIGN
+============================================================
+
+Implement reusable enterprise data tables.
+
+Features:
+
+- Sticky headers
+- Frozen important columns
+- Column sorting
+- Multi-column sorting
+- Search
+- Filtering
+- Column resizing
+- Column selection where appropriate
+- Expandable rows
+- Group subtotals
+- Grand totals
+- Conditional formatting
+- Pagination
+- Virtual scrolling
+- Full-screen mode
+- Clickable values
+- Interactive detailed popup
+- Excel Export
+- PDF Export
+- Print
+
+Formatting:
+
+Currency       ₹1,25,45,678.50
+Quantity MT    1,250.750
+Quantity QTL   12,507.50
+Rate           ₹5,250.00
+Percentage     12.50%
+Score          95.25
+Count          1,250
+Date           DD-MM-YYYY
+
+Use Indian number formatting.
+
+Provide selectable financial units:
+
+Actual INR
+Thousands
+Lakhs
+Crores
+
+Do not display meaningless totals for ranks, scores,
+ratings, dates or identifiers.
+
+============================================================
+41. EXCEL, PDF AND PRINT
+============================================================
+
+Every applicable main report and detailed popup must
+support Excel, PDF and Print.
+
+Include:
+
+- Company Name
+- Report Name
+- Selected Master Broker or Entity
+- Selected Metric
+- Reporting Period
+- Applied Filters
+- Relevant Column Headings
+- Detailed Records
+- Applicable Grand Totals
+- Generated Date and Time
+
+Excel requirements:
+
+- Correct numeric cell types
+- Currency formatting
+- Percentage formatting
+- Frozen headers
+- Suitable column widths
+- Relevant subtotals
+- Grand totals
+- Separate worksheets where appropriate
+
+PDF requirements:
+
+- Professional company header
+- Portrait presentation by default
+- Readable charts
+- Repeated table headers
+- Page numbers
+- Proper page breaks
+- No cut-off calculations
+
+Print requirements:
+
+- Clean A4 layout
+- No unnecessary buttons
+- No navigation menus
+- No internal technical descriptions
+
+Export the exact active report or active popup.
+
+Do not export unrelated generic purchase records.
+
+============================================================
+42. DATA ACCURACY AND ERROR MANAGEMENT
+============================================================
+
+Retrieve complete applicable database data.
+
+Implement reliable pagination.
+
+Do not assume that a single database request returns
+every record.
+
+Never silently convert failed database requests into
+successful zero-value reports.
+
+Provide clear status indications:
+
+- Complete
+- Partially Loaded
+- Data Unavailable
+- Refresh Failed
+- Reconciliation Required
+
+Keep essential warnings simple and compact.
+
+If no records exist, display:
+
+"No records found for the selected filters."
+
+If data is incomplete, display:
+
+"Some report data is unavailable. Please refresh."
+
+Do not present incomplete financial totals as verified.
+
+Preserve active filters and selections during refresh.
+
+============================================================
+43. PERFORMANCE OPTIMISATION
+============================================================
+
+Implement:
+
+- Efficient paginated data loading
+- Centralised data loading
+- Indexed Maps and Sets
+- Efficient transaction lookups
+- Memoised calculations
+- Lazy-loaded report components
+- Lazy-loaded popup details
+- Virtual scrolling
+- Efficient chart rendering
+- Cache invalidation
+- Request deduplication
+- Stale request protection
+
+Avoid:
+
+- Repeated database calls
+- Repeated nested array searches
+- Recalculating unchanged datasets
+- Rendering thousands of unnecessary elements
+- Loading every report simultaneously
+- Blocking the interface
+
+Opening an MR detail popup should be fast and responsive.
+
+Preserve full data accuracy during optimisation.
+
+============================================================
+44. DATA RECONCILIATION
+============================================================
+
+Verify the following relationships:
+
+Dashboard vs Purchase Register
+Dashboard vs Payment Register
+Purchase Order vs Arrival
+Arrival vs Inspection
+Inspection vs Settlement
+Payment vs Settlement
+Premium Summary vs Payment Details
+Grade Down Summary vs Grade Down MRs
+Moisture Average vs Moisture MR Details
+Short & Excess vs Settlement Details
+Master Broker vs Associated Broker Details
+Chart vs Summary Table
+Summary Table vs Popup
+KPI Card vs Popup
+Popup vs Excel
+Popup vs PDF
+Report vs Print
+
+Every applicable parent figure must reconcile to the
+records that produced it.
+
+For averages, use the original applicable weights.
+
+For percentages, reconcile both numerator and denominator.
+
+For distinct counts, verify unique identifiers.
+
+For financial values, verify all applicable adjustments.
+
+Do not artificially change totals to hide differences.
+
+============================================================
+45. FINAL TESTING AND VALIDATION
+============================================================
+
+Test the entire Report module.
+
+MANDATORY TESTS:
+
+01. Financial Year boundaries.
+02. Date range filtering.
+03. Master Broker grouping.
+04. Associated Broker aggregation.
+05. Direct purchases.
+06. Unmapped brokers.
+07. Multiple MRs against one PO.
+08. Multiple payments against one MR.
+09. Partial arrivals.
+10. Excess arrivals.
+11. Partial payments.
+12. Partial settlements.
+13. Cancelled transactions.
+14. Duplicate transactions.
+15. Missing dates.
+16. Invalid relationships.
+17. Contribution percentages.
+18. Weighted average rates.
+19. Grade Down calculations.
+20. Moisture calculations.
+21. Quality deductions.
+22. Delivery delay calculations.
+23. Short and excess calculations.
+24. Payment reconciliation.
+25. Premium calculations.
+26. Outstanding calculations.
+27. All KPI popup functionality.
+28. All chart click functionality.
+29. Master Broker popup functionality.
+30. MR Wise popup reconciliation.
+31. Popup search and filtering.
+32. Popup back navigation.
+33. Popup full-screen mode.
+34. Popup Excel export.
+35. Popup PDF export.
+36. Chart and table consistency.
+37. Report Excel export.
+38. Report PDF export.
+39. Print layout.
+40. Refresh functionality.
+41. Large datasets.
+42. Empty datasets.
+43. Missing database sources.
+44. User permissions.
+45. Responsive layout.
+
+SPECIAL BROKER RANKING TESTS:
+
+- First chart shows purchase contribution.
+- Chart uses vertical columns.
+- Complete applicable Master Broker data is accessible.
+- All chart columns are clickable.
+- Every broker opens detailed records.
+- Moisture rule banner is completely removed.
+- Ranking table contains exactly six columns.
+- Ranking calculations remain accurate.
+- Broker score opens inspection details.
+- Master Broker mapping is correct.
+
+SPECIAL UI TESTS:
+
+- No horizontal bar charts.
+- No conventional line charts.
+- No overlapping labels.
+- No unnecessary banners.
+- No irrelevant information.
+- No duplicate cards.
+- No duplicate charts.
+- No clipped business figures.
+- No unnecessary horizontal page scrolling.
+- All popup details are readable.
+
+Run TypeScript validation.
+
+Run production build.
+
+Run relevant regression tests.
+
+Open the application locally.
+
+Inspect every implemented report in the actual browser.
+
+Verify business data against authorised source records.
+
+============================================================
+46. FINAL DELIVERY
+============================================================
+
+After completing implementation, provide:
+
+1. Existing Report architecture analysis.
+2. Problems identified.
+3. Files modified.
+4. New components created.
+5. Existing functionality preserved.
+6. Complete UI redesign summary.
+7. Modern chart implementation.
+8. Master Broker aggregation implementation.
+9. Interactive popup implementation.
+10. Calculation corrections.
+11. Data accuracy verification.
+12. Filter improvements.
+13. Export improvements.
+14. Performance improvements.
+15. Reconciliation results.
+16. TypeScript validation results.
+17. Build results.
+18. Browser testing results.
+19. Screenshots of redesigned reports.
+20. Remaining limitations or unverified business rules.
+
+Run the updated application locally.
+
+Provide a working local preview for checking.
+
+Do not claim live database verification if only backup
+data has been tested.
+
+============================================================
+47. FINAL NON-NEGOTIABLE REQUIREMENTS
+============================================================
+
+01. MODIFY REPORT MODULE ONLY.
+
+02. BROKER ALWAYS MEANS MASTER BROKER.
+
+03. EVERY RELEVANT KPI CARD MUST BE CLICKABLE.
+
+04. EVERY MASTER BROKER MUST BE CLICKABLE.
+
+05. EVERY APPLICABLE CHART ELEMENT MUST BE CLICKABLE.
+
+06. EVERY APPLICABLE BUSINESS FIGURE MUST OPEN A
+    RELEVANT DETAILED POPUP.
+
+07. THE POPUP MUST DISPLAY THE ACTUAL UNDERLYING
+    TRANSACTION RECORDS.
+
+08. MOISTURE PERCENTAGE MUST OPEN MR WISE MOISTURE DETAILS.
+
+09. GRADE DOWN MUST OPEN MR WISE GRADE DOWN DETAILS.
+
+10. PAYMENT MUST OPEN PAYMENT AND VOUCHER DETAILS.
+
+11. DELIVERY DELAY MUST OPEN DELAYED DELIVERY DETAILS.
+
+12. DEDUCTION MUST OPEN ACTUAL DEDUCTION DETAILS.
+
+13. FIRST BROKER RANKING CHART MUST DISPLAY MASTER BROKER
+    WISE CONTRIBUTION TO TOTAL PURCHASE.
+
+14. BROKER RANKING TABLE MUST CONTAIN ONLY:
+
+    Rank
+    Broker Name
+    Insp MRs
+    Received MT
+    Score
+    Rating
+
+15. REMOVE THE COMPLETE MOISTURE TOLERANCE RULE BANNER.
+
+16. DO NOT USE HORIZONTAL BAR CHARTS.
+
+17. DO NOT USE CONVENTIONAL LINE CHARTS.
+
+18. USE MODERN VERTICAL PORTRAIT-STYLE CHARTS.
+
+19. USE BEAUTIFUL PROFESSIONAL EXECUTIVE VISUALISATIONS.
+
+20. USE COMPLETE APPLICABLE DATA WITHOUT ARBITRARY
+    TOP 5 OR TOP 10 LIMITATIONS.
+
+21. EVERY REPORT MUST DISPLAY ONLY ITS RELEVANT
+    BUSINESS INFORMATION.
+
+22. REMOVE ALL UNNECESSARY EXPLANATORY CONTENT.
+
+23. EVERY REPORT MUST PROVIDE ACCURATE CONTRIBUTION
+    AND PERFORMANCE CALCULATIONS WHERE APPLICABLE.
+
+24. EVERY POPUP MUST RECONCILE WITH ITS PARENT FIGURE.
+
+25. PRESERVE APPROVED BUSINESS LOGIC.
+
+26. DO NOT MODIFY EXISTING DATABASE RECORDS.
+
+27. DO NOT MODIFY OTHER APPLICATION MODULES.
+
+28. DO NOT USE ARTIFICIAL BUSINESS VALUES.
+
+29. DO NOT CREATE NON-FUNCTIONAL REPORTS OR BUTTONS.
+
+30. COMPLETE THE ACTUAL IMPLEMENTATION AND TESTING.
+
+============================================================
+FINAL EXPECTED RESULT
+============================================================
+
+Deliver a fully functional, visually exceptional,
+professional, fast, interactive and accurate CEO-level
+Raw Jute Procurement Business Intelligence System.
+
+The CEO should be able to understand the company's
+business performance at a glance.
+
+The user should be able to click any relevant business
+figure and immediately verify the transactions behind it.
+
+The reporting interface should provide:
+
+SUMMARY → ANALYSIS → DETAILED POPUP → SOURCE TRANSACTION
+
+All within the Report module.
+
+Keep the main reports clean.
+
+Keep charts modern and visually meaningful.
+
+Keep detailed information inside interactive popups.
+
+Keep business calculations accurate and traceable.
+
+Keep the complete system professional, beautiful,
+consistent and management focused.
+
+END OF MASTER PROMPT.
+Expected visual design
+1. Broker Ranking — New chart layout
+Master Broker Wise Contribution to Total Purchase
+┌────────────────────────────────────────────────────────────────────┐
+│ MASTER BROKER WISE PURCHASE CONTRIBUTION              ⛶ Full Screen│
+│                                                                    │
+│  [ Purchase Quantity % ]  [ Purchase Value % ]  [ Received MT % ] │
+│                                                                    │
+│     25%                                                            │
+│      ▓▓       21%                                                  │
+│      ▓▓        ▓▓       17%                                        │
+│      ▓▓        ▓▓        ▓▓       14%                              │
+│      ▓▓        ▓▓        ▓▓        ▓▓       11%                    │
+│      ▓▓        ▓▓        ▓▓        ▓▓        ▓▓       7%           │
+│      ▓▓        ▓▓        ▓▓        ▓▓        ▓▓       ▓▓      5%   │
+│      ▓▓        ▓▓        ▓▓        ▓▓        ▓▓       ▓▓      ▓▓   │
+│ ────────────────────────────────────────────────────────────────── │
+│   Broker A  Broker B  Broker C  Broker D  Broker E  Broker F    G   │
+└────────────────────────────────────────────────────────────────────┘
+Every vertical column opens the corresponding Master Broker's purchase details.
+Broker Performance Ranking
+Rank	Broker Name	Insp MRs	Received MT	Score	Rating
+1	Master Broker A	125	1,250.450	96.50	🟢 Excellent
+2	Master Broker B	110	1,105.750	91.25	🟢 Excellent
+3	Master Broker C	98	985.250	85.40	🔵 Good
+4	Master Broker D	85	850.500	72.30	🟠 Watch
+5	Master Broker E	62	620.750	58.20	🔴 Poor
+
+
+2. Example — Clicking Moisture 25.00%
+The following illustrates how your requested popup should work.
+┌────────────────────────────────────────────────────────────────────────┐
+│ ABC TRADING — MOISTURE DETAILS                    Excel  PDF  Print  ✕ │
+│ Financial Year 2026–2027                                               │
+├────────────────────────────────────────────────────────────────────────┤
+│                                                                        │
+│    TOTAL MRs       RECEIVED MT       AVG MOISTURE       DEDUCTION      │
+│      120            1,250.450           25.00%           ₹2,45,000     │
+│                                                                        │
+├────────────────────────────────────────────────────────────────────────┤
+│ Search MR Number      Supplier ▼      Grade ▼       Filter     Reset   │
+├──────────┬────────────┬──────────┬─────────┬──────────┬────────────────┤
+│ MR No    │ Supplier   │ Grade    │ Rec. MT │ Moisture │ Deduction      │
+├──────────┼────────────┼──────────┼─────────┼──────────┼────────────────┤
+│ MR-001   │ Supplier A │ TD-4     │  10.000 │   24.00% │       ₹2,500   │
+│ MR-002   │ Supplier B │ TD-5     │  10.000 │   26.00% │       ₹3,500   │
+│ MR-003   │ Supplier C │ TD-4     │  10.000 │   25.00% │       ₹3,000   │
+│ MR-004   │ Supplier D │ TD-6     │  10.000 │   27.00% │       ₹4,000   │
+│ MR-005   │ Supplier E │ TD-5     │  10.000 │   23.00% │       ₹2,000   │
+│ ...                                                                    │
+│ All applicable 120 MR records accessible                              │
+├────────────────────────────────────────────────────────────────────────┤
+│ 120 Records       Average Moisture 25.00%          Total ₹2,45,000     │
+└────────────────────────────────────────────────────────────────────────┘
+All figures above are illustrative examples.
+3. Final interactive reporting behaviour
+User clicks	Popup opens
+Master Broker	Associated brokers and applicable transactions
+Purchase MT	All contributing purchase orders
+Received MT	All contributing MRs
+Average Moisture 25%	All applicable MR moisture records
+Grade Down 12%	Grade Down calculation and affected MRs
+Payment ₹5 Cr	Actual payment vouchers
+Premium ₹25 Lakh	Premium-wise transactions
+Delivery Delay	Delayed MR details
+Deduction amount	Individual deduction records
+Outstanding PO	Pending PO balances
+Performance Score	Underlying inspection performance
+Chart column	Corresponding entity and metric details
+Monthly figure	Corresponding month's transactions
+Contribution %	Contributing records and percentage calculation
+Grand Total	Complete applicable transaction register

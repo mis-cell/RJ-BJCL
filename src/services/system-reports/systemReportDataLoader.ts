@@ -1622,7 +1622,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const uniquePosList: any[] = Array.from(uniquePosMap.values());
 
     // Build lookup by PO/Sauda from SCP for enriching Mill Inspection, Final Arrival & Payment Operations
-    const scpMetaByKey = new Map<string, { broker: string; supplier: string; agency: string; area: string; grade: string; rate: number; saudaNo: string; poNo: string }>();
+    const scpMetaByKey = new Map<string, { broker: string; supplier: string; agency: string; area: string; grade: string; rate: number; saudaNo: string; poNo: string; deliveryTo: string; deliveryPenaltyRate: number }>();
 
     const transactionLines: ReportTransactionLine[] = [];
     let txnCounter = 1;
@@ -1708,7 +1708,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const poKeyUpper = normKey(poNo);
       const saudaKeyUpper = normKey(saudaNo);
 
-      const metaObj = { broker, supplier, agency, area, grade, rate: purchaseRate, saudaNo, poNo };
+      const deliveryTo = normalizeToISODate(po.delivery_to || po.delivery_gt_to || po.shipment_date || po.delivery_to_date || '');
+      const deliveryPenaltyRate = Number(po.delivery_penalty || po.shipment_penalty || 0);
+      const metaObj = { broker, supplier, agency, area, grade, rate: purchaseRate, saudaNo, poNo, deliveryTo, deliveryPenaltyRate };
       if (poKeyUpper) scpMetaByKey.set(poKeyUpper, metaObj);
       if (saudaKeyUpper) scpMetaByKey.set(saudaKeyUpper, metaObj);
 
@@ -1874,14 +1876,47 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     // =========================================================================
     const settledMrKeySet = new Set<string>();
     const settledPoKeySet = new Set<string>();
+    const settDeliveryClaimByMr = new Map<string, { detentionDays: number; savedClaim: number }>();
     [...(mrSettMaster || []), ...(mRSetts || []), ...(settlements || [])].forEach((s: any) => {
       const st = String(s?.status || '').trim().toUpperCase();
       if (st === 'CANCELLED' || st === 'VOID' || st === 'DELETED' || st === 'REJECTED') return;
       const mk = canonicalMrKey(s.mr_no || s.arrival_no);
-      if (mk) settledMrKeySet.add(mk);
+      if (mk) {
+        settledMrKeySet.add(mk);
+        const rawSavedClaim = Number(s.summary_delivery_claim || 0);
+        const validSavedClaim = rawSavedClaim > 0 && rawSavedClaim !== 5550 ? rawSavedClaim : 0;
+        const detDays = Number(s.detention_days || 0);
+        const prevD = settDeliveryClaimByMr.get(mk) || { detentionDays: 0, savedClaim: 0 };
+        settDeliveryClaimByMr.set(mk, {
+          detentionDays: Math.max(prevD.detentionDays, detDays),
+          savedClaim: Math.max(prevD.savedClaim, validSavedClaim)
+        });
+      }
       const mrRaw = normKey(s.mr_no || s.arrival_no);
       if (mrRaw) settledMrKeySet.add(mrRaw);
       [s.po_no, s.contract_po_no, s.sauda_no, mk ? mrToPoExactMap.get(mk) : ''].map(normKey).filter(Boolean).forEach(pk => settledPoKeySet.add(pk));
+    });
+
+    const tempArrivalDateByKey = new Map<string, string>();
+    (amad || []).forEach((a: any) => {
+      const dt = normalizeToISODate(a.date || a.arrival_date || a.created_at || '');
+      if (!dt) return;
+      [a.temporary_arrival_no, a.amad_no, a.arrival_no, a.mr_no, a.final_arrival_no].forEach((tok: any) => {
+        const k = normKey(tok);
+        const ck = canonicalMrKey(tok);
+        if (k && !tempArrivalDateByKey.has(k)) tempArrivalDateByKey.set(k, dt);
+        if (ck && !tempArrivalDateByKey.has(ck)) tempArrivalDateByKey.set(ck, dt);
+      });
+    });
+    (finals || []).forEach((f: any) => {
+      const dt = normalizeToISODate(f.date || f.arrival_date || f.final_arrival_date || '');
+      if (!dt) return;
+      [f.temporary_arrival_no, f.arrival_no, f.mr_no, f.final_arrival_no].forEach((tok: any) => {
+        const k = normKey(tok);
+        const ck = canonicalMrKey(tok);
+        if (k && !tempArrivalDateByKey.has(k)) tempArrivalDateByKey.set(k, dt);
+        if (ck && !tempArrivalDateByKey.has(ck)) tempArrivalDateByKey.set(ck, dt);
+      });
     });
 
     const dedupedInspMap = new Map<string, any>();
@@ -2031,6 +2066,35 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         (poKey && (mismatchByPo.get(poKey)?.length || 0) > 0)
       );
 
+      // Compute Delivery Delay Days & Delivery Penalty Amount (matching MR Wise Delivery Claim logic)
+      const arrivalIso =
+        (insp.arrival_no ? tempArrivalDateByKey.get(normKey(insp.arrival_no)) : '') ||
+        (mrNo ? tempArrivalDateByKey.get(normKey(mrNo)) : '') ||
+        (mk ? tempArrivalDateByKey.get(mk) : '') ||
+        normalizeToISODate(insp.arrival_date || insp.date || '');
+      const dueIso = scpMeta?.deliveryTo || normalizeToISODate(insp.delivery_to || '');
+      const penaltyRate = scpMeta?.deliveryPenaltyRate || 0;
+      const settDelInfo = mk ? settDeliveryClaimByMr.get(mk) : undefined;
+      let deliveryDelayDays = 0;
+      if (dueIso && arrivalIso) {
+        const dueMs = new Date(dueIso).getTime();
+        const arrMs = new Date(arrivalIso).getTime();
+        if (!Number.isNaN(dueMs) && !Number.isNaN(arrMs) && arrMs > dueMs) {
+          deliveryDelayDays = Math.floor((arrMs - dueMs) / (1000 * 60 * 60 * 24));
+        }
+      } else if (settDelInfo?.detentionDays) {
+        deliveryDelayDays = settDelInfo.detentionDays;
+      } else if (Number(insp.detention_days || 0) > 0) {
+        deliveryDelayDays = Number(insp.detention_days || 0);
+      }
+      const weightQtl = receivedMt * 10;
+      const calcPenaltyAmt = (deliveryDelayDays > 0 && penaltyRate > 0 && weightQtl > 0)
+        ? Math.round(weightQtl * penaltyRate * deliveryDelayDays)
+        : 0;
+      const deliveryPenaltyAmount = calcPenaltyAmt > 0
+        ? calcPenaltyAmt
+        : (deliveryDelayDays > 0 ? (settDelInfo?.savedClaim || 0) : 0);
+
       if (mrNo) {
         const meta = { broker, supplier, agency, area, grade, poNo: rawPo };
         mrQualityMetaMap.set(normKey(mrNo), meta);
@@ -2067,7 +2131,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         habijabiChattaRopeKg,
         ctPct,
         hasSettlement,
-        hasMismatch
+        hasMismatch,
+        deliveryDelayDays,
+        deliveryPenaltyRate: penaltyRate,
+        deliveryPenaltyAmount
       });
     });
 
