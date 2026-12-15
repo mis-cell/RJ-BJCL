@@ -366,7 +366,7 @@ export function PaymentDashboardView({
   return (
     <div className="space-y-4">
       {/* 1. TOP EXECUTIVE SUMMARY CARDS (DYNAMIC MONTH-WISE KPI METRICS) */}
-      <div className="space-y-2">
+      {/* <div className="space-y-2">
         <div className="flex items-center justify-between px-1 flex-wrap gap-2">
           {selectedMonth !== null && (
             <button
@@ -380,7 +380,6 @@ export function PaymentDashboardView({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {/* Card 1: Total Vouchers (BJCL Theme Rose) */}
           <div className="bg-gradient-to-br from-rose-50 via-white to-red-50/60 rounded-xl p-3 border border-rose-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between">
             <div className="min-w-0">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-800">Total Vouchers</p>
@@ -393,8 +392,6 @@ export function PaymentDashboardView({
               <FileText className="w-5 h-5" />
             </div>
           </div>
-
-          {/* Card 2: Total Paid Amount (Light Emerald/Teal) */}
           <div 
             className="bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 rounded-xl p-3 border border-emerald-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
             title={`Exact Amount: ${formatIndianCurrency(totalPaidSum)}`}
@@ -413,8 +410,6 @@ export function PaymentDashboardView({
               <DollarSign className="w-5 h-5" />
             </div>
           </div>
-
-          {/* Card 3: Total Payable Value (Light Purple/Violet) */}
           <div 
             className="bg-gradient-to-br from-purple-50 via-white to-indigo-50/60 rounded-xl p-3 border border-purple-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
             title={`Exact Amount: ${formatIndianCurrency(totalPayableSum)}`}
@@ -433,8 +428,6 @@ export function PaymentDashboardView({
               <TrendingUp className="w-5 h-5" />
             </div>
           </div>
-
-          {/* Card 4: Pending / Retention (Light Rose) */}
           <div 
             className="bg-gradient-to-br from-rose-50 via-white to-rose-50/60 rounded-xl p-3 border border-rose-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
             title={`Exact Amount: ${formatIndianCurrency(totalPendingSum)}`}
@@ -456,8 +449,6 @@ export function PaymentDashboardView({
               <Clock className="w-5 h-5 text-rose-600" />
             </div>
           </div>
-
-          {/* Card 5: Premium (Light Amber/Orange) */}
           <div 
             className="bg-gradient-to-br from-amber-50 via-white to-orange-50/60 rounded-xl p-3 border border-amber-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
             title={`Exact Amount: ${formatIndianCurrency(totalPremiumData.sum)}`}
@@ -477,8 +468,123 @@ export function PaymentDashboardView({
             </div>
           </div>
         </div>
-      </div>
+      </div> */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-1 flex-wrap gap-2">
+          {selectedMonth !== null && (
+            <button
+              onClick={() => setSelectedMonth(null)}
+              className="text-[10px] font-bold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded-lg border border-purple-200 transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              Reset to All Months ({activeYear})
+            </button>
+          )}
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+
+          {/* Card 1: Total Vouchers */}
+          <div className="bg-gradient-to-br from-rose-50 via-white to-red-50/60 rounded-xl px-3 py-2 border border-rose-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[9px] font-extrabold uppercase tracking-wider text-rose-800">Total Vouchers</p>
+              <h3 className="text-lg font-black text-rose-950 font-mono mt-0 truncate tracking-tight">
+                {paymentList.length}
+              </h3>
+              <p className="text-[8px] text-rose-700 font-semibold truncate">Vouchers Registered</p>
+            </div>
+            <div className="p-2 bg-rose-100/80 border border-rose-200 rounded-lg text-rose-700 shadow-xs shrink-0 ml-2">
+              <FileText className="w-4 h-4" />
+            </div>
+          </div>
+
+          {/* Card 2: Total Paid Amount */}
+          <div
+            className="bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 rounded-xl px-3 py-2 border border-emerald-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
+            title={`Exact Amount: ${formatIndianCurrency(totalPaidSum)}`}
+          >
+            <div className="min-w-0">
+              <p className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-700">Total Paid Amount</p>
+              <h3
+                className="text-lg font-black text-emerald-950 font-mono mt-0 truncate tracking-tight cursor-default"
+                title={`Exact: ${formatIndianCurrency(totalPaidSum)}`}
+              >
+                {formatIndianCompactCurrency(totalPaidSum)}
+              </h3>
+              <p className="text-[8px] text-emerald-600 font-semibold truncate">{completedCount} Vouchers Cleared</p>
+            </div>
+            <div className="p-2 bg-emerald-100/80 border border-emerald-200 rounded-lg text-emerald-600 shadow-xs shrink-0 ml-2">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+
+          {/* Card 3: Total Payable Value */}
+          <div
+            className="bg-gradient-to-br from-purple-50 via-white to-indigo-50/60 rounded-xl px-3 py-2 border border-purple-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
+            title={`Exact Amount: ${formatIndianCurrency(totalPayableSum)}`}
+          >
+            <div className="min-w-0">
+              <p className="text-[9px] font-extrabold uppercase tracking-wider text-purple-700">Total Payable Value</p>
+              <h3
+                className="text-lg font-black text-purple-950 font-mono mt-0 truncate tracking-tight cursor-default"
+                title={`Exact: ${formatIndianCurrency(totalPayableSum)}`}
+              >
+                {formatIndianCompactCurrency(totalPayableSum)}
+              </h3>
+              <p className="text-[8px] text-purple-600 font-semibold truncate">Total Gross Invoice Value</p>
+            </div>
+            <div className="p-2 bg-purple-100/80 border border-purple-200 rounded-lg text-purple-600 shadow-xs shrink-0 ml-2">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+          </div>
+
+          {/* Card 4: Pending / Retention */}
+          <div
+            className="bg-gradient-to-br from-rose-50 via-white to-rose-50/60 rounded-xl px-3 py-2 border border-rose-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
+            title={`Exact Amount: ${formatIndianCurrency(totalPendingSum)}`}
+          >
+            <div className="min-w-0">
+              <p className="text-[9px] font-extrabold uppercase tracking-wider text-rose-700 flex items-center gap-1">
+                <Clock className="w-3 h-3 text-rose-600" />
+                Pending / Retention
+              </p>
+              <h3
+                className="text-lg font-black text-rose-950 font-mono mt-0 truncate tracking-tight cursor-default"
+                title={`Exact: ${formatIndianCurrency(totalPendingSum)}`}
+              >
+                {formatIndianCompactCurrency(totalPendingSum)}
+              </h3>
+              <p className="text-[8px] text-rose-600 font-semibold truncate">{pendingCount} Outstanding / Retention</p>
+            </div>
+            <div className="p-2 bg-rose-100/80 border border-rose-200 rounded-lg text-rose-600 shadow-xs shrink-0 ml-2">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+
+          {/* Card 5: Premium */}
+          <div
+            className="bg-gradient-to-br from-amber-50 via-white to-orange-50/60 rounded-xl px-3 py-2 border border-amber-200 shadow-xs hover:shadow-md transition-all flex items-center justify-between"
+            title={`Exact Amount: ${formatIndianCurrency(totalPremiumData.sum)}`}
+          >
+            <div className="min-w-0">
+              <p className="text-[9px] font-extrabold uppercase tracking-wider text-amber-700">Premium</p>
+              <h3
+                className="text-lg font-black text-amber-950 font-mono mt-0 truncate tracking-tight cursor-default"
+                title={`Exact: ${formatIndianCurrency(totalPremiumData.sum)}`}
+              >
+                {formatIndianCompactCurrency(totalPremiumData.sum)}
+              </h3>
+              <p className="text-[8px] text-amber-600 font-semibold truncate">
+                {totalPremiumData.count} MR{totalPremiumData.count !== 1 ? 's' : ''} with Premium
+              </p>
+            </div>
+            <div className="p-2 bg-amber-100/80 border border-amber-200 rounded-lg text-amber-600 shadow-xs shrink-0 ml-2">
+              <Award className="w-4 h-4" />
+            </div>
+          </div>
+
+        </div>
+      </div>
       {/* 3. SEARCH BAR & TOOLBAR */}
       <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-0 sm:min-w-[240px] w-full sm:w-auto">
