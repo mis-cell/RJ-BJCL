@@ -83,7 +83,7 @@ export function FinalArrivalStatsRibbon({
         </div>
 
         {/* KPI 4: Sync Daemon */}
-        <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+        {/* <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Sync Daemon</span>
             <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center group-hover:scale-110 transition-transform">
@@ -96,7 +96,7 @@ export function FinalArrivalStatsRibbon({
           </div>
           <p className="text-base font-bold font-mono text-slate-800">{autoSyncEnabled ? 'ACTIVE' : 'IDLE'}</p>
           <p className="text-[10px] font-medium text-slate-500 mt-1 truncate">{lastSyncTime || 'Auto Sync Ready'}</p>
-        </div>
+        </div> */}
       </div>
 
       {/* Sync Status Banner */}

@@ -403,7 +403,7 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
             </div>
 
             {/* AVERAGE BILL VALUE */}
-            <div className="group relative overflow-hidden bg-white border border-slate-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-all duration-200">
+            {/* <div className="group relative overflow-hidden bg-white border border-slate-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-all duration-200">
               <div className="absolute left-0 top-0 h-full w-1 bg-indigo-500" />
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -419,7 +419,7 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
                   <Calculator className="h-5 w-5" />
                 </div>
               </div>
-            </div>
+            </div> */}
 
             {/* PENDING AUDITS */}
             <div className="group relative overflow-hidden bg-white border border-slate-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-all duration-200">

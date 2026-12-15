@@ -775,81 +775,134 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
         <div className="flex-1 space-y-4 w-full">
 
           {/* 3. KPI CARDS GRID */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          {/* KPI 1 */}
-          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Filtered Loads</span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Truck className="w-4 h-4" />
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
+
+            {/* KPI 1 */}
+            <div className="bg-white rounded-xl border border-[#FBCFCB] px-5 py-2.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                  Filtered Loads
+                </span>
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Truck className="w-4 h-4" />
+                </div>
               </div>
+              <p className="text-xl font-bold font-mono text-slate-900">
+                {filteredAmads.length}
+                <span className="text-xs font-sans font-semibold text-slate-600 ml-1">Lorries</span>
+              </p>
+              <p className="text-[10px] font-medium text-emerald-700 mt-0.5 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Active Loads
+              </p>
             </div>
-            <p className="text-xl font-bold font-mono text-slate-900">{filteredAmads.length} <span className="text-xs font-sans font-semibold text-slate-600">Lorries</span></p>
-            <p className="text-[10px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Active Loads
-            </p>
+
+            {/* KPI 2 */}
+            <div className="bg-white rounded-xl border border-[#FBCFCB] px-5 py-2.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                  Total Packets
+                </span>
+                <div className="w-8 h-8 rounded-lg bg-amber-50 text-[#8C6D33] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Package className="w-4 h-4" />
+                </div>
+              </div>
+              <p className="text-xl font-bold font-mono text-blue-900">
+                {totalBales.toLocaleString()}
+                <span className="text-xs font-sans font-semibold text-slate-600 ml-1">Bales</span>
+              </p>
+              <p className="text-[10px] font-medium text-slate-500 mt-0.5">
+                Total Arrived Packets
+              </p>
+            </div>
+
+            {/* KPI 3 */}
+            <div className="bg-white rounded-xl border border-[#FBCFCB] px-5 py-2.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                  Total Weight
+                </span>
+                <div className="w-8 h-8 rounded-lg bg-[#FDE7E6] text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Scale className="w-4 h-4" />
+                </div>
+              </div>
+              <p className="text-xl font-bold font-mono text-rose-700">
+                {totalWeightMt.toFixed(3)}
+                <span className="text-xs font-sans font-semibold text-slate-600 ml-1">MT</span>
+              </p>
+              <p className="text-[10px] font-medium text-slate-500 mt-0.5">
+                Total Net Weight
+              </p>
+            </div>
+
           </div>
 
-          {/* KPI 2 */}
-          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Packets</span>
-              <div className="w-8 h-8 rounded-lg bg-amber-50 text-[#8C6D33] flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Package className="w-4 h-4" />
+          {/* <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Filtered Loads</span>
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Truck className="w-4 h-4" />
+                </div>
               </div>
+              <p className="text-xl font-bold font-mono text-slate-900">{filteredAmads.length} <span className="text-xs font-sans font-semibold text-slate-600">Lorries</span></p>
+              <p className="text-[10px] font-medium text-emerald-700 mt-1 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Active Loads
+              </p>
             </div>
-            <p className="text-xl font-bold font-mono text-blue-900">{totalBales.toLocaleString()} <span className="text-xs font-sans font-semibold text-slate-600">Bales</span></p>
-            <p className="text-[10px] font-medium text-slate-500 mt-1">Total Arrived Packets</p>
-          </div>
+            <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Packets</span>
+                <div className="w-8 h-8 rounded-lg bg-amber-50 text-[#8C6D33] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Package className="w-4 h-4" />
+                </div>
+              </div>
+              <p className="text-xl font-bold font-mono text-blue-900">{totalBales.toLocaleString()} <span className="text-xs font-sans font-semibold text-slate-600">Bales</span></p>
+              <p className="text-[10px] font-medium text-slate-500 mt-1">Total Arrived Packets</p>
+            </div>
+            <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Weight</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FDE7E6] text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Scale className="w-4 h-4" />
+                </div>
+              </div>
+              <p className="text-xl font-bold font-mono text-rose-700">{totalWeightMt.toFixed(3)} <span className="text-xs font-sans font-semibold text-slate-600">MT</span></p>
+              <p className="text-[10px] font-medium text-slate-500 mt-1">Total Net Weight</p>
+            </div>
 
-          {/* KPI 3 */}
-          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Weight</span>
-              <div className="w-8 h-8 rounded-lg bg-[#FDE7E6] text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Scale className="w-4 h-4" />
+            <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Pending Inspection</span>
+                <div className="w-8 h-8 rounded-lg bg-orange-50 text-amber-700 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Clock className="w-4 h-4" />
+                </div>
               </div>
+              <p className="text-xl font-bold font-mono text-amber-800">{pendingCount}</p>
+              <p className="text-[10px] font-medium text-amber-600 mt-1">Awaiting Inspection</p>
             </div>
-            <p className="text-xl font-bold font-mono text-rose-700">{totalWeightMt.toFixed(3)} <span className="text-xs font-sans font-semibold text-slate-600">MT</span></p>
-            <p className="text-[10px] font-medium text-slate-500 mt-1">Total Net Weight</p>
-          </div>
-
-          {/* KPI 4 */}
-          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Pending Inspection</span>
-              <div className="w-8 h-8 rounded-lg bg-orange-50 text-amber-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Clock className="w-4 h-4" />
+            <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Completed Inspection</span>
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
               </div>
+              <p className="text-xl font-bold font-mono text-emerald-800">{completedCount}</p>
+              <p className="text-[10px] font-medium text-emerald-600 mt-1">Completed Today</p>
             </div>
-            <p className="text-xl font-bold font-mono text-amber-800">{pendingCount}</p>
-            <p className="text-[10px] font-medium text-amber-600 mt-1">Awaiting Inspection</p>
-          </div>
-
-          {/* KPI 5 */}
-          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Completed Inspection</span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <CheckCircle2 className="w-4 h-4" />
+            <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Last Updated</span>
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <RefreshCcw className="w-3.5 h-3.5" />
+                </div>
               </div>
+              <p className="text-base font-bold font-mono text-slate-800">09:30 AM</p>
+              <p className="text-[10px] font-medium text-slate-500 mt-1">Today 27 Jul 2026</p>
             </div>
-            <p className="text-xl font-bold font-mono text-emerald-800">{completedCount}</p>
-            <p className="text-[10px] font-medium text-emerald-600 mt-1">Completed Today</p>
-          </div>
-
-          {/* KPI 6 */}
-          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Last Updated</span>
-              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <RefreshCcw className="w-3.5 h-3.5" />
-              </div>
-            </div>
-            <p className="text-base font-bold font-mono text-slate-800">09:30 AM</p>
-            <p className="text-[10px] font-medium text-slate-500 mt-1">Today 27 Jul 2026</p>
-          </div>
-        </div>
+          </div> */}
 
         {/* 5. SEARCH & FILTER TOOLBAR */}
         <div className="bg-white rounded-xl border border-[#FBCFCB] p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
