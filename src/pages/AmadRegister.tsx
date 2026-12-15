@@ -775,69 +775,67 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
         <div className="flex-1 space-y-4 w-full">
 
           {/* 3. KPI CARDS GRID */}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
 
             {/* KPI 1 */}
-            <div className="bg-white rounded-xl border border-[#FBCFCB] px-5 py-2.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+            <div className="bg-white rounded-lg border border-[#FBCFCB] px-4 py-1.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+              <div className="flex items-center justify-between mb-0">
+                <span className="text-[9px] font-bold tracking-wide text-slate-500 uppercase">
                   Filtered Loads
                 </span>
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Truck className="w-4 h-4" />
+                <div className="w-6 h-6 rounded-md bg-emerald-50 text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Truck className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <p className="text-xl font-bold font-mono text-slate-900">
+              <p className="text-base font-bold font-mono text-slate-900 leading-tight">
                 {filteredAmads.length}
-                <span className="text-xs font-sans font-semibold text-slate-600 ml-1">Lorries</span>
+                <span className="text-[10px] font-sans font-semibold text-slate-600 ml-1">Lorries</span>
               </p>
-              <p className="text-[10px] font-medium text-emerald-700 mt-0.5 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <p className="text-[9px] font-medium text-emerald-700 mt-0 flex items-center gap-1">
+                <span className="w-1 h-1 rounded-full bg-emerald-500" />
                 Active Loads
               </p>
             </div>
 
             {/* KPI 2 */}
-            <div className="bg-white rounded-xl border border-[#FBCFCB] px-5 py-2.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+            <div className="bg-white rounded-lg border border-[#FBCFCB] px-4 py-1.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+              <div className="flex items-center justify-between mb-0">
+                <span className="text-[9px] font-bold tracking-wide text-slate-500 uppercase">
                   Total Packets
                 </span>
-                <div className="w-8 h-8 rounded-lg bg-amber-50 text-[#8C6D33] flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Package className="w-4 h-4" />
+                <div className="w-6 h-6 rounded-md bg-amber-50 text-[#8C6D33] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Package className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <p className="text-xl font-bold font-mono text-blue-900">
+              <p className="text-base font-bold font-mono text-blue-900 leading-tight">
                 {totalBales.toLocaleString()}
-                <span className="text-xs font-sans font-semibold text-slate-600 ml-1">Bales</span>
+                <span className="text-[10px] font-sans font-semibold text-slate-600 ml-1">Bales</span>
               </p>
-              <p className="text-[10px] font-medium text-slate-500 mt-0.5">
+              <p className="text-[9px] font-medium text-slate-500 mt-0 leading-tight">
                 Total Arrived Packets
               </p>
             </div>
 
             {/* KPI 3 */}
-            <div className="bg-white rounded-xl border border-[#FBCFCB] px-5 py-2.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+            <div className="bg-white rounded-lg border border-[#FBCFCB] px-4 py-1.5 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+              <div className="flex items-center justify-between mb-0">
+                <span className="text-[9px] font-bold tracking-wide text-slate-500 uppercase">
                   Total Weight
                 </span>
-                <div className="w-8 h-8 rounded-lg bg-[#FDE7E6] text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Scale className="w-4 h-4" />
+                <div className="w-6 h-6 rounded-md bg-[#FDE7E6] text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Scale className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <p className="text-xl font-bold font-mono text-rose-700">
+              <p className="text-base font-bold font-mono text-rose-700 leading-tight">
                 {totalWeightMt.toFixed(3)}
-                <span className="text-xs font-sans font-semibold text-slate-600 ml-1">MT</span>
+                <span className="text-[10px] font-sans font-semibold text-slate-600 ml-1">MT</span>
               </p>
-              <p className="text-[10px] font-medium text-slate-500 mt-0.5">
+              <p className="text-[9px] font-medium text-slate-500 mt-0 leading-tight">
                 Total Net Weight
               </p>
             </div>
 
           </div>
-
           {/* <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
             <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
               <div className="flex items-center justify-between mb-2">
@@ -904,329 +902,347 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
             </div>
           </div> */}
 
-        {/* 5. SEARCH & FILTER TOOLBAR */}
-        <div className="bg-white rounded-xl border border-[#FBCFCB] p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
-          {/* Search Box */}
-          <div className="flex items-center gap-2 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-3 py-1.5 flex-1 min-w-[280px]">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
-            <input
- id="search_by_voucher_no_supp_841" name="search_by_voucher_no_supp" aria-label="Search by Voucher No, Supplier, Broker Name or Lorry plate..."              type="text"
-              placeholder="Search by Voucher No, Supplier, Broker Name or Lorry plate..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-transparent text-xs w-full outline-none text-slate-800 placeholder:text-slate-400 font-sans"
-            />
-          </div>
-
-          {/* Date Pickers */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-2.5 py-1 text-xs">
-              <span className="text-[10px] font-bold text-slate-500 uppercase">From:</span>
-              <input
- id="startdatefilter_854" name="startdatefilter" aria-label="startdatefilter"                type="date"
-                value={startDateFilter}
-                onChange={(e) => setStartDateFilter(e.target.value)}
-                className="bg-transparent outline-none text-xs font-mono text-slate-800"
+          {/* 5. SEARCH & FILTER TOOLBAR */}
+          <div className="bg-white rounded-xl border border-[#FBCFCB] p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            {/* Search Box */}
+            <div className="flex items-center gap-2 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-3 py-1.5 flex-1 min-w-[280px]">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input id="search_by_voucher_no_supp_841" name="search_by_voucher_no_supp" aria-label="Search by Voucher No, Supplier, Broker Name or Lorry plate..."              type="text"
+                placeholder="Search by Voucher No, Supplier, Broker Name or Lorry plate..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="bg-transparent text-xs w-full outline-none text-slate-800 placeholder:text-slate-400 font-sans"
               />
             </div>
-            <div className="flex items-center gap-1.5 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-2.5 py-1 text-xs">
-              <span className="text-[10px] font-bold text-slate-500 uppercase">To:</span>
-              <input
- id="enddatefilter_863" name="enddatefilter" aria-label="enddatefilter"                type="date"
-                value={endDateFilter}
-                onChange={(e) => setEndDateFilter(e.target.value)}
-                className="bg-transparent outline-none text-xs font-mono text-slate-800"
-              />
+
+            {/* Date Pickers */}
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-2.5 py-1 text-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase">From:</span>
+                <input id="startdatefilter_854" name="startdatefilter" aria-label="startdatefilter"                type="date"
+                  value={startDateFilter}
+                  onChange={(e) => setStartDateFilter(e.target.value)}
+                  className="bg-transparent outline-none text-xs font-mono text-slate-800"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-2.5 py-1 text-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase">To:</span>
+                <input id="enddatefilter_863" name="enddatefilter" aria-label="enddatefilter"                type="date"
+                  value={endDateFilter}
+                  onChange={(e) => setEndDateFilter(e.target.value)}
+                  className="bg-transparent outline-none text-xs font-mono text-slate-800"
+                />
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleExportToExcel}
+                className="bg-[#F48F8B] hover:bg-[#F06D6C] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer border border-[#F06D6C]"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
+                Export to CSV
+              </button>
+              <button
+                onClick={() => { setSearchTerm(''); setStartDateFilter(''); setEndDateFilter(''); }}
+                className="bg-[#FDE7E6] hover:bg-[#FBCFCB] text-[#D94B5A] border border-[#FBCFCB] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                Clear
+              </button>
+              <button
+                onClick={fetchAmads}
+                disabled={loading}
+                className="bg-[#F48F8B] hover:bg-[#F06D6C] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 border border-[#F06D6C]"
+              >
+                <RefreshCcw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+                Refresh
+              </button>
+              {/* <button
+                onClick={() => handleSyncPendingFromSupabase()}
+                disabled={loading}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 border border-emerald-700"
+                title="One-time sync of all 1,398 Temporary Arrival records from Supabase Web into Local PostgreSQL"
+              >
+                <RefreshCcw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+                Sync Pending Data ({amadList.length}/1398)
+              </button> */}
+              <button
+                onClick={() => {
+                  if (selectedAmadId) {
+                    const target = amadList.find(a => a.amad_id === selectedAmadId);
+                    if (target) handlePreparePrint(target);
+                    else alert("Selected record not found");
+                  } else {
+                    alert("Please select a row from the table first");
+                  }
+                }}
+                className="bg-white border border-[#FBCFCB] hover:bg-[#FDE7E6] text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              >
+                <Printer className="w-4 h-4 text-[#D94B5A]" />
+                Print Selected Slip
+              </button>
+            </div>
+
+            {/* Metric counter */}
+            <div className="text-xs font-mono font-bold text-slate-700 bg-[#FDE7E6] border border-[#FBCFCB] px-3 py-1.5 rounded-lg">
+              <button
+                onClick={onNew}
+                className="bg-[#D94B5A] hover:bg-[#E85A5A] text-white px-4 py-2 rounded-lg text-xs font-black flex items-center gap-2 shadow-md transition-all cursor-pointer border border-[#D94B5A] active:scale-95"
+              >
+                <Plus className="w-4 h-4 text-white" />
+                New Arrival Entry
+              </button>
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2">
+          {/* 6. PRIMARY LAUNCHER BAR */}
+          {/* <div className="flex items-center gap-2">
             <button
-              onClick={handleExportToExcel}
-              className="bg-[#F48F8B] hover:bg-[#F06D6C] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer border border-[#F06D6C]"
+              onClick={onNew}
+              className="bg-[#D94B5A] hover:bg-[#E85A5A] text-white px-4 py-2 rounded-lg text-xs font-black flex items-center gap-2 shadow-md transition-all cursor-pointer border border-[#D94B5A] active:scale-95"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
-              Export to CSV
-            </button>
+              <Plus className="w-4 h-4 text-white" />
+              New Arrival Entry
+            </button> 
             <button
-              onClick={() => { setSearchTerm(''); setStartDateFilter(''); setEndDateFilter(''); }}
-              className="bg-[#FDE7E6] hover:bg-[#FBCFCB] text-[#D94B5A] border border-[#FBCFCB] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+              onClick={() => {
+                if (selectedAmadId) {
+                  const target = amadList.find(a => a.amad_id === selectedAmadId);
+                  if (target) handlePreparePrint(target);
+                  else alert("Selected record not found");
+                } else {
+                  alert("Please select a row from the table first");
+                }
+              }}
+              className="bg-white border border-[#FBCFCB] hover:bg-[#FDE7E6] text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
-              Clear
+              <Printer className="w-4 h-4 text-[#D94B5A]" />
+              Print Selected Slip
             </button>
-            <button
-              onClick={fetchAmads}
-              disabled={loading}
-              className="bg-[#F48F8B] hover:bg-[#F06D6C] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 border border-[#F06D6C]"
-            >
-              <RefreshCcw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
-              Refresh
-            </button>
-            <button
-              onClick={() => handleSyncPendingFromSupabase()}
-              disabled={loading}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 border border-emerald-700"
-              title="One-time sync of all 1,398 Temporary Arrival records from Supabase Web into Local PostgreSQL"
-            >
-              <RefreshCcw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
-              Sync Pending Data ({amadList.length}/1398)
-            </button>
-          </div>
+          </div> */}
 
-          {/* Metric counter */}
-          <div className="text-xs font-mono font-bold text-slate-700 bg-[#FDE7E6] border border-[#FBCFCB] px-3 py-1.5 rounded-lg">
-            TOTAL FILTERED METRIC TONS : <span className="text-[#D94B5A] font-extrabold">{totalWeightMt.toFixed(3)} MT</span>
-          </div>
-        </div>
-
-        {/* 6. PRIMARY LAUNCHER BAR */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onNew}
-            className="bg-[#D94B5A] hover:bg-[#E85A5A] text-white px-4 py-2 rounded-lg text-xs font-black flex items-center gap-2 shadow-md transition-all cursor-pointer border border-[#D94B5A] active:scale-95"
-          >
-            <Plus className="w-4 h-4 text-white" />
-            New Arrival Entry
-          </button>
-          <button
-            onClick={() => {
-              if (selectedAmadId) {
-                const target = amadList.find(a => a.amad_id === selectedAmadId);
-                if (target) handlePreparePrint(target);
-                else alert("Selected record not found");
-              } else {
-                alert("Please select a row from the table first");
-              }
-            }}
-            className="bg-white border border-[#FBCFCB] hover:bg-[#FDE7E6] text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
-          >
-            <Printer className="w-4 h-4 text-[#D94B5A]" />
-            Print Selected Slip
-          </button>
-        </div>
-
-        {/* REFRESH MESSAGE FEEDBACK */}
-        {refreshMessage && (
-          <div className={cn(
-            "p-3 rounded-lg border text-xs font-semibold flex items-center justify-between shadow-xs",
-            refreshMessage.includes("failed") ? "bg-red-50 text-red-800 border-red-200" : "bg-emerald-50 text-emerald-900 border-emerald-200"
-          )}>
-            <span>{refreshMessage}</span>
-            <button onClick={() => setRefreshMessage(null)} className="text-xs font-bold underline cursor-pointer">Close</button>
-          </div>
-        )}
-
-        {/* 7. LEDGER DATA TABLE */}
-        <div className="bg-white rounded-xl border border-[#FBCFCB] shadow-xs overflow-hidden relative">
-          {loading && (
-            <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center z-20">
-              <RefreshCcw className="w-8 h-8 text-[#D94B5A] animate-spin mb-2" />
-              <p className="text-xs font-bold text-[#D94B5A]">Updating Ledger Data...</p>
+          {/* REFRESH MESSAGE FEEDBACK */}
+          {refreshMessage && (
+            <div className={cn(
+              "p-3 rounded-lg border text-xs font-semibold flex items-center justify-between shadow-xs",
+              refreshMessage.includes("failed") ? "bg-red-50 text-red-800 border-red-200" : "bg-emerald-50 text-emerald-900 border-emerald-200"
+            )}>
+              <span>{refreshMessage}</span>
+              <button onClick={() => setRefreshMessage(null)} className="text-xs font-bold underline cursor-pointer">Close</button>
             </div>
           )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#D94B5A] text-white font-serif text-xs">
-                  <th
-                    onClick={() => handleSort('date')}
-                    className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30 cursor-pointer select-none hover:bg-[#E85A5A] transition-colors"
-                    title="Sort by Voucher Date"
-                  >
-                    <div className="inline-flex items-center justify-center gap-1">
-                      <span>Voucher Date</span>
-                      <span className="text-[10px] font-sans opacity-90">
-                        {sortField === 'date' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
-                      </span>
-                    </div>
-                  </th>
-                  <th
-                    onClick={() => handleSort('temp_arrival')}
-                    className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30 cursor-pointer select-none hover:bg-[#E85A5A] transition-colors"
-                    title="Sort by Temp Arrival"
-                  >
-                    <div className="inline-flex items-center justify-center gap-1">
-                      <span>Temp Arrival</span>
-                      <span className="text-[10px] font-sans opacity-90">
-                        {sortField === 'temp_arrival' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
-                      </span>
-                    </div>
-                  </th>
-                  <th
-                    onClick={() => handleSort('po_no')}
-                    className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30 cursor-pointer select-none hover:bg-[#E85A5A] transition-colors"
-                    title="Sort by PO"
-                  >
-                    <div className="inline-flex items-center justify-center gap-1">
-                      <span>PO</span>
-                      <span className="text-[10px] font-sans opacity-90">
-                        {sortField === 'po_no' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
-                      </span>
-                    </div>
-                  </th>
-                  <th className="py-3 px-3 font-semibold border-r border-[#F7AFA8]/30">Supplier Name</th>
-                  <th className="py-3 px-3 font-semibold border-r border-[#F7AFA8]/30">Broker Reference</th>
-                  <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">A.P.M.C Fees</th>
-                  <th className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30">Lorry Number</th>
-                  <th className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30">Unit</th>
-                  <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">Qty</th>
-                  <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">Final Weight (M.Ton)</th>
-                  <th className="py-3 px-3 font-semibold text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#FBCFCB]/60 font-mono text-xs">
-                {filteredAmads.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((amad, idx) => {
-                  const isSelected = selectedAmadId === amad.amad_id;
-                  const formattedDate = amad.date ? new Date(amad.date).toLocaleDateString('en-GB') : '--';
-                  const bales = getChlnQty(amad);
-                  const weightMt = getLowestNetWeight(amad);
-                  const isVoid = amad.status === 'cancelled';
-                  const isInspected = inspectedSet.has(String(amad.amad_no || amad.temporary_arrival_no || '').trim().toUpperCase());
+          {/* 7. LEDGER DATA TABLE */}
+          <div className="bg-white rounded-xl border border-[#FBCFCB] shadow-xs overflow-hidden relative">
+            {loading && (
+              <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center z-20">
+                <RefreshCcw className="w-8 h-8 text-[#D94B5A] animate-spin mb-2" />
+                <p className="text-xs font-bold text-[#D94B5A]">Updating Ledger Data...</p>
+              </div>
+            )}
 
-                  return (
-                    <tr
-                      key={amad.amad_id || idx}
-                      onClick={() => setSelectedAmadId(amad.amad_id || null)}
-                      onDoubleClick={() => { if(!isVoid) handleEditAmad(amad); }}
-                      className={cn(
-                        "hover:bg-[#FDE7E6] transition-colors cursor-pointer h-10",
-                        isSelected ? "bg-[#F7AFA8]/10 font-bold" : (idx % 2 === 0 ? "bg-white" : "bg-[#FDE7E6]/40")
-                      )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#D94B5A] text-white font-serif text-xs">
+                    <th
+                      onClick={() => handleSort('date')}
+                      className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30 cursor-pointer select-none hover:bg-[#E85A5A] transition-colors"
+                      title="Sort by Voucher Date"
                     >
-                      <td className="py-2 px-3 text-center text-slate-600">{formattedDate}</td>
-                      <td className="py-2 px-3 text-center font-bold text-slate-900">
-                        {String(amad.temporary_arrival_no || amad.amad_no || amad.amad_id || '--').replace(/^#+/, '')}
-                      </td>
-                      <td className="py-2 px-3 text-center font-bold text-amber-800">
-                        {amad.po_no ? String(amad.po_no).replace(/^#+/, '') : '--'}
-                      </td>
-                      <td className="py-2 px-3 font-sans font-semibold text-slate-800 uppercase">{amad.supplier || '--'}</td>
-                      <td className="py-2 px-3 font-sans text-slate-600 uppercase">{amad.broker || 'DIRECT'}</td>
-                      <td className="py-2 px-3 text-right font-bold text-slate-800">
-                        {(() => {
-                          const rawApmc = amad.apmc_fees ?? (amad as any).arival_apmc_fees;
-                          const numApmc = Number(rawApmc);
-                          return rawApmc !== undefined && rawApmc !== null && String(rawApmc).trim() !== '' && !isNaN(numApmc) && numApmc > 0
-                            ? `₹${numApmc.toLocaleString('en-IN')}`
-                            : '--';
-                        })()}
-                      </td>
-                      <td className="py-2 px-3 text-center font-bold text-slate-800 uppercase">
-                        {amad.lorry_number || (amad as any).lorry_no || (amad as any).vehicle_no || '--'}
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
-                          {amad.unit_name || amad.unit_code || 'BALES'}
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <span>Voucher Date</span>
+                        <span className="text-[10px] font-sans opacity-90">
+                          {sortField === 'date' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
                         </span>
-                      </td>
-                      <td className="py-2 px-3 text-right font-bold text-blue-900">{bales}</td>
-                      <td className="py-2 px-3 text-right font-bold text-rose-700">{weightMt.toFixed(3)}</td>
-                      <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1.5">
-                          {onCreateFinalMr && (
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('temp_arrival')}
+                      className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30 cursor-pointer select-none hover:bg-[#E85A5A] transition-colors"
+                      title="Sort by Temp Arrival"
+                    >
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <span>Temp Arrival</span>
+                        <span className="text-[10px] font-sans opacity-90">
+                          {sortField === 'temp_arrival' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+                        </span>
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('po_no')}
+                      className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30 cursor-pointer select-none hover:bg-[#E85A5A] transition-colors"
+                      title="Sort by PO"
+                    >
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <span>PO</span>
+                        <span className="text-[10px] font-sans opacity-90">
+                          {sortField === 'po_no' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+                        </span>
+                      </div>
+                    </th>
+                    <th className="py-3 px-3 font-semibold border-r border-[#F7AFA8]/30">Supplier Name</th>
+                    <th className="py-3 px-3 font-semibold border-r border-[#F7AFA8]/30">Broker Reference</th>
+                    <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">A.P.M.C Fees</th>
+                    <th className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30">Lorry Number</th>
+                    <th className="py-3 px-3 font-semibold text-center border-r border-[#F7AFA8]/30">Unit</th>
+                    <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">Qty</th>
+                    <th className="py-3 px-3 font-semibold text-right border-r border-[#F7AFA8]/30">Final Weight (M.Ton)</th>
+                    <th className="py-3 px-3 font-semibold text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#FBCFCB]/60 font-mono text-xs">
+                  {filteredAmads.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((amad, idx) => {
+                    const isSelected = selectedAmadId === amad.amad_id;
+                    const formattedDate = amad.date ? new Date(amad.date).toLocaleDateString('en-GB') : '--';
+                    const bales = getChlnQty(amad);
+                    const weightMt = getLowestNetWeight(amad);
+                    const isVoid = amad.status === 'cancelled';
+                    const isInspected = inspectedSet.has(String(amad.amad_no || amad.temporary_arrival_no || '').trim().toUpperCase());
+
+                    return (
+                      <tr
+                        key={amad.amad_id || idx}
+                        onClick={() => setSelectedAmadId(amad.amad_id || null)}
+                        onDoubleClick={() => { if(!isVoid) handleEditAmad(amad); }}
+                        className={cn(
+                          "hover:bg-[#FDE7E6] transition-colors cursor-pointer h-10",
+                          isSelected ? "bg-[#F7AFA8]/10 font-bold" : (idx % 2 === 0 ? "bg-white" : "bg-[#FDE7E6]/40")
+                        )}
+                      >
+                        <td className="py-2 px-3 text-center text-slate-600">{formattedDate}</td>
+                        <td className="py-2 px-3 text-center font-bold text-slate-900">
+                          {String(amad.temporary_arrival_no || amad.amad_no || amad.amad_id || '--').replace(/^#+/, '')}
+                        </td>
+                        <td className="py-2 px-3 text-center font-bold text-amber-800">
+                          {amad.po_no ? String(amad.po_no).replace(/^#+/, '') : '--'}
+                        </td>
+                        <td className="py-2 px-3 font-sans font-semibold text-slate-800 uppercase">{amad.supplier || '--'}</td>
+                        <td className="py-2 px-3 font-sans text-slate-600 uppercase">{amad.broker || 'DIRECT'}</td>
+                        <td className="py-2 px-3 text-right font-bold text-slate-800">
+                          {(() => {
+                            const rawApmc = amad.apmc_fees ?? (amad as any).arival_apmc_fees;
+                            const numApmc = Number(rawApmc);
+                            return rawApmc !== undefined && rawApmc !== null && String(rawApmc).trim() !== '' && !isNaN(numApmc) && numApmc > 0
+                              ? `₹${numApmc.toLocaleString('en-IN')}`
+                              : '--';
+                          })()}
+                        </td>
+                        <td className="py-2 px-3 text-center font-bold text-slate-800 uppercase">
+                          {amad.lorry_number || (amad as any).lorry_no || (amad as any).vehicle_no || '--'}
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
+                            {amad.unit_name || amad.unit_code || 'BALES'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-right font-bold text-blue-900">{bales}</td>
+                        <td className="py-2 px-3 text-right font-bold text-rose-700">{weightMt.toFixed(3)}</td>
+                        <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-center gap-1.5">
+                            {onCreateFinalMr && (
+                              <button
+                                onClick={() => onCreateFinalMr(amad)}
+                                className="p-1 hover:bg-[#F7AFA8]/10 rounded text-emerald-700 hover:text-emerald-900 transition-colors"
+                                title="Convert to Final M.R"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
-                              onClick={() => onCreateFinalMr(amad)}
-                              className="p-1 hover:bg-[#F7AFA8]/10 rounded text-emerald-700 hover:text-emerald-900 transition-colors"
-                              title="Convert to Final M.R"
+                              onClick={() => handlePreparePrint(amad)}
+                              className="p-1 hover:bg-[#F7AFA8]/10 rounded text-slate-600 hover:text-slate-900 transition-colors"
+                              title="Print Slip"
                             >
-                              <CheckCircle2 className="w-4 h-4" />
+                              <Printer className="w-4 h-4" />
                             </button>
-                          )}
-                          <button
-                            onClick={() => handlePreparePrint(amad)}
-                            className="p-1 hover:bg-[#F7AFA8]/10 rounded text-slate-600 hover:text-slate-900 transition-colors"
-                            title="Print Slip"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                          {canEditOrDelete() && (
-                            <>
-                              <button
-                                onClick={() => handleEditAmad(amad)}
-                                className="p-1 hover:bg-[#F7AFA8]/10 rounded text-blue-600 hover:text-blue-800 transition-colors"
-                                title="Edit Record"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(amad.amad_id!, amad.amad_no)}
-                                className="p-1 hover:bg-[#F7AFA8]/10 rounded text-rose-600 hover:text-rose-800 transition-colors"
-                                title="Delete Record"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </>
-                          )}
-                        </div>
+                            {canEditOrDelete() && (
+                              <>
+                                <button
+                                  onClick={() => handleEditAmad(amad)}
+                                  className="p-1 hover:bg-[#F7AFA8]/10 rounded text-blue-600 hover:text-blue-800 transition-colors"
+                                  title="Edit Record"
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleDelete(amad.amad_id!, amad.amad_no)}
+                                  className="p-1 hover:bg-[#F7AFA8]/10 rounded text-rose-600 hover:text-rose-800 transition-colors"
+                                  title="Delete Record"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {filteredAmads.length === 0 && (
+                    <tr>
+                      <td colSpan={11} className="py-12 text-center text-slate-400 font-sans italic text-xs">
+                        No matching Temporary M.R records found.
                       </td>
                     </tr>
-                  );
-                })}
-
-                {filteredAmads.length === 0 && (
-                  <tr>
-                    <td colSpan={11} className="py-12 text-center text-slate-400 font-sans italic text-xs">
-                      No matching Temporary M.R records found.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-2">
-            <PaginationControls
-              currentPage={currentPage}
-              totalItems={filteredAmads.length}
-              pageSize={pageSize}
-              onPageChange={setCurrentPage}
-              onPageSizeChange={setPageSize}
-            />
-          </div>
-        </div>
-
-        {/* 8. BOTTOM SUMMARY CARDS - DEEP GREEN ULTRA COMPACT THEME (HALF SIZE) */}
-        <div className="max-w-2xl mx-auto w-full bg-gradient-to-r from-[#F7AFA8] to-[#D94B5A] rounded-lg border border-[#F06D6C] py-1.5 px-3 text-white shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2 relative overflow-hidden">
-          {/* Bottom Left Jute Bags Illustration */}
-          <div className="flex items-center gap-2">
-            <JuteBagStackIllustration className="w-8 h-7 shrink-0" />
-            <div>
-              <p className="font-serif font-bold text-[10px] text-amber-300 uppercase tracking-wider leading-none">Bally Jute Quality Assurance</p>
-              <p className="text-[9px] text-emerald-100/80 leading-none mt-0.5">
-                Verified weight bridge counts & logs synced in real time.
-              </p>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-2">
+              <PaginationControls
+                currentPage={currentPage}
+                totalItems={filteredAmads.length}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={setPageSize}
+              />
             </div>
           </div>
 
-          {/* Center Cumulative Cards */}
-          <div className="flex items-center gap-1.5 text-center">
-            <div className="bg-[#D94B5A] border border-[#F06D6C] px-2 py-0.5 rounded">
-              <p className="text-[7.5px] font-bold text-emerald-200 uppercase leading-none">Loads</p>
-              <p className="text-[11px] font-bold font-mono text-amber-300 leading-none">{filteredAmads.length} <span className="text-[8px] text-emerald-200 font-sans">Lorries</span></p>
-            </div>
-            <div className="bg-[#D94B5A] border border-[#F06D6C] px-2 py-0.5 rounded">
-              <p className="text-[7.5px] font-bold text-emerald-200 uppercase leading-none">Packets</p>
-              <p className="text-[11px] font-bold font-mono text-amber-300 leading-none">{totalBales} <span className="text-[8px] text-emerald-200 font-sans">Bales</span></p>
-            </div>
-            <div className="bg-[#D94B5A] border border-[#F06D6C] px-2 py-0.5 rounded">
-              <p className="text-[7.5px] font-bold text-emerald-200 uppercase leading-none">Net Weight</p>
-              <p className="text-[11px] font-bold font-mono text-amber-300 leading-none">{totalWeightMt.toFixed(3)} <span className="text-[8px] text-emerald-200 font-sans">MT</span></p>
-            </div>
-          </div>
-
-          {/* Bottom Right Operational Status Badge */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="bg-[#D94B5A] text-white p-1 px-2 rounded flex items-center gap-1 border border-[#F06D6C] shadow-xs">
-              <ShieldCheck className="w-3 h-3 text-amber-300" />
+          {/* 8. BOTTOM SUMMARY CARDS - DEEP GREEN ULTRA COMPACT THEME (HALF SIZE) */}
+          <div className="max-w-2xl mx-auto w-full bg-gradient-to-r from-[#F7AFA8] to-[#D94B5A] rounded-lg border border-[#F06D6C] py-1.5 px-3 text-white shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2 relative overflow-hidden">
+            {/* Bottom Left Jute Bags Illustration */}
+            <div className="flex items-center gap-2">
+              <JuteBagStackIllustration className="w-8 h-7 shrink-0" />
               <div>
-                <p className="text-[7.5px] font-bold tracking-wider text-amber-300 uppercase leading-none">STATUS</p>
-                <p className="text-[9px] font-bold leading-none text-white mt-0.5">HUB ONLINE</p>
+                <p className="font-serif font-bold text-[10px] text-amber-300 uppercase tracking-wider leading-none">Bally Jute Quality Assurance</p>
+                <p className="text-[9px] text-emerald-100/80 leading-none mt-0.5">
+                  Verified weight bridge counts & logs synced in real time.
+                </p>
+              </div>
+            </div>
+
+            {/* Center Cumulative Cards */}
+            <div className="flex items-center gap-1.5 text-center">
+              <div className="bg-[#D94B5A] border border-[#F06D6C] px-2 py-0.5 rounded">
+                <p className="text-[7.5px] font-bold text-emerald-200 uppercase leading-none">Loads</p>
+                <p className="text-[11px] font-bold font-mono text-amber-300 leading-none">{filteredAmads.length} <span className="text-[8px] text-emerald-200 font-sans">Lorries</span></p>
+              </div>
+              <div className="bg-[#D94B5A] border border-[#F06D6C] px-2 py-0.5 rounded">
+                <p className="text-[7.5px] font-bold text-emerald-200 uppercase leading-none">Packets</p>
+                <p className="text-[11px] font-bold font-mono text-amber-300 leading-none">{totalBales} <span className="text-[8px] text-emerald-200 font-sans">Bales</span></p>
+              </div>
+              <div className="bg-[#D94B5A] border border-[#F06D6C] px-2 py-0.5 rounded">
+                <p className="text-[7.5px] font-bold text-emerald-200 uppercase leading-none">Net Weight</p>
+                <p className="text-[11px] font-bold font-mono text-amber-300 leading-none">{totalWeightMt.toFixed(3)} <span className="text-[8px] text-emerald-200 font-sans">MT</span></p>
+              </div>
+            </div>
+
+            {/* Bottom Right Operational Status Badge */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="bg-[#D94B5A] text-white p-1 px-2 rounded flex items-center gap-1 border border-[#F06D6C] shadow-xs">
+                <ShieldCheck className="w-3 h-3 text-amber-300" />
+                <div>
+                  <p className="text-[7.5px] font-bold tracking-wider text-amber-300 uppercase leading-none">STATUS</p>
+                  <p className="text-[9px] font-bold leading-none text-white mt-0.5">HUB ONLINE</p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
       </div>
 
