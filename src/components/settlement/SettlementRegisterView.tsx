@@ -338,7 +338,7 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
       <div className="space-y-4">
         {/* Aesthetic Top Stats Grid */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between px-1 flex-wrap gap-2">
+          {/* <div className="flex items-center justify-between px-1 flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-black uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
                 <FileCheck className="w-4 h-4 text-emerald-700" />
@@ -358,7 +358,7 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
                 Reset to All Months ({activeYear})
               </button>
             )}
-          </div>
+          </div> */}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
             {/* ARCHIVED SETTLEMENTS */}

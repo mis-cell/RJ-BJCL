@@ -123,13 +123,16 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
       onClose={onClose}
     >
       {/* Top Header Actions Bar */}
-      <div className="mb-4 bg-gradient-to-r from-[#8B1E2B] via-[#D94B5A] to-[#8B1E2B] text-white p-3 rounded-xl shadow-md border border-[#F06D6C]/40 flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-white/20 rounded-lg text-white">
-            <Wallet className="w-5 h-5" />
+      <div className="mb-3 bg-gradient-to-r from-[#8B1E2B] via-[#D94B5A] to-[#8B1E2B] text-white px-3 py-1.5 rounded-lg shadow-sm border border-[#F06D6C]/40 flex items-center justify-between flex-wrap gap-1.5">
+
+        <div className="flex items-center gap-2">
+          <div className="p-1.5 bg-white/20 rounded-md text-white">
+            <Wallet className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-black uppercase tracking-wider text-white">Payment Operations</h2>
+            <h2 className="text-xs font-black uppercase tracking-wide text-white leading-tight">
+              Payment Operations
+            </h2>
           </div>
         </div>
 
@@ -171,8 +174,8 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
             </LegacyButton>
           )}
         </div>
-      </div>
 
+      </div>
       {/* Global Alerts */}
       {errorMessage && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between text-red-800 text-xs font-semibold">

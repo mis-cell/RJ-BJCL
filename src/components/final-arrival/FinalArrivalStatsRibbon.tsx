@@ -43,8 +43,76 @@ export function FinalArrivalStatsRibbon({
   return (
     <div className="space-y-3.5">
       {/* KPI CARDS GRID */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
         {/* KPI 1: Total M.R. */}
+        <div className="bg-white rounded-lg border border-[#FBCFCB] px-3 py-1 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-[8px] font-bold tracking-wide text-slate-500 uppercase">
+              Total Final M.R.
+            </span>
+            <div className="w-5 h-5 rounded-md bg-emerald-50 text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Truck className="w-3 h-3" />
+            </div>
+          </div>
+          <p className="text-sm font-bold font-mono text-slate-900 leading-tight">
+            {filteredLoadsCount}
+            <span className="text-[9px] font-sans font-semibold text-emerald-800 bg-emerald-100 px-1 py-0.5 rounded ml-1">
+              M.R
+            </span>
+          </p>
+          <p className="text-[8px] font-medium text-emerald-700 leading-tight">
+            {stats.totalVehicles > 0
+              ? `${stats.totalVehicles} Vehicles / Lorries`
+              : 'All Active Final M.R Records'}
+          </p>
+        </div>
+
+        {/* KPI 2: Total Bales */}
+        <div className="bg-white rounded-lg border border-[#FBCFCB] px-3 py-1 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-[8px] font-bold tracking-wide text-slate-500 uppercase">
+              Total Packets
+            </span>
+            <div className="w-5 h-5 rounded-md bg-amber-50 text-[#8C6D33] flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Package className="w-3 h-3" />
+            </div>
+          </div>
+          <p className="text-sm font-bold font-mono text-blue-900 leading-tight">
+            {totalBales.toLocaleString()}
+            <span className="text-[9px] font-sans font-semibold text-slate-600 ml-1">
+              Bales
+            </span>
+          </p>
+          <p className="text-[8px] font-medium text-slate-500 leading-tight">
+            Finalized Packets
+          </p>
+        </div>
+
+        {/* KPI 3: Total Weight */}
+        <div className="bg-white rounded-lg border border-[#FBCFCB] px-3 py-1 shadow-xs hover:border-[#F7AFA8]/60 transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-[8px] font-bold tracking-wide text-slate-500 uppercase">
+              Total Weight
+            </span>
+            <div className="w-5 h-5 rounded-md bg-[#FDE7E6] text-[#D94B5A] flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Scale className="w-3 h-3" />
+            </div>
+          </div>
+          <p className="text-sm font-bold font-mono text-rose-700 leading-tight">
+            {totalWeightMt.toFixed(3)}
+            <span className="text-[9px] font-sans font-semibold text-slate-600 ml-1">
+              MT
+            </span>
+          </p>
+          <p className="text-[8px] font-medium text-slate-500 leading-tight">
+            Net Metric Tons
+          </p>
+        </div>
+
+      </div>
+
+      {/* <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Final M.R.</span>
@@ -58,7 +126,6 @@ export function FinalArrivalStatsRibbon({
           </p>
         </div>
 
-        {/* KPI 2: Total Bales */}
         <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Packets</span>
@@ -69,8 +136,6 @@ export function FinalArrivalStatsRibbon({
           <p className="text-xl font-bold font-mono text-blue-900">{totalBales.toLocaleString()} <span className="text-xs font-sans font-semibold text-slate-600">Bales</span></p>
           <p className="text-[10px] font-medium text-slate-500 mt-1">Finalized Packets</p>
         </div>
-
-        {/* KPI 3: Total Weight */}
         <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Total Weight</span>
@@ -81,9 +146,7 @@ export function FinalArrivalStatsRibbon({
           <p className="text-xl font-bold font-mono text-rose-700">{totalWeightMt.toFixed(3)} <span className="text-xs font-sans font-semibold text-slate-600">MT</span></p>
           <p className="text-[10px] font-medium text-slate-500 mt-1">Net Metric Tons</p>
         </div>
-
-        {/* KPI 4: Sync Daemon */}
-        {/* <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
+        <div className="bg-white rounded-xl border border-[#FBCFCB] p-3.5 shadow-xs hover:border-[#F7AFA8]/40 transition-all group">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">Sync Daemon</span>
             <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center group-hover:scale-110 transition-transform">
@@ -96,8 +159,8 @@ export function FinalArrivalStatsRibbon({
           </div>
           <p className="text-base font-bold font-mono text-slate-800">{autoSyncEnabled ? 'ACTIVE' : 'IDLE'}</p>
           <p className="text-[10px] font-medium text-slate-500 mt-1 truncate">{lastSyncTime || 'Auto Sync Ready'}</p>
-        </div> */}
-      </div>
+        </div>
+      </div> */}
 
       {/* Sync Status Banner */}
       {syncStatusMessage && (

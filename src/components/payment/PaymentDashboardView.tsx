@@ -368,13 +368,6 @@ export function PaymentDashboardView({
       {/* 1. TOP EXECUTIVE SUMMARY CARDS (DYNAMIC MONTH-WISE KPI METRICS) */}
       <div className="space-y-2">
         <div className="flex items-center justify-between px-1 flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
-              <Wallet className="w-4 h-4 text-purple-700" />
-              Payment KPI Summary
-            </span>
-          </div>
-
           {selectedMonth !== null && (
             <button
               onClick={() => setSelectedMonth(null)}
@@ -594,7 +587,7 @@ export function PaymentDashboardView({
         <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
           <h3 className="text-xs font-black uppercase text-slate-800 tracking-wider flex items-center gap-2">
             <Wallet className="w-4 h-4 text-purple-600" />
-            Payment Master Records ({finalFilteredPayments.length})
+            Payment Records ({finalFilteredPayments.length})
           </h3>
           <span className="text-[10px] text-slate-500 font-semibold">
             {activeScopeLabel}
