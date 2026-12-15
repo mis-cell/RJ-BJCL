@@ -12,8 +12,9 @@ import {
   Truck,
   FileText
 } from "lucide-react";
-import { LorryRecord, UserRole } from "../pages/LorryDispatchSystem";
+import { LorryRecord, UserRole } from "../types/lorryDispatch.types";
 import { cn } from "../lib/utils";
+import { enrichLorryRecords } from "../services/gate/gateLifecycleEngine";
 
 function safeStr(val: any, fallback = "N/A"): string {
   if (val === null || val === undefined || val === "") return fallback;
@@ -62,13 +63,17 @@ export default function ElectricWeighbridgeSection({
   // Unloaded Toggle
   const [isUnloaded, setIsUnloaded] = useState(false);
 
-  // Pending Electric Lorries Queue
+  const [statusMessage, setStatusMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
+
+  // Pending Verified Electric Lorries Queue
   const pendingElectricLorries = useMemo(() => {
-    return lorries.filter((l) => {
+    const enriched = enrichLorryRecords(lorries);
+    return enriched.filter((l) => {
       return (
-        l.status === "ELECTRIC_GROSS_PENDING" ||
-        l.status === "ELECTRIC_TARE_PENDING" ||
-        l.status === "WAITING_FOR_MILL_GROSS"
+        l.classification === "VERIFIED_ACTIVE" &&
+        (l.status === "ELECTRIC_GROSS_PENDING" ||
+          l.status === "ELECTRIC_TARE_PENDING" ||
+          l.status === "WAITING_FOR_MILL_GROSS")
       );
     });
   }, [lorries]);
@@ -104,36 +109,69 @@ export default function ElectricWeighbridgeSection({
     e.preventDefault();
 
     if (!selectedLorryId || !activeLorry) {
-      alert("Please select a vehicle first.");
+      setStatusMessage({ text: "Please select a vehicle first.", tone: "error" });
+      return;
+    }
+
+    if (activeLorry.status === "COMPLETED") {
+      setStatusMessage({ text: "Completed visits are locked against weighment changes.", tone: "error" });
       return;
     }
 
     const needsTare = activeLorry.electricGrossWeight && activeLorry.electricGrossWeight > 0;
 
     if (needsTare) {
+      if (activeLorry.electricTareWeight && activeLorry.electricTareWeight > 0 && currentUserRole !== "SUPER_ADMIN") {
+        setStatusMessage({ text: "Electric Tare Weight is already recorded and locked.", tone: "error" });
+        return;
+      }
       const wt = Number(electricTareInput);
       if (!wt || wt <= 0) {
-        alert("Please enter a valid Electric Tare Weight in kg.");
+        setStatusMessage({ text: "Please enter a valid Electric Tare Weight in kg.", tone: "error" });
         return;
       }
       onSaveWeighment(activeLorry.id, "ELECTRIC", "TARE", wt);
-      alert(`Electric Tare Weight (${wt} kg) Recorded Successfully for Lorry ${activeLorry.lorryNo}!`);
+      setStatusMessage({
+        text: `Electric Tare Weight (${wt} kg) recorded for ${activeLorry.lorryNo}.`,
+        tone: "success",
+      });
     } else {
+      if (activeLorry.electricGrossWeight && activeLorry.electricGrossWeight > 0 && currentUserRole !== "SUPER_ADMIN") {
+        setStatusMessage({ text: "Electric Gross Weight is already recorded and locked.", tone: "error" });
+        return;
+      }
       const wt = Number(electricGrossInput);
       if (!wt || wt <= 0) {
-        alert("Please enter a valid Electric Gross Weight in kg.");
+        setStatusMessage({ text: "Please enter a valid Electric Gross Weight in kg.", tone: "error" });
         return;
       }
       onSaveWeighment(activeLorry.id, "ELECTRIC", "GROSS", wt);
-      alert(`Electric Gross Weight (${wt} kg) Recorded Successfully for Lorry ${activeLorry.lorryNo}!`);
+      setStatusMessage({
+        text: `Electric Gross Weight (${wt} kg) recorded for ${activeLorry.lorryNo}.`,
+        tone: "success",
+      });
     }
 
-    // Reset Form
     setSelectedLorryId("");
   };
 
   return (
     <div className="space-y-6 text-[#D94B5A]">
+      {statusMessage && (
+        <div
+          className={cn(
+            "px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between",
+            statusMessage.tone === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-rose-50 border-rose-300 text-rose-900"
+          )}
+        >
+          <span>{statusMessage.text}</span>
+          <button type="button" onClick={() => setStatusMessage(null)} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       
       {/* HEADER STATION BANNER */}
       <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-5 rounded-2xl shadow-sm space-y-4">

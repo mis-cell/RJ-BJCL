@@ -11,8 +11,10 @@ import {
   Building2,
   FileText
 } from "lucide-react";
-import { LorryRecord, DepartmentType, UserRole } from "../pages/LorryDispatchSystem";
+import { LorryRecord, DepartmentType, UserRole } from "../types/lorryDispatch.types";
 import { cn } from "../lib/utils";
+import { parseIstDateAndTime } from "../services/gate/gateDateTime";
+import { enrichLorryRecords } from "../services/gate/gateLifecycleEngine";
 
 function safeStr(val: any, fallback = "N/A"): string {
   if (val === null || val === undefined || val === "") return fallback;
@@ -45,6 +47,7 @@ export default function DepartmentDashboardSection({
 }: DepartmentDashboardSectionProps) {
   // Department Tab Filter
   const [activeDeptTab, setActiveDeptTab] = useState<DepartmentType>("Store");
+  const [statusMessage, setStatusMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
 
   // Selected Lorry for Detail View / Modal
   const [selectedLorryForModal, setSelectedLorryForModal] = useState<LorryRecord | null>(null);
@@ -60,11 +63,12 @@ export default function DepartmentDashboardSection({
   const [remarks, setRemarks] = useState("");
   const [isClearForGateExit, setIsClearForGateExit] = useState(false);
 
-  // Active Lorries for Department
+  // Active Verified Lorries for Department
   const deptLorries = useMemo(() => {
-    return lorries.filter((l) => {
+    const enriched = enrichLorryRecords(lorries);
+    return enriched.filter((l) => {
       const matchDept = l.department === activeDeptTab;
-      const isPending = l.status !== "COMPLETED";
+      const isPending = l.classification === "VERIFIED_ACTIVE" && l.status !== "COMPLETED";
       return matchDept && isPending;
     });
   }, [lorries, activeDeptTab]);
@@ -99,23 +103,46 @@ export default function DepartmentDashboardSection({
     e.preventDefault();
 
     if (!selectedLorryId || !activeLorry) {
-      alert("Please select an active vehicle to clear.");
+      setStatusMessage({ text: "Please select an active vehicle to clear.", tone: "error" });
+      return;
+    }
+
+    if (activeLorry.status === "COMPLETED") {
+      setStatusMessage({ text: "This visit is already completed and locked.", tone: "error" });
       return;
     }
 
     if (!isClearForGateExit) {
-      alert("Please check 'Clear Lorry for Gate Exit' before submitting.");
+      setStatusMessage({ text: "Please check 'Clear Lorry for Gate Exit' before submitting.", tone: "error" });
       return;
     }
 
     onDepartmentApprove(activeLorry.id);
-    alert(`Lorry ${activeLorry.lorryNo} Verified & Cleared for Main Gate Exit!`);
+    setStatusMessage({
+      text: `Lorry ${activeLorry.lorryNo} verified and cleared for Main Gate exit.`,
+      tone: "success",
+    });
     setSelectedLorryId("");
     setIsClearForGateExit(false);
   };
 
   return (
     <div className="space-y-6 text-[#D94B5A]">
+      {statusMessage && (
+        <div
+          className={cn(
+            "px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between",
+            statusMessage.tone === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-rose-50 border-rose-300 text-rose-900"
+          )}
+        >
+          <span>{statusMessage.text}</span>
+          <button type="button" onClick={() => setStatusMessage(null)} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       
       {/* DEPARTMENT ROLE SELECTOR TABS */}
       <div className="flex items-center gap-2 border-b border-[#FBCFCB] pb-3 overflow-x-auto">
@@ -209,7 +236,12 @@ export default function DepartmentDashboardSection({
                     <td className="py-3 px-3 font-black text-[#D94B5A] font-mono">{l.lorryNo}</td>
                     <td className="py-3 px-3 font-mono text-[#D94B5A]">{l.gatePassNo}</td>
                     <td className="py-3 px-3 font-medium text-[#D94B5A]">{safeStr(l.broker)}</td>
-                    <td className="py-3 px-3 font-mono text-[#D94B5A] text-[11px]">{new Date(l.inTime).toLocaleTimeString("en-IN")}</td>
+                    <td className="py-3 px-3 font-mono text-[#D94B5A] text-[11px]">
+                      {(() => {
+                        const parsed = parseIstDateAndTime(l.entryDate, l.inTime);
+                        return parsed.hasDate ? `${parsed.dateDisplay} ${parsed.timeDisplay}` : parsed.timeDisplay;
+                      })()}
+                    </td>
                     <td className="py-3 px-3">
                       <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[10px] font-bold uppercase">
                         {l.status.replace(/_/g, " ")}
@@ -384,7 +416,12 @@ export default function DepartmentDashboardSection({
                 </div>
                 <div>
                   <span className="text-[10px] text-[#D94B5A] font-bold block uppercase">In-Time</span>
-                  <span className="font-bold">{new Date(selectedLorryForModal.inTime).toLocaleString("en-IN")}</span>
+                  <span className="font-bold">
+                    {(() => {
+                      const parsed = parseIstDateAndTime(selectedLorryForModal.entryDate, selectedLorryForModal.inTime);
+                      return `${parsed.dateDisplay}, ${parsed.timeDisplay}`;
+                    })()}
+                  </span>
                 </div>
               </div>
 

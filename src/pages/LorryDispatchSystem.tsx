@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { useLiveAutoRefresh } from "../hooks/useLiveAutoRefresh";
+import { useLiveAutoRefresh, notifyDataChanged } from "../hooks/useLiveAutoRefresh";
 import {
   Scale,
   Truck,
@@ -54,10 +54,19 @@ import { supabase } from "../lib/supabase";
 import { cn } from "../lib/utils";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import MainGateSection from "../components/MainGateSection";
+import MainGateSection, { GateEntryFormInput } from "../components/MainGateSection";
 import MillWeighmentSection from "../components/MillWeighmentSection";
 import ElectricWeighbridgeSection from "../components/ElectricWeighbridgeSection";
 import DepartmentDashboardSection from "../components/DepartmentDashboardSection";
+import {
+  formatIstTime12h,
+  getCurrentIstDbDateTime,
+  getIstTodayYmd,
+} from "../services/gate/gateDateTime";
+import {
+  DEFAULT_GATE_SETTINGS,
+  normalizeLorryKey,
+} from "../services/gate/gateLifecycleEngine";
 
 // ==========================================
 // TYPES & INTERFACES (MODULARIZED)
@@ -94,14 +103,17 @@ export type {
 // ==========================================
 
 const DEFAULT_SETTINGS: SystemSettings = {
+  ...DEFAULT_GATE_SETTINGS,
   millZeroOffsetKg: 0,
   electricZeroOffsetKg: 0,
-  inactivityTimeoutMinutes: 5,
+  inactivityTimeoutMinutes: 15,
   geofenceRadiusMeters: 500,
-  millLat: 22.6500, // Bally Jute Mill
+  millLat: 22.6500,
   millLng: 88.3400,
-  enforceGeofence: true,
+  enforceGeofence: false,
   allowScreenCapture: true,
+  overdueThresholdHours: 24,
+  historicalStaleDays: 7,
 };
 
 const DEFAULT_MASTERS: MasterOptions = {
@@ -149,89 +161,125 @@ export default function LorryDispatchSystem({
   const [currentUserRole, setCurrentUserRole] = useState<UserRole>("MAIN_GATE");
   const [activeTab, setActiveTab] = useState<"operations" | "settings" | "masters" | "users" | "audit">("operations");
   
-  // System Data
+  // System Data & Real Sync Telemetry
   const [lorries, setLorries] = useState<LorryRecord[]>(INITIAL_LORRIES);
+  const [syncState, setSyncState] = useState<"loading" | "synced" | "error">("loading");
+  const [lastSyncedTime, setLastSyncedTime] = useState<string>("");
+  const [syncErrorText, setSyncErrorText] = useState<string>("");
+  const [bannerNotice, setBannerNotice] = useState<{ text: string; tone: "success" | "warning" | "error" } | null>(null);
 
-  // Load live data from Supabase table lorry_weighments
+  const showBanner = (text: string, tone: "success" | "warning" | "error" = "success") => {
+    setBannerNotice({ text, tone });
+    setTimeout(() => {
+      setBannerNotice((prev) => (prev?.text === text ? null : prev));
+    }, 5000);
+  };
+
+  // Load live data from lorry_weighments
   async function loadLorryWeighments() {
-    if (!supabase) return;
+    if (!supabase) {
+      setSyncState("error");
+      setSyncErrorText("Database client not configured");
+      return;
+    }
+    setSyncState((prev) => (prev === "synced" ? "synced" : "loading"));
     try {
       const { data, error } = await supabase
         .from("lorry_weighments")
         .select("*")
-        .then(res => res, () => ({ data: null, error: new Error('Table unavailable') }));
+        .then(res => res, () => ({ data: null, error: new Error("Database unreachable") }));
 
-      if (!error && data) {
-        const loaded: LorryRecord[] = data.map((row: any) => {
-          const millGross = Number(row.mill_gross_weight ?? row.stage1_gross_weight ?? 0);
-          const millTare = Number(row.mill_tare_weight ?? row.stage1_tare_weight ?? 0);
-          const elecGross = Number(row.electric_gross_weight ?? row.stage2_gross_weight ?? 0);
-          const elecTare = Number(row.electric_tare_weight ?? row.stage2_tare_weight ?? 0);
-
-          const millNet = millGross > 0 && millTare > 0 ? millGross - millTare : Number(row.gate_net_weight ?? 0);
-          const elecNet = elecGross > 0 && elecTare > 0 ? elecGross - elecTare : 0;
-
-          let finalNet = Number(row.gate_net_weight ?? 0);
-          if (millNet > 0 && elecNet > 0) {
-            finalNet = Math.round((millNet + elecNet) / 2);
-          } else if (millNet > 0 || elecNet > 0) {
-            finalNet = elecNet || millNet;
-          }
-
-          let dept: DepartmentType = "Jute";
-          if (row.department) {
-            const dStr = String(row.department).toLowerCase();
-            if (dStr.includes("store")) dept = "Store";
-            else if (dStr.includes("finish")) dept = "Finish Good";
-            else if (dStr.includes("other")) dept = "Other";
-          }
-
-          let statusVal: LorryStatus = (row.status as LorryStatus) || "GATE_ENTRY";
-          if (row.status === "GATE_ENTRY" && dept === "Jute") {
-            statusVal = "WAITING_FOR_MILL_GROSS";
-          }
-
-          return {
-            id: String(row.id),
-            gatePassNo: row.gate_pass || row.ticket_number || `GP-${String(row.id).slice(0, 8)}`,
-            lorryNo: row.lorry_no || row.lorry_number || "UNKNOWN",
-            driverPhone: row.driver_number || row.driver_name || row.driver_phone || "+91 98300 00000",
-            department: dept,
-            broker: row.party_name || row.broker || "N/A",
-            quality: row.description || row.grade || row.quality || "WN4",
-            mokam: row.mokam || "AMBAGAN",
-            marka: row.marka || "MJ",
-            status: statusVal,
-            inTime: row.in_time || row.created_at || new Date().toISOString(),
-            outTime: row.out_time || row.out_date || "",
-            entryDate: row.entry_date || row.created_at?.split('T')[0] || "",
-            outDate: row.out_date || "",
-            chalanNo: row.chalan_no || "",
-            partyName: row.party_name || row.broker || "",
-            description: row.description || "",
-            quantity: Number(row.quantity || 0),
-            unit: row.unit || "BALES",
-            gateGrossWeight: Number(row.gate_gross_weight || 0),
-            gateTareWeight: Number(row.gate_tare_weight || 0),
-            gateNetWeight: Number(row.gate_net_weight || 0),
-            outRemarks: row.out_remarks || "",
-            grade: row.grade || "",
-            currentStage: row.current_stage || "",
-            millGrossWeight: millGross || undefined,
-            millTareWeight: millTare || undefined,
-            electricGrossWeight: elecGross || undefined,
-            electricTareWeight: elecTare || undefined,
-            millNetWeight: millNet || undefined,
-            electricNetWeight: elecNet || undefined,
-            finalNetWeight: finalNet || undefined,
-            remarks: row.mill_remarks || row.out_remarks || row.remarks || "",
-          };
-        });
-
-        setLorries(loaded);
+      if (error || !data) {
+        setSyncState("error");
+        setSyncErrorText(error?.message || "Unable to fetch lorry_weighments");
+        return;
       }
+
+      const loaded: LorryRecord[] = data.map((row: any) => {
+        const millGross = Number(row.mill_gross_weight ?? row.stage1_gross_weight ?? 0);
+        const millTare = Number(row.mill_tare_weight ?? row.stage1_tare_weight ?? 0);
+        const elecGross = Number(row.electric_gross_weight ?? row.stage2_gross_weight ?? 0);
+        const elecTare = Number(row.electric_tare_weight ?? row.stage2_tare_weight ?? 0);
+
+        const millNet = millGross > 0 && millTare > 0 ? millGross - millTare : 0;
+        const elecNet = elecGross > 0 && elecTare > 0 ? elecGross - elecTare : 0;
+
+        let finalNet = Number(row.gate_net_weight ?? 0);
+        if (millNet > 0 && elecNet > 0) {
+          finalNet = Math.round((millNet + elecNet) / 2);
+        } else if (elecNet > 0 || millNet > 0) {
+          finalNet = elecNet || millNet;
+        }
+
+        let dept: DepartmentType = "Jute";
+        const dStr = String(row.department || row.description || "").toLowerCase();
+        if (dStr.includes("store")) dept = "Store";
+        else if (dStr.includes("finish")) dept = "Finish Good";
+        else if (dStr.includes("other")) dept = "Other";
+
+        const statusVal: LorryStatus = (row.status as LorryStatus) || "GATE_ENTRY";
+
+        return {
+          id: String(row.id),
+          gatePassNo: row.gate_pass || row.ticket_number || `GP-${String(row.id).slice(0, 8)}`,
+          lorryNo: row.lorry_no || row.lorry_number || "UNKNOWN",
+          driverPhone: row.driver_number || row.driver_phone || "",
+          driverName: row.driver_name || "",
+          department: dept,
+          broker: row.party_name || row.broker || "",
+          quality: row.grade || row.quality || row.description || "",
+          mokam: row.mokam || "",
+          marka: row.marka || "",
+          status: statusVal,
+          type: row.type || "IN",
+          unloadStatus: row.unload_status !== undefined && row.unload_status !== null ? String(row.unload_status) : "Pending",
+          inTime: row.in_time || "",
+          outTime: row.out_time || "",
+          entryDate: row.entry_date || (row.created_at ? String(row.created_at).split("T")[0] : ""),
+          outDate: row.out_date || "",
+          createdAt: row.created_at || "",
+          updatedAt: row.updated_at || "",
+          chalanNo: row.chalan_no || "",
+          partyName: row.party_name || row.broker || "",
+          description: row.description || "",
+          quantity: Number(row.quantity || 0),
+          unit: row.unit || "BALES",
+          gateGrossWeight: Number(row.gate_gross_weight || 0),
+          gateTareWeight: Number(row.gate_tare_weight || 0),
+          gateNetWeight: Number(row.gate_net_weight || 0),
+          outRemarks: row.out_remarks || "",
+          grade: row.grade || "",
+          currentStage: row.current_stage || "",
+          millGrossWeight: millGross || undefined,
+          millGrossTime: row.mill_gross_time || undefined,
+          millTareWeight: millTare || undefined,
+          millTareTime: row.mill_tare_time || undefined,
+          electricGrossWeight: elecGross || undefined,
+          electricGrossTime: row.electric_gross_time || undefined,
+          electricTareWeight: elecTare || undefined,
+          electricTareTime: row.electric_tare_time || undefined,
+          millNetWeight: millNet || undefined,
+          electricNetWeight: elecNet || undefined,
+          finalNetWeight: finalNet || undefined,
+          deptApprovedBy: row.dept_approved_by || undefined,
+          deptApprovedTime: row.dept_approved_time || undefined,
+          verifiedBy: row.verified_by || undefined,
+          gateVerifiedAt: row.gate_verified_at || undefined,
+          reconciledAt: row.reconciled_at || undefined,
+          reconciledBy: row.reconciled_by || undefined,
+          reconciledReason: row.reconciled_reason || undefined,
+          remarks: row.mill_remarks || row.out_remarks || row.remarks || "",
+        };
+      });
+
+      setLorries(loaded);
+      setSyncState("synced");
+      setSyncErrorText("");
+      setLastSyncedTime(formatIstTime12h(Date.now()));
     } catch (err) {
       console.warn("Failed to load lorry_weighments:", err);
+      setSyncState("error");
+      setSyncErrorText(err instanceof Error ? err.message : "Sync failed");
     }
   }
 
@@ -239,7 +287,7 @@ export default function LorryDispatchSystem({
     loadLorryWeighments();
   }, []);
 
-  useLiveAutoRefresh(loadLorryWeighments, [], { tables: ['lorry_weighments'] });
+  useLiveAutoRefresh(loadLorryWeighments, [], { tables: ["lorry_weighments"] });
 
   const [settings, setSettings] = useState<SystemSettings>(() => {
     const saved = localStorage.getItem("bjl_settings");
@@ -498,12 +546,11 @@ export default function LorryDispatchSystem({
         if (next >= maxSecs - 30 && next < maxSecs) {
           setShowInactivityWarning(true);
         } else if (next >= maxSecs) {
-          // Auto logout
           logAuditAction("AUTO_LOGOUT", "Session terminated due to operator inactivity");
           setCurrentUserRole("MAIN_GATE");
           setInactivitySeconds(0);
           setShowInactivityWarning(false);
-          alert("Your session was automatically logged out due to inactivity.");
+          showBanner("Operator session automatically reset to Main Gate due to inactivity.", "warning");
         }
         return next;
       });
@@ -553,22 +600,49 @@ export default function LorryDispatchSystem({
   // ==========================================
 
   // A. MAIN GATE: ENTRY REGISTRATION
-  const handleRegisterGateEntry = (formData: {
-    lorryNo: string;
-    driverPhone: string;
-    department: DepartmentType;
-    broker: string;
-    quality: string;
-    mokam: string;
-    marka: string;
-  }) => {
-    if (settings.enforceGeofence && !isInsideGeofence) {
-      alert(`GEOFENCE BREACH: You are ${currentDistanceMeters}m away from Bally Jute Mill. Geofence radius limit is ${settings.geofenceRadiusMeters}m.`);
+  const handleRegisterGateEntry = (formData: GateEntryFormInput) => {
+    if (currentUserRole !== "SUPER_ADMIN" && currentUserRole !== "MAIN_GATE") {
+      showBanner("Only Main Gate or Admin can register new gate entries.", "error");
       return;
     }
 
-    const nextNumber = lorries.length + 1;
-    const gatePassNo = `GP-2026-${String(new Date().getMonth() + 1).padStart(2, "0")}${String(new Date().getDate()).padStart(2, "0")}-${String(nextNumber).padStart(3, "0")}`;
+    if (settings.enforceGeofence && !isInsideGeofence) {
+      showBanner(
+        `Geofence restriction: Device is ${currentDistanceMeters}m away (limit ${settings.geofenceRadiusMeters}m).`,
+        "error"
+      );
+      return;
+    }
+
+    const normalizedTarget = normalizeLorryKey(formData.lorryNo);
+    const duplicateOpen = lorries.find(
+      (l) => l.status !== "COMPLETED" && normalizeLorryKey(l.lorryNo) === normalizedTarget
+    );
+    if (duplicateOpen) {
+      // Allow re-entry only if prior record is stale historical, otherwise block accidental double-entry
+      const isRecent =
+        !duplicateOpen.entryDate || duplicateOpen.entryDate >= getIstTodayYmd(Date.now() - (settings.historicalStaleDays || 7) * 86_400_000);
+      if (isRecent) {
+        showBanner(
+          `Duplicate active entry blocked: ${duplicateOpen.lorryNo} already has open pass ${duplicateOpen.gatePassNo}.`,
+          "error"
+        );
+        return;
+      }
+    }
+
+    const istNow = getCurrentIstDbDateTime();
+    const ymdCompact = istNow.entryDate.replace(/-/g, "");
+    const deptPrefix =
+      formData.department === "Finish Good"
+        ? "FINISH"
+        : formData.department === "Store"
+        ? "STORE"
+        : formData.department === "Other"
+        ? "OTHER"
+        : "JUTE";
+    const randSuffix = String(Math.floor(1000 + Math.random() * 9000));
+    const gatePassNo = `${deptPrefix}-${ymdCompact}-${randSuffix}`;
 
     let initialStatus: LorryStatus = "WAITING_FOR_MILL_GROSS";
     if (formData.department === "Store") initialStatus = "STORE_PENDING";
@@ -576,17 +650,31 @@ export default function LorryDispatchSystem({
     else if (formData.department === "Other") initialStatus = "OTHER_PENDING";
 
     const newRecord: LorryRecord = {
-      id: "lorry_" + Date.now(),
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `lorry_${Date.now()}`,
       gatePassNo,
-      lorryNo: formData.lorryNo.toUpperCase(),
+      lorryNo: formData.lorryNo.toUpperCase().trim(),
       driverPhone: formData.driverPhone,
+      driverName: formData.driverName || "",
       department: formData.department,
       broker: formData.broker,
-      quality: formData.quality,
+      partyName: formData.broker,
+      quality: formData.quality || formData.department,
+      description: formData.quality || formData.department,
       mokam: formData.mokam,
       marka: formData.marka,
+      chalanNo: formData.chalanNo || "",
+      quantity: formData.quantity || 0,
+      unit: formData.unit || "BALES",
+      type: "IN",
+      unloadStatus: "Pending",
+      currentStage: "Gate Entry",
       status: initialStatus,
-      inTime: new Date().toISOString(),
+      entryDate: istNow.entryDate,
+      inTime: istNow.time12hLower,
+      createdAt: istNow.isoTimestamp,
+      updatedAt: istNow.isoTimestamp,
+      verifiedBy: currentUserRole,
+      gateVerifiedAt: istNow.isoTimestamp,
       entryGpsLocation: {
         lat: userGps.lat,
         lng: userGps.lng,
@@ -596,35 +684,54 @@ export default function LorryDispatchSystem({
 
     setLorries((prev) => [newRecord, ...prev]);
 
-    // Persist to Supabase lorry_weighments table
     if (supabase) {
-      supabase.from("lorry_weighments").insert({
-        ticket_number: gatePassNo,
-        gate_pass: gatePassNo,
-        lorry_no: formData.lorryNo.toUpperCase(),
-        driver_number: formData.driverPhone,
-        driver_phone: formData.driverPhone,
-        department: formData.department,
-        party_name: formData.broker,
-        broker: formData.broker,
-        quality: formData.quality,
-        grade: formData.quality,
-        mokam: formData.mokam,
-        marka: formData.marka,
-        status: initialStatus,
-        in_time: newRecord.inTime,
-        created_at: newRecord.inTime,
-      }).then((res) => {
-        if (res.error) console.warn("Supabase insert lorry error:", res.error);
-      });
+      supabase
+        .from("lorry_weighments")
+        .insert({
+          id: newRecord.id,
+          gate_pass: gatePassNo,
+          entry_date: istNow.entryDate,
+          type: "IN",
+          lorry_no: newRecord.lorryNo,
+          chalan_no: newRecord.chalanNo || "",
+          in_time: istNow.time12hLower,
+          party_name: newRecord.partyName || "",
+          description: newRecord.description || formData.department,
+          quantity: newRecord.quantity || 0,
+          unit: newRecord.unit || "BALES",
+          mokam: newRecord.mokam || "",
+          marka: newRecord.marka || "",
+          grade: newRecord.quality || "",
+          grade_details: [],
+          department: formData.department,
+          current_stage: "Gate Entry",
+          unload_status: "Pending",
+          status: initialStatus,
+          driver_number: newRecord.driverPhone || "",
+          driver_name: newRecord.driverName || "",
+          verified_by: currentUserRole,
+          gate_verified_at: istNow.isoTimestamp,
+          created_at: istNow.isoTimestamp,
+          updated_at: istNow.isoTimestamp,
+        })
+        .then((res) => {
+          if (res.error) {
+            console.warn("Supabase insert lorry error:", res.error);
+            showBanner(`Saved locally; DB sync failed: ${res.error.message}`, "warning");
+          } else {
+            notifyDataChanged("lorry_weighments");
+          }
+        });
     }
 
-    logAuditAction("GATE_ENTRY_REGISTERED", `Gate pass ${gatePassNo} generated for Lorry ${newRecord.lorryNo} (${formData.department})`);
+    logAuditAction(
+      "GATE_ENTRY_REGISTERED",
+      `Gate pass ${gatePassNo} issued for Lorry ${newRecord.lorryNo} (${formData.department})`
+    );
 
-    // Real-Time Notification
     if (formData.department === "Jute") {
       triggerNotification(
-        "New Jute Lorry Arrived",
+        "New Raw Jute Lorry Arrived",
         `Lorry ${newRecord.lorryNo} (${gatePassNo}) registered at Main Gate. Ready for Mill Gross Weighment.`,
         "MILL_WEIGHTMENT",
         "info",
@@ -634,7 +741,7 @@ export default function LorryDispatchSystem({
     } else {
       triggerNotification(
         `New ${formData.department} Lorry Arrived`,
-        `Lorry ${newRecord.lorryNo} (${gatePassNo}) registered at Main Gate for ${formData.department} verification.`,
+        `Lorry ${newRecord.lorryNo} (${gatePassNo}) registered at Main Gate for ${formData.department} clearance.`,
         "STORE_DEPT",
         "info",
         newRecord.lorryNo,
@@ -642,7 +749,7 @@ export default function LorryDispatchSystem({
       );
     }
 
-    alert(`Gate Pass Created Successfully!\nGate Pass No: ${gatePassNo}\nLorry: ${newRecord.lorryNo}`);
+    showBanner(`Gate Pass ${gatePassNo} created for Lorry ${newRecord.lorryNo}.`, "success");
   };
 
   // B. WEIGHMENT ACTION (MILL & ELECTRIC GROSS / TARE)
@@ -653,7 +760,17 @@ export default function LorryDispatchSystem({
     weightKg: number
   ) => {
     if (settings.enforceGeofence && !isInsideGeofence) {
-      alert(`GEOFENCE BREACH: Weighment recording blocked. Device is ${currentDistanceMeters}m from Bally Jute Mill.`);
+      showBanner(
+        `Geofence restriction: Weighment blocked (${currentDistanceMeters}m away from mill).`,
+        "error"
+      );
+      return;
+    }
+
+    const target = lorries.find((l) => l.id === lorryId);
+    if (!target) return;
+    if (target.status === "COMPLETED") {
+      showBanner(`Completed visit ${target.gatePassNo} is locked against edits.`, "error");
       return;
     }
 
@@ -662,16 +779,19 @@ export default function LorryDispatchSystem({
         if (l.id !== lorryId) return l;
 
         const updated = { ...l };
-        const nowIso = new Date().toISOString();
+        const istNow = getCurrentIstDbDateTime();
+        const nowIso = istNow.isoTimestamp;
+        updated.updatedAt = nowIso;
 
         if (station === "MILL" && type === "GROSS") {
           updated.millGrossWeight = weightKg;
           updated.millGrossTime = nowIso;
           updated.status = "ELECTRIC_GROSS_PENDING";
+          updated.currentStage = "Mill Gross Weighment";
 
           triggerNotification(
-            "Jute Lorry Ready for Electric Weighment",
-            `Lorry ${l.lorryNo} recorded Mill Gross: ${weightKg.toLocaleString()} kg. Proceeding to Electric Weighbridge.`,
+            "Lorry Ready for Electric Weighment",
+            `Lorry ${l.lorryNo} recorded Mill Gross: ${weightKg.toLocaleString()} kg.`,
             "ELECTRIC_WEIGHTMENT",
             "info",
             l.lorryNo,
@@ -681,10 +801,11 @@ export default function LorryDispatchSystem({
           updated.electricGrossWeight = weightKg;
           updated.electricGrossTime = nowIso;
           updated.status = "MILL_TARE_PENDING";
+          updated.currentStage = "Electric Gross Weighment";
 
           triggerNotification(
             "Electric Gross Recorded",
-            `Lorry ${l.lorryNo} recorded Electric Gross: ${weightKg.toLocaleString()} kg. Unloading & pending Mill Tare.`,
+            `Lorry ${l.lorryNo} recorded Electric Gross: ${weightKg.toLocaleString()} kg.`,
             "MILL_WEIGHTMENT",
             "info",
             l.lorryNo,
@@ -694,14 +815,16 @@ export default function LorryDispatchSystem({
           updated.millTareWeight = weightKg;
           updated.millTareTime = nowIso;
           updated.status = "ELECTRIC_TARE_PENDING";
+          updated.unloadStatus = "true";
+          updated.currentStage = "Mill Tare Weighment";
 
           if (updated.millGrossWeight) {
-            updated.millNetWeight = updated.millGrossWeight - weightKg;
+            updated.millNetWeight = Math.max(0, updated.millGrossWeight - weightKg);
           }
 
           triggerNotification(
             "Mill Tare Recorded",
-            `Lorry ${l.lorryNo} recorded Mill Tare: ${weightKg.toLocaleString()} kg. Proceeding for Electric Tare.`,
+            `Lorry ${l.lorryNo} recorded Mill Tare: ${weightKg.toLocaleString()} kg.`,
             "ELECTRIC_WEIGHTMENT",
             "info",
             l.lorryNo,
@@ -711,12 +834,13 @@ export default function LorryDispatchSystem({
           updated.electricTareWeight = weightKg;
           updated.electricTareTime = nowIso;
           updated.status = "READY_FOR_GATE_EXIT";
+          updated.unloadStatus = "true";
+          updated.currentStage = "Ready for Gate Exit";
 
           if (updated.electricGrossWeight) {
-            updated.electricNetWeight = updated.electricGrossWeight - weightKg;
+            updated.electricNetWeight = Math.max(0, updated.electricGrossWeight - weightKg);
           }
 
-          // Final net weight average or standard
           if (updated.millNetWeight && updated.electricNetWeight) {
             updated.finalNetWeight = Math.round((updated.millNetWeight + updated.electricNetWeight) / 2);
           } else {
@@ -725,7 +849,7 @@ export default function LorryDispatchSystem({
 
           triggerNotification(
             "Lorry Ready for Gate Exit",
-            `Lorry ${l.lorryNo} (${l.gatePassNo}) weighment complete. Ready for final Main Gate Exit.`,
+            `Lorry ${l.lorryNo} (${l.gatePassNo}) weighment complete. Ready for Gate Exit.`,
             "MAIN_GATE",
             "success",
             l.lorryNo,
@@ -733,32 +857,39 @@ export default function LorryDispatchSystem({
           );
         }
 
-        logAuditAction(`${station}_${type}_SAVED`, `Lorry ${l.lorryNo}: Recorded ${station} ${type} = ${weightKg} kg`);
+        logAuditAction(`${station}_${type}_SAVED`, `Lorry ${l.lorryNo}: ${station} ${type} = ${weightKg} kg`);
 
-        // Update database table
         if (supabase && l.id) {
-          const updatePayload: any = { status: updated.status };
+          const updatePayload: Record<string, any> = {
+            status: updated.status,
+            current_stage: updated.currentStage,
+            updated_at: nowIso,
+          };
+          if (updated.unloadStatus) updatePayload.unload_status = updated.unloadStatus;
+
           if (station === "MILL" && type === "GROSS") {
             updatePayload.mill_gross_weight = weightKg;
-            updatePayload.stage1_gross_weight = weightKg;
+            updatePayload.mill_gross_time = nowIso;
           } else if (station === "ELECTRIC" && type === "GROSS") {
             updatePayload.electric_gross_weight = weightKg;
-            updatePayload.stage2_gross_weight = weightKg;
+            updatePayload.electric_gross_time = nowIso;
           } else if (station === "MILL" && type === "TARE") {
             updatePayload.mill_tare_weight = weightKg;
-            updatePayload.stage1_tare_weight = weightKg;
-            if (updated.millNetWeight) updatePayload.gate_net_weight = updated.millNetWeight;
+            updatePayload.mill_tare_time = nowIso;
+            if (updated.millNetWeight !== undefined) updatePayload.gate_net_weight = updated.millNetWeight;
           } else if (station === "ELECTRIC" && type === "TARE") {
             updatePayload.electric_tare_weight = weightKg;
-            updatePayload.stage2_tare_weight = weightKg;
-            if (updated.finalNetWeight) updatePayload.gate_net_weight = updated.finalNetWeight;
+            updatePayload.electric_tare_time = nowIso;
+            if (updated.finalNetWeight !== undefined) updatePayload.gate_net_weight = updated.finalNetWeight;
           }
 
-          if (l.id.includes("-")) {
-            supabase.from("lorry_weighments").update(updatePayload).eq("id", l.id).then();
-          } else {
-            supabase.from("lorry_weighments").update(updatePayload).eq("gate_pass", l.gatePassNo).then();
-          }
+          const query = l.id.includes("-")
+            ? supabase.from("lorry_weighments").update(updatePayload).eq("id", l.id)
+            : supabase.from("lorry_weighments").update(updatePayload).eq("gate_pass", l.gatePassNo);
+
+          query.then((res) => {
+            if (!res.error) notifyDataChanged("lorry_weighments");
+          });
         }
 
         return updated;
@@ -766,52 +897,163 @@ export default function LorryDispatchSystem({
     );
   };
 
-  // C. DEPARTMENT UNLOAD / APPROVAL ACTION
+  // C. DEPARTMENT UNLOAD / APPROVAL ACTION (NOW PERSISTS TO DB)
   const handleDepartmentApprove = (lorryId: string) => {
+    const target = lorries.find((l) => l.id === lorryId);
+    if (!target) return;
+    if (target.status === "COMPLETED") {
+      showBanner(`Visit ${target.gatePassNo} is already completed.`, "warning");
+      return;
+    }
+
+    const istNow = getCurrentIstDbDateTime();
+    const nowIso = istNow.isoTimestamp;
+
     setLorries((prev) =>
-      prev.map((l) => {
-        if (l.id !== lorryId) return l;
+      prev.map((l) =>
+        l.id === lorryId
+          ? {
+              ...l,
+              status: "READY_FOR_GATE_EXIT",
+              unloadStatus: "true",
+              currentStage: "Dept Cleared",
+              deptApprovedBy: currentUserRole,
+              deptApprovedTime: nowIso,
+              updatedAt: nowIso,
+            }
+          : l
+      )
+    );
 
-        const updated: LorryRecord = {
-          ...l,
-          status: "READY_FOR_GATE_EXIT",
-          deptApprovedBy: currentUserRole,
-          deptApprovedTime: new Date().toISOString(),
-        };
+    if (supabase && target.id) {
+      const payload = {
+        status: "READY_FOR_GATE_EXIT",
+        unload_status: "true",
+        current_stage: "Dept Cleared",
+        dept_approved_by: currentUserRole,
+        dept_approved_time: nowIso,
+        updated_at: nowIso,
+      };
+      const query = target.id.includes("-")
+        ? supabase.from("lorry_weighments").update(payload).eq("id", target.id)
+        : supabase.from("lorry_weighments").update(payload).eq("gate_pass", target.gatePassNo);
+      query.then((res) => {
+        if (!res.error) notifyDataChanged("lorry_weighments");
+      });
+    }
 
-        logAuditAction("DEPT_UNLOAD_VERIFIED", `Department approved unloading for Lorry ${l.lorryNo}`);
-        triggerNotification(
-          "Department Verification Completed",
-          `Lorry ${l.lorryNo} unloading verified by ${l.department} Department. Ready for Gate Exit.`,
-          "MAIN_GATE",
-          "success",
-          l.lorryNo,
-          l.gatePassNo
-        );
-
-        return updated;
-      })
+    logAuditAction("DEPT_UNLOAD_VERIFIED", `Department approved unloading/clearance for Lorry ${target.lorryNo}`);
+    triggerNotification(
+      "Department Verification Completed",
+      `Lorry ${target.lorryNo} cleared by ${target.department} Department. Ready for Gate Exit.`,
+      "MAIN_GATE",
+      "success",
+      target.lorryNo,
+      target.gatePassNo
     );
   };
 
   // D. MAIN GATE OUT EXIT & RECEIPT
-  const handleGateOutExit = (lorry: LorryRecord) => {
-    const nowIso = new Date().toISOString();
+  const handleGateOutExit = (lorry: LorryRecord, outRemarksText?: string) => {
+    if (currentUserRole !== "SUPER_ADMIN" && currentUserRole !== "MAIN_GATE") {
+      showBanner("Only Main Gate or Admin can authorize Gate Out Exit.", "error");
+      return;
+    }
+    if (lorry.status === "COMPLETED") {
+      showBanner(`Vehicle ${lorry.lorryNo} (${lorry.gatePassNo}) is already exited.`, "warning");
+      return;
+    }
+
+    const istNow = getCurrentIstDbDateTime();
+    const finalRemarks = outRemarksText || "Lorry Out - Weight & Gate Clearance Passed";
+
+    const updatedVisit: LorryRecord = {
+      ...lorry,
+      status: "COMPLETED",
+      type: "OUT",
+      outDate: istNow.entryDate,
+      outTime: istNow.time12hLower,
+      outRemarks: finalRemarks,
+      currentStage: "Gate Exit",
+      updatedAt: istNow.isoTimestamp,
+    };
+
+    setLorries((prev) => prev.map((l) => (l.id === lorry.id ? updatedVisit : l)));
+
+    if (supabase && lorry.id) {
+      const payload = {
+        status: "COMPLETED",
+        type: "OUT",
+        out_date: istNow.entryDate,
+        out_time: istNow.time12hLower,
+        out_remarks: finalRemarks,
+        current_stage: "Gate Exit",
+        updated_at: istNow.isoTimestamp,
+      };
+      const query = lorry.id.includes("-")
+        ? supabase.from("lorry_weighments").update(payload).eq("id", lorry.id)
+        : supabase.from("lorry_weighments").update(payload).eq("gate_pass", lorry.gatePassNo);
+      query.then((res) => {
+        if (!res.error) notifyDataChanged("lorry_weighments");
+      });
+    }
+
+    logAuditAction("GATE_OUT_COMPLETED", `Lorry ${lorry.lorryNo} (${lorry.gatePassNo}) gate-out completed`);
+    setSelectedLorryForReceipt(updatedVisit);
+    setIsReceiptModalOpen(true);
+  };
+
+  // E. ADMIN CONTROLLED RECONCILIATION FOR HISTORICAL INCOMPLETE RECORDS
+  const handleReconcileHistorical = (lorry: LorryRecord, reason: string) => {
+    if (currentUserRole !== "SUPER_ADMIN") {
+      showBanner("Only Super Admin can reconcile historical incomplete records.", "error");
+      return;
+    }
+    const istNow = getCurrentIstDbDateTime();
+    const auditRemark = `[RECONCILED BY ${currentUserRole}] ${reason}`;
+
     setLorries((prev) =>
-      prev.map((l) => (l.id === lorry.id ? { ...l, status: "COMPLETED", outTime: nowIso } : l))
+      prev.map((l) =>
+        l.id === lorry.id
+          ? {
+              ...l,
+              status: "COMPLETED",
+              outDate: l.outDate || l.entryDate || istNow.entryDate,
+              outTime: l.outTime || "Not Recorded",
+              outRemarks: auditRemark,
+              reconciledAt: istNow.isoTimestamp,
+              reconciledBy: currentUserRole,
+              reconciledReason: reason,
+              updatedAt: istNow.isoTimestamp,
+            }
+          : l
+      )
     );
 
     if (supabase && lorry.id) {
-      if (lorry.id.includes("-")) {
-        supabase.from("lorry_weighments").update({ status: "COMPLETED", out_time: nowIso }).eq("id", lorry.id).then();
-      } else {
-        supabase.from("lorry_weighments").update({ status: "COMPLETED", out_time: nowIso }).eq("gate_pass", lorry.gatePassNo).then();
-      }
+      const payload = {
+        status: "COMPLETED",
+        out_date: lorry.outDate || lorry.entryDate || istNow.entryDate,
+        out_time: lorry.outTime || "Not Recorded",
+        out_remarks: auditRemark,
+        reconciled_at: istNow.isoTimestamp,
+        reconciled_by: currentUserRole,
+        reconciled_reason: reason,
+        updated_at: istNow.isoTimestamp,
+      };
+      const query = lorry.id.includes("-")
+        ? supabase.from("lorry_weighments").update(payload).eq("id", lorry.id)
+        : supabase.from("lorry_weighments").update(payload).eq("gate_pass", lorry.gatePassNo);
+      query.then((res) => {
+        if (!res.error) notifyDataChanged("lorry_weighments");
+      });
     }
 
-    logAuditAction("GATE_OUT_COMPLETED", `Lorry ${lorry.lorryNo} gate-out completed`);
-    setSelectedLorryForReceipt({ ...lorry, status: "COMPLETED", outTime: nowIso });
-    setIsReceiptModalOpen(true);
+    logAuditAction(
+      "HISTORICAL_RECORD_RECONCILED",
+      `Verified & closed historical pass ${lorry.gatePassNo} (${lorry.lorryNo}): ${reason}`
+    );
+    showBanner(`Historical record ${lorry.gatePassNo} verified and closed.`, "success");
   };
 
   // ==========================================
@@ -1075,7 +1317,7 @@ export default function LorryDispatchSystem({
           1. TOP NAVIGATION BAR (BASE THEME)
          ========================================== */}
       <header className="bg-gradient-to-r from-[#D94B5A] via-[#E85A5A] to-[#D94B5A] border-b-2 border-[#D94B5A] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between shrink-0 shadow-lg rounded-xl gap-3 text-white">
-        {/* Left Brand Title & Role Info */}
+        {/* Left Brand Title & Honest Sync Telemetry */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="p-2 bg-[#D94B5A] text-[#FDE7E6] border border-[#F06D6C] rounded-xl shrink-0">
             <Truck className="w-5 h-5" />
@@ -1083,14 +1325,32 @@ export default function LorryDispatchSystem({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="text-sm sm:text-base font-black tracking-tight uppercase truncate font-mono text-white">
-                Bally Jute Mill Dispatch
+                Bally Jute Mill Gate Control
               </h1>
-              <span className="hidden sm:inline-block px-2 py-0.5 bg-[#D94B5A] border border-[#F06D6C] text-emerald-300 rounded text-[10px] font-mono font-bold uppercase">
-                v4.8 Live
+              <span
+                className={cn(
+                  "hidden sm:inline-flex items-center gap-1 px-2 py-0.5 border rounded text-[10px] font-mono font-bold",
+                  syncState === "synced"
+                    ? "bg-emerald-950/40 border-emerald-400/50 text-emerald-100"
+                    : syncState === "loading"
+                    ? "bg-amber-950/40 border-amber-300/50 text-amber-100"
+                    : "bg-rose-950/60 border-rose-300 text-rose-100"
+                )}
+                title={syncErrorText || "Real-time lorry_weighments synchronization status"}
+              >
+                {syncState === "synced"
+                  ? `Synced · ${lastSyncedTime}`
+                  : syncState === "loading"
+                  ? "Syncing DB..."
+                  : "Sync Unavailable"}
               </span>
             </div>
-            <p className="text-[11px] text-emerald-200 truncate font-semibold">
-              Active Station: <strong className="text-white uppercase font-black">{currentUserRole.replace("_", " ")}</strong>
+            <p className="text-[11px] text-rose-100 truncate font-semibold">
+              Active Station:{" "}
+              <strong className="text-white uppercase font-black">
+                {currentUserRole.replace(/_/g, " ")}
+              </strong>{" "}
+              · Records Loaded: <strong className="text-white tabular-nums">{lorries.length}</strong>
             </p>
           </div>
         </div>
@@ -1111,24 +1371,33 @@ export default function LorryDispatchSystem({
                   : "text-white font-bold hover:text-white hover:bg-[#F7AFA8]"
               )}
             >
-              {r === "SUPER_ADMIN" ? "Admin" : r.replace("_", " ")}
+              {r === "SUPER_ADMIN" ? "Admin" : r.replace(/_/g, " ")}
             </button>
           ))}
         </div>
 
-        {/* Right Action Controls: GPS Status, Bell Alerts, GPS Sim, Logout */}
+        {/* Right Action Controls */}
         <div className="flex items-center gap-2 shrink-0">
-          
-          {/* GPS Geofence Status Pill */}
+          <button
+            type="button"
+            onClick={() => loadLorryWeighments()}
+            className="px-2.5 py-1.5 rounded-lg border border-[#F06D6C] bg-[#B91C1C]/30 hover:bg-[#B91C1C]/50 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+            title="Refresh live vehicle records from database"
+          >
+            <RefreshCw className={cn("w-3.5 h-3.5", syncState === "loading" && "animate-spin")} />
+            <span className="hidden md:inline">Sync Now</span>
+          </button>
+
+          {/* GPS Geofence Status Button */}
           <button
             onClick={() => setIsGpsSimOpen(true)}
             className={cn(
-              "px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer",
+              "px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer",
               isInsideGeofence
                 ? "bg-emerald-100 border-emerald-400 text-emerald-900 hover:bg-emerald-200"
                 : "bg-rose-100 border-rose-400 text-rose-900 hover:bg-rose-200"
             )}
-            title="Click to open Geofence GPS Location Simulator"
+            title="Configure Gate Coordinates / Geofence"
           >
             <MapPin className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden md:inline">{userGps.label}</span>
@@ -1277,69 +1546,56 @@ export default function LorryDispatchSystem({
       {/* ==========================================
           3. MAIN VIEW CONTENT AREA
          ========================================== */}
-      <main className="flex-1 p-3 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
+      <main className="flex-1 p-3 sm:p-5 space-y-5 max-w-full overflow-x-hidden">
+        {bannerNotice && (
+          <div
+            className={cn(
+              "px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 shadow-xs",
+              bannerNotice.tone === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : bannerNotice.tone === "warning"
+                ? "bg-amber-50 border-amber-200 text-amber-900"
+                : "bg-rose-50 border-rose-300 text-rose-900"
+            )}
+          >
+            <span>{bannerNotice.text}</span>
+            <button type="button" onClick={() => setBannerNotice(null)} className="cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {syncState === "error" && (
+          <div className="px-4 py-2.5 rounded-xl border bg-amber-50 border-amber-300 text-amber-950 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>
+              Database synchronization issue: {syncErrorText || "Unable to connect to lorry_weighments."}
+            </span>
+            <button
+              type="button"
+              onClick={() => loadLorryWeighments()}
+              className="px-2.5 py-1 bg-amber-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+            >
+              Retry Sync
+            </button>
+          </div>
+        )}
 
         {/* ==========================================
             TAB 1: OPERATIONAL STATIONS (ROLE-BASED)
            ========================================== */}
         {activeTab === "operations" && (
           <div className="space-y-6">
-
-            {/* A. SUPER ADMIN DASHBOARD SUMMARY GRID */}
-            {currentUserRole === "SUPER_ADMIN" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-4 rounded-2xl shadow-sm text-[#D94B5A]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#D94B5A] uppercase tracking-wider">Total Dispatches</span>
-                    <Truck className="w-5 h-5 text-[#D94B5A]" />
-                  </div>
-                  <div className="text-2xl font-black text-[#D94B5A] mt-2 font-mono">{lorries.length}</div>
-                  <p className="text-[11px] text-[#D94B5A] mt-1">Active & completed lorry entries</p>
-                </div>
-
-                <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-4 rounded-2xl shadow-sm text-[#D94B5A]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#D94B5A] uppercase tracking-wider">In-Yard Pending</span>
-                    <Clock className="w-5 h-5 text-amber-700" />
-                  </div>
-                  <div className="text-2xl font-black text-amber-800 mt-2 font-mono">
-                    {lorries.filter((l) => l.status !== "COMPLETED").length}
-                  </div>
-                  <p className="text-[11px] text-[#D94B5A] mt-1">Awaiting weighment / unloading</p>
-                </div>
-
-                <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-4 rounded-2xl shadow-sm text-[#D94B5A]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#D94B5A] uppercase tracking-wider">Ready for Exit</span>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-700" />
-                  </div>
-                  <div className="text-2xl font-black text-emerald-800 mt-2 font-mono">
-                    {lorries.filter((l) => l.status === "READY_FOR_GATE_EXIT").length}
-                  </div>
-                  <p className="text-[11px] text-[#D94B5A] mt-1">Cleared for Main Gate Exit</p>
-                </div>
-
-                <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-4 rounded-2xl shadow-sm text-[#D94B5A]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#D94B5A] uppercase tracking-wider">Geofence Status</span>
-                    <ShieldCheck className="w-5 h-5 text-[#D94B5A]" />
-                  </div>
-                  <div className="text-sm font-bold text-[#D94B5A] mt-2 font-mono flex items-center gap-2">
-                    <span className={cn("w-2.5 h-2.5 rounded-full", settings.enforceGeofence ? "bg-emerald-600 animate-pulse" : "bg-slate-400")} />
-                    {settings.enforceGeofence ? "ENFORCED (500m)" : "DISABLED"}
-                  </div>
-                  <p className="text-[11px] text-[#D94B5A] mt-1">Bally Jute Mill coordinates</p>
-                </div>
-              </div>
-            )}
-
-            {/* B. MAIN GATE INTERFACE */}
+            {/* MAIN GATE & UNIFIED LIVE TRACKING CENTER */}
             {(currentUserRole === "MAIN_GATE" || currentUserRole === "SUPER_ADMIN") && (
               <MainGateSection
                 lorries={lorries}
                 masters={masters}
+                currentUserRole={currentUserRole}
+                settings={settings}
                 onRegisterGateEntry={handleRegisterGateEntry}
                 onGateOutExit={handleGateOutExit}
+                onDepartmentApprove={handleDepartmentApprove}
+                onReconcileHistorical={handleReconcileHistorical}
                 onSelectLorry={(lorry) => {
                   setSelectedLorryForReceipt(lorry);
                   setIsReceiptModalOpen(true);
@@ -1348,7 +1604,7 @@ export default function LorryDispatchSystem({
               />
             )}
 
-            {/* C. MILL WEIGHMENT INTERFACE */}
+            {/* MILL WEIGHMENT INTERFACE */}
             {(currentUserRole === "MILL_WEIGHTMENT" || currentUserRole === "SUPER_ADMIN") && (
               <MillWeighmentSection
                 lorries={lorries}
@@ -1358,7 +1614,7 @@ export default function LorryDispatchSystem({
               />
             )}
 
-            {/* D. ELECTRIC WEIGHBRIDGE STATION INTERFACE */}
+            {/* ELECTRIC WEIGHBRIDGE STATION INTERFACE */}
             {(currentUserRole === "ELECTRIC_WEIGHTMENT" || currentUserRole === "SUPER_ADMIN") && (
               <ElectricWeighbridgeSection
                 lorries={lorries}
@@ -1367,7 +1623,7 @@ export default function LorryDispatchSystem({
               />
             )}
 
-            {/* E. STORE & DEPARTMENT DASHBOARD INTERFACE */}
+            {/* STORE & DEPARTMENT DASHBOARD INTERFACE */}
             {(currentUserRole === "STORE_DEPT" || currentUserRole === "SUPER_ADMIN") && (
               <DepartmentDashboardSection
                 lorries={lorries}
@@ -1376,8 +1632,9 @@ export default function LorryDispatchSystem({
               />
             )}
 
-            {/* E. ALL DISPATCHES MASTER TABLE (WITH FILTERS & SEARCH) */}
-            <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-5 rounded-2xl shadow-sm space-y-4 text-[#D94B5A]">
+            {/* COMPACT STATION LEDGER FOR NON-MAIN-GATE STATIONS */}
+            {currentUserRole !== "MAIN_GATE" && currentUserRole !== "SUPER_ADMIN" && (
+              <div className="bg-[#FDE7E6] border border-[#FBCFCB] p-5 rounded-2xl shadow-sm space-y-4 text-[#D94B5A]">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#FBCFCB] pb-3">
                 <div className="flex items-center gap-2">
                   <Database className="w-5 h-5 text-[#D94B5A]" />
@@ -1501,6 +1758,7 @@ export default function LorryDispatchSystem({
                 </table>
               </div>
             </div>
+            )}
 
           </div>
         )}
@@ -1591,11 +1849,11 @@ export default function LorryDispatchSystem({
                 </div>
               </div>
 
-              {/* Inactivity & Security Controls */}
-              <div className="bg-[#FDE7E6] p-4 rounded-xl border border-[#FBCFCB] space-y-3">
+              {/* Inactivity & Overdue Threshold Controls */}
+              <div className="bg-[#FDE7E6] p-4 rounded-xl border border-[#FBCFCB] grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="inactivity_auto_logout_ti_1703" className="font-bold text-[#D94B5A] uppercase block mb-1">
-                    Inactivity Auto-Logout Timeout (Minutes)
+                    Inactivity Timeout (Minutes)
                   </label>
                   <input
                     id="inactivity_auto_logout_ti_1703"
@@ -1608,17 +1866,52 @@ export default function LorryDispatchSystem({
                     onChange={(e) =>
                       setSettings({ ...settings, inactivityTimeoutMinutes: Number(e.target.value) })
                     }
-                    className="bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-3 py-1.5 text-[#D94B5A] font-mono text-xs w-32 outline-none focus:border-[#F7AFA8]"
+                    className="bg-white border border-[#FBCFCB] rounded-lg px-3 py-1.5 text-slate-900 font-mono text-xs w-32 outline-none focus:border-[#D94B5A]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="overdue_threshold_hours" className="font-bold text-[#D94B5A] uppercase block mb-1">
+                    Overdue Alert Threshold (Hours)
+                  </label>
+                  <input
+                    id="overdue_threshold_hours"
+                    type="number"
+                    min="1"
+                    max="168"
+                    value={settings.overdueThresholdHours}
+                    onChange={(e) =>
+                      setSettings({ ...settings, overdueThresholdHours: Math.max(1, Number(e.target.value)) })
+                    }
+                    className="bg-white border border-[#FBCFCB] rounded-lg px-3 py-1.5 text-slate-900 font-mono text-xs w-32 outline-none focus:border-[#D94B5A]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="historical_stale_days" className="font-bold text-[#D94B5A] uppercase block mb-1">
+                    Historical Incomplete Cutoff (Days)
+                  </label>
+                  <input
+                    id="historical_stale_days"
+                    type="number"
+                    min="1"
+                    max="90"
+                    value={settings.historicalStaleDays}
+                    onChange={(e) =>
+                      setSettings({ ...settings, historicalStaleDays: Math.max(1, Number(e.target.value)) })
+                    }
+                    className="bg-white border border-[#FBCFCB] rounded-lg px-3 py-1.5 text-slate-900 font-mono text-xs w-32 outline-none focus:border-[#D94B5A]"
                   />
                 </div>
               </div>
 
               <button
                 onClick={() => {
-                  logAuditAction("SETTINGS_UPDATED", "Super Admin updated system parameters");
-                  alert("System parameters updated successfully!");
+                  logAuditAction("SETTINGS_UPDATED", "Super Admin updated Gate system parameters");
+                  showBanner("System configuration saved.", "success");
+                  setActiveTab("operations");
                 }}
-                className="w-full py-2.5 bg-[#F7AFA8] hover:bg-[#D94B5A] text-[#FDE7E6] font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition-all cursor-pointer"
+                className="w-full py-2.5 bg-[#D94B5A] hover:bg-[#B91C1C] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition-all cursor-pointer"
               >
                 Save Configuration Settings
               </button>

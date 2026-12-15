@@ -12,8 +12,9 @@ import {
   Truck,
   FileText
 } from "lucide-react";
-import { LorryRecord, MasterOptions, UserRole } from "../pages/LorryDispatchSystem";
+import { LorryRecord, MasterOptions, UserRole } from "../types/lorryDispatch.types";
 import { cn } from "../lib/utils";
+import { enrichLorryRecords } from "../services/gate/gateLifecycleEngine";
 
 function safeStr(val: any, fallback = "N/A"): string {
   if (val === null || val === undefined || val === "") return fallback;
@@ -86,9 +87,14 @@ export default function MillWeighmentSection({
   const [millGrossInput, setMillGrossInput] = useState<number | "">(9800);
   const [millTareInput, setMillTareInput] = useState<number | "">(1600);
 
-  // Active Pending Jute Lorries Queue
+  const [statusMessage, setStatusMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
+
+  // Active Verified Pending Jute Lorries Queue
   const pendingJuteLorries = useMemo(() => {
-    return lorries.filter((l) => l.department === "Jute" && l.status !== "COMPLETED");
+    const enriched = enrichLorryRecords(lorries);
+    return enriched.filter(
+      (l) => l.department === "Jute" && l.classification === "VERIFIED_ACTIVE" && l.status !== "COMPLETED"
+    );
   }, [lorries]);
 
   // Filtered Queue
@@ -144,36 +150,45 @@ export default function MillWeighmentSection({
     e.preventDefault();
 
     if (!selectedLorryId) {
-      alert("Please select or specify a Lorry first.");
+      setStatusMessage({ text: "Please select or specify a Lorry first.", tone: "error" });
       return;
     }
 
     const lorry = lorries.find((l) => l.id === selectedLorryId);
     if (!lorry) return;
+    if (lorry.status === "COMPLETED") {
+      setStatusMessage({ text: "Completed visits are locked and cannot be re-weighed.", tone: "error" });
+      return;
+    }
 
     const isStage4 = lorry.status === "MILL_TARE_PENDING" || (lorry.electricTareWeight && lorry.electricTareWeight > 0);
 
     if (isStage4) {
-      // Stage 4: Submit Tare
+      if (lorry.millTareWeight && lorry.millTareWeight > 0 && currentUserRole !== "SUPER_ADMIN") {
+        setStatusMessage({ text: "Mill Tare Weight is already recorded and locked.", tone: "error" });
+        return;
+      }
       const wt = Number(millTareInput);
       if (!wt || wt <= 0) {
-        alert("Please enter a valid Mill Tare Weight in kg.");
+        setStatusMessage({ text: "Please enter a valid Mill Tare Weight in kg.", tone: "error" });
         return;
       }
       onSaveWeighment(lorry.id, "MILL", "TARE", wt);
-      alert(`Mill Tare Weight (${wt} kg) Saved Successfully for Lorry ${lorry.lorryNo}!`);
+      setStatusMessage({ text: `Mill Tare Weight (${wt} kg) saved for ${lorry.lorryNo}.`, tone: "success" });
     } else {
-      // Stage 1: Submit Gross
+      if (lorry.millGrossWeight && lorry.millGrossWeight > 0 && currentUserRole !== "SUPER_ADMIN") {
+        setStatusMessage({ text: "Mill Gross Weight is already recorded and locked.", tone: "error" });
+        return;
+      }
       const wt = Number(millGrossInput);
       if (!wt || wt <= 0) {
-        alert("Please enter a valid Mill Gross Weight in kg.");
+        setStatusMessage({ text: "Please enter a valid Mill Gross Weight in kg.", tone: "error" });
         return;
       }
       onSaveWeighment(lorry.id, "MILL", "GROSS", wt);
-      alert(`Mill Gross Weight (${wt} kg) Saved Successfully for Lorry ${lorry.lorryNo}!`);
+      setStatusMessage({ text: `Mill Gross Weight (${wt} kg) saved for ${lorry.lorryNo}.`, tone: "success" });
     }
 
-    // Reset Form & Return to Queue
     setSelectedLorryId("");
     setCurrentScreen("QUEUE");
   };
@@ -188,6 +203,21 @@ export default function MillWeighmentSection({
 
   return (
     <div className="space-y-6 text-[#D94B5A]">
+      {statusMessage && (
+        <div
+          className={cn(
+            "px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between",
+            statusMessage.tone === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-rose-50 border-rose-300 text-rose-900"
+          )}
+        >
+          <span>{statusMessage.text}</span>
+          <button type="button" onClick={() => setStatusMessage(null)} className="cursor-pointer underline text-[11px]">
+            Dismiss
+          </button>
+        </div>
+      )}
       
       {/* SCREEN 1: PENDING GATE LORRIES QUEUE */}
       {currentScreen === "QUEUE" && (
