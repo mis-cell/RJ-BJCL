@@ -128,31 +128,47 @@ try {
   }
 } catch (_e) {}
 
-function readEnvFileFallbacks(): Record<string, string> {
+function readEnvFileFallbacks(): { merged: Record<string, string>; foundPaths: string[]; checkedPaths: string[] } {
   const merged: Record<string, string> = {};
-  const candidates = [
-    path.resolve(process.cwd(), ".env"),
-    path.resolve(process.cwd(), ".env.local"),
-    ...(typeof __dirname !== "undefined"
-      ? [
-          path.resolve(__dirname, "..", ".env"),
-          path.resolve(__dirname, "..", ".env.local"),
-        ]
-      : []),
-  ];
+  const foundPaths: string[] = [];
+  const candidates = Array.from(
+    new Set([
+      path.resolve(process.cwd(), ".env"),
+      path.resolve(process.cwd(), ".env.local"),
+      ...(typeof __dirname !== "undefined"
+        ? [
+            path.resolve(__dirname, "..", ".env"),
+            path.resolve(__dirname, "..", ".env.local"),
+          ]
+        : []),
+    ])
+  );
   for (const filePath of candidates) {
     try {
       if (fs.existsSync(filePath)) {
-        const parsed = dotenv.parse(fs.readFileSync(filePath, "utf8"));
-        Object.assign(merged, parsed);
+        foundPaths.push(filePath);
+        const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+        const parsed = dotenv.parse(raw);
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v && v.trim()) {
+            merged[k.trim()] = v.trim();
+          }
+        }
       }
     } catch (_e) {}
   }
-  return merged;
+  return { merged, foundPaths, checkedPaths: candidates };
 }
 
-function getMailCredentials(): { user: string; pass: string; host: string; port: number } {
-  const fileEnv = readEnvFileFallbacks();
+function getMailCredentials(): {
+  user: string;
+  pass: string;
+  host: string;
+  port: number;
+  foundPaths: string[];
+  checkedPaths: string[];
+} {
+  const { merged: fileEnv, foundPaths, checkedPaths } = readEnvFileFallbacks();
   const readVal = (key: string) => String(process.env[key] || fileEnv[key] || "").trim();
 
   const emailFromEnv = readVal("EMAIL_FROM");
@@ -173,7 +189,7 @@ function getMailCredentials(): { user: string; pass: string; host: string; port:
   const host = readVal("SMTP_HOST") || "smtp.gmail.com";
   const port = Number(readVal("SMTP_PORT")) || 465;
 
-  return { user, pass, host, port };
+  return { user, pass, host, port, foundPaths, checkedPaths };
 }
 
 process.on('uncaughtException', (err) => {
@@ -1129,9 +1145,15 @@ async function startServer() {
       const smtpUser = mailCreds.user;
       const smtpPass = mailCreds.pass;
       if (!smtpUser || !smtpPass) {
-        throw new Error(
-          "SMTP credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured in server environment (.env)."
-        );
+        const missingKeys = [
+          ...(!smtpUser ? ["GMAIL_USER"] : []),
+          ...(!smtpPass ? ["GMAIL_APP_PASSWORD"] : []),
+        ].join(" & ");
+        const envNote =
+          mailCreds.foundPaths.length > 0
+            ? `Found .env (${mailCreds.foundPaths[0]}) but ${missingKeys} is missing or empty inside it.`
+            : `No .env file found in ${process.cwd()} — add ${missingKeys} to your server .env (or host environment secrets).`;
+        throw new Error(`SMTP credentials missing (${missingKeys}). ${envNote}`);
       }
       const ccHeader = ccList.length > 0 ? ccList.join(", ") : undefined;
       try {
