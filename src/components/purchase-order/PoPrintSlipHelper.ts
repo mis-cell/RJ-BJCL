@@ -128,10 +128,12 @@ export const generatePoHtmlEmail = (po: any): string => {
           </td>
 
           <td style="width: 50%; text-align: right;">
-            <strong>PTF NO:</strong>
-            <span style="border-bottom: 1px dotted #000; display: inline-block; width: 150px; text-align: left;">
-              &nbsp;${po.ptf_no || 'N/A'}
-            </span>
+            ${po.ptf_no ? `
+              <strong>PTF NO:</strong>
+              <span style="border-bottom: 1px dotted #000; display: inline-block; width: 150px; text-align: left;">
+                &nbsp;${po.ptf_no}
+              </span>
+            ` : ''}
           </td>
         </tr>
 
@@ -144,10 +146,7 @@ export const generatePoHtmlEmail = (po: any): string => {
           </td>
 
           <td style="text-align: right;">
-            <strong>DI NO:</strong>
-            <span style="border-bottom: 1px dotted #000; display: inline-block; width: 150px; text-align: left;">
-              &nbsp;${po.contract_po_no || 'N/A'}
-            </span>
+            
           </td>
         </tr>
       </table>
