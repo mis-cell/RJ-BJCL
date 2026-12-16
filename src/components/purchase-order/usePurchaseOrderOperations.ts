@@ -167,41 +167,68 @@ export function usePurchaseOrderOperations({
 
     try {
       const details = await dbModule.fetchAll(DETAIL_TABLE);
-      const filtered = details
-        .filter((d: any) => d.po_no === poHeader.po_no)
-        .sort((a: any, b: any) => (Number(a.srl_no || a.srl || 0) - Number(b.srl_no || b.srl || 0)));
+      let filtered: any[] = await poService.fetchPoDetails(DETAIL_TABLE, poHeader.po_no);
+      if (!filtered || filtered.length === 0) {
+        const details = await dbModule.fetchAll(DETAIL_TABLE);
+        filtered = (details || [])
+          .filter((d: any) => String(d.po_no || '').trim().toUpperCase() === String(poHeader.po_no || '').trim().toUpperCase())
+          .sort((a: any, b: any) => (Number(a.srl_no || a.srl || 0) - Number(b.srl_no || b.srl || 0)));
+      }
       
       const isBales = (poHeader.purchase_unit_name || 'BALES') === 'BALES';
       const unitWtKgs = parseFloat(poHeader.weight_unit_kgs) || (isBales ? 147.5 : 50);
       const mappedItems = filtered.map((d: any, idx: number) => {
-        const qtyVal = Number(d.quantity || d.qty || 0);
-        const storedWt = Number(d.weight_mt ?? d.weight ?? 0);
+        const qtyVal = Number(d.qty ?? d.quantity ?? 0) || 0;
+        const storedWt = Number(d.weight ?? d.weight_mt ?? 0) || 0;
         const weightVal = storedWt > 0
           ? storedWt
           : (qtyVal > 0 ? parseFloat(((qtyVal * unitWtKgs) / 1000).toFixed(3)) : 0);
         return {
           srl: idx + 1,
-          crop: d.crop_year || poHeader.financial_year || '2026-27',
+          crop: d.crop || d.crop_year || poHeader.financial_year || '2026-27',
           grade_code: d.grade_code || '',
-          grade_name: gradeList.find(g => g.grade_code === d.grade_code)?.grade_name || d.grade_code || 'STANDARD GRADE',
+          grade_name: gradeList.find(g => g.grade_code === d.grade_code)?.grade_name || d.grade_name || d.grade_code || 'STANDARD GRADE',
           agency_code: d.agency_code || '',
-          agency_name: agencyList.find(a => a.agency_code === d.agency_code)?.agency_name || d.agency_code || 'MAIN AGENCY',
+          agency_name: agencyList.find(a => a.agency_code === d.agency_code)?.agency_name || d.agency_name || d.agency_code || 'MAIN AGENCY',
           marka_code: d.marka_code || '',
-          marka_name: markaList.find(m => m.marka_code === d.marka_code)?.marka_name || d.marka_code || 'NORMAL GRADE',
+          marka_name: markaList.find(m => m.marka_code === d.marka_code)?.marka_name || d.marka_name || d.marka_code || 'NORMAL GRADE',
           qty: qtyVal,
           weight: weightVal,
-          rate: d.rate_qntl || 0,
-          premium:d.premium || 0,
+          rate: Number(d.rate ?? d.rate_qntl ?? 0) || 0,
+          premium: Number(d.premium ?? 0) || 0,
+          premium_category: String(d.premium_category || '')
         };
       });
 
       const sumQty = mappedItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
       const sumWt = mappedItems.reduce((s, it) => s + (Number(it.weight) || 0), 0);
+      const lorriesNum = Number(poHeader.total_lorries || 0) || 0;
+      const unitsPerLorryNum = Number(poHeader.units_per_lorry || 0) || 0;
+      const wtPerLorryNum = Number(poHeader.weight_per_lorry || 0) || 0;
+
+      const resolvedTotalUnits =
+        Number(poHeader.total_units || 0) > 0
+          ? String(poHeader.total_units)
+          : sumQty > 0
+            ? sumQty.toString()
+            : lorriesNum > 0 && unitsPerLorryNum > 0
+              ? String(Math.round(lorriesNum * unitsPerLorryNum))
+              : String(poHeader.total_units || '0');
+
+      const resolvedTotalContractMt =
+        Number(poHeader.total_contract_mt || 0) > 0
+          ? Number(poHeader.total_contract_mt).toFixed(3)
+          : sumWt > 0
+            ? sumWt.toFixed(3)
+            : lorriesNum > 0 && wtPerLorryNum > 0
+              ? (lorriesNum * wtPerLorryNum).toFixed(3)
+              : String(poHeader.total_contract_mt || '0');
 
       const fullPo = {
         no: poHeader.po_no || '',
         ptf_no: poHeader.ptf_no || '',
         is_ptf: !!poHeader.ptf_no,
+        is_sauda_checkpoint: Boolean(isTempPo),
         date: poHeader.po_date || poHeader.created_at || todayStr,
         broker: poHeader.broker || 'N/A',
         supplier: poHeader.supplier || 'N/A',
@@ -213,11 +240,11 @@ export function usePurchaseOrderOperations({
         purchase_unit_name: poHeader.purchase_unit_name || 'BALES',
         total_no_of_lorries: String(poHeader.total_lorries || '0'),
         units_per_lorry: String(poHeader.units_per_lorry || '0'),
-        total_units: isBales ? sumQty.toString() : String(poHeader.total_units || '0'),
-        weight_per_lorry: poHeader.weight_per_lorry !== undefined && poHeader.weight_per_lorry !== null && !isNaN(Number(poHeader.weight_per_lorry)) && Number(poHeader.weight_per_lorry) > 0
-          ? Number(poHeader.weight_per_lorry).toFixed(3)
+        total_units: resolvedTotalUnits,
+        weight_per_lorry: wtPerLorryNum > 0
+          ? wtPerLorryNum.toFixed(3)
           : String(poHeader.weight_per_lorry || '0.000'),
-        total_contract_mt: isBales ? sumWt.toFixed(3) : String(poHeader.total_contract_mt || '0'),
+        total_contract_mt: resolvedTotalContractMt,
         marka_type: poHeader.marka_type || 'Normal',
         marka_penalty: String(poHeader.marka_penalty || '0'),
         qty_penalty: String(poHeader.qty_penalty || '5'),
@@ -1066,7 +1093,9 @@ export function usePurchaseOrderOperations({
           marka_name: markaList.find(m => m.marka_code === d.marka_code)?.marka_name || d.marka_name || d.marka_code || 'NORMAL GRADE',
           qty: qtyVal,
           weight: weightVal,
-          rate: d.rate || d.rate_qntl || 0
+          rate: d.rate || d.rate_qntl || 0,
+          premium: Number(d.premium ?? 0) || 0,
+          premium_category: String(d.premium_category || '')
         };
       });
 
@@ -1077,6 +1106,7 @@ export function usePurchaseOrderOperations({
         no: poHeader.po_no || '',
         ptf_no: poHeader.ptf_no || '',
         is_ptf: !!poHeader.ptf_no,
+        is_sauda_checkpoint: Boolean(isTempPo),
         date: poHeader.po_date || poHeader.created_at || todayStr,
         broker: poHeader.broker || 'N/A',
         supplier: poHeader.supplier || 'N/A',
@@ -1145,7 +1175,9 @@ export function usePurchaseOrderOperations({
           marka_name: markaList.find(m => m.marka_code === d.marka_code)?.marka_name || d.marka_name || d.marka_code || 'NORMAL GRADE',
           qty: qtyVal,
           weight: weightVal,
-          rate: d.rate || d.rate_qntl || 0
+          rate: d.rate || d.rate_qntl || 0,
+          premium: Number(d.premium ?? 0) || 0,
+          premium_category: String(d.premium_category || '')
         };
       });
 
@@ -1156,6 +1188,7 @@ export function usePurchaseOrderOperations({
         no: poHeader.po_no || '',
         ptf_no: poHeader.ptf_no || '',
         is_ptf: !!poHeader.ptf_no,
+        is_sauda_checkpoint: Boolean(isTempPo),
         date: poHeader.po_date || poHeader.created_at || todayStr,
         broker: poHeader.broker || 'N/A',
         supplier: poHeader.supplier || 'N/A',

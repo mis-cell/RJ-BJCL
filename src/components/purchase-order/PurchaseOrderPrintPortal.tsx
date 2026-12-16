@@ -3,26 +3,32 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
 import PoPrintSlip from '../PoPrintSlip';
+import { generateSaudaCheckPointHtmlSlip } from './PoPrintSlipHelper';
 import { downloadPoPdfFile } from '../../utils/purchaseOrderPdfGenerator';
 
 interface PurchaseOrderPrintPortalProps {
   printingPo: any | null;
+  isSaudaCheckPoint?: boolean;
   onClose: () => void;
   onDownloadPdf?: (po: any) => void;
 }
 
 export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> = ({
   printingPo,
+  isSaudaCheckPoint,
   onClose,
   onDownloadPdf
 }) => {
   if (!printingPo) return null;
 
+  const isScp = Boolean(isSaudaCheckPoint || printingPo?.is_sauda_checkpoint);
+
   const handleDownload = () => {
+    const payload = isScp ? { ...printingPo, is_sauda_checkpoint: true } : printingPo;
     if (onDownloadPdf) {
-      onDownloadPdf(printingPo);
+      onDownloadPdf(payload);
     } else {
-      downloadPoPdfFile(printingPo);
+      downloadPoPdfFile(payload);
     }
   };
 
@@ -89,8 +95,8 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
           }
 
           @page {
-            size: A5 portrait;
-            margin: 0;
+            size: ${isScp ? 'A4 portrait' : 'A5 portrait'};
+            margin: ${isScp ? '8mm' : '0'};
           }
         }
       `}</style>
@@ -112,14 +118,16 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
         </div>
 
         <div className="flex items-center gap-2">
-          {/* <button
-            onClick={handleDownload}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded shadow flex items-center gap-2 font-bold transition cursor-pointer"
-            title="Download official PDF Document"
-          >
-            <Download className="w-4 h-4" />
-            Download PDF Slip
-          </button> */}
+          {isScp && (
+            <button
+              onClick={handleDownload}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded shadow flex items-center gap-2 font-bold transition cursor-pointer"
+              title="Download official PDF Document"
+            >
+              <Download className="w-4 h-4" />
+              Download PDF Slip
+            </button>
+          )}
 
           <button
             onClick={() => window.print()}
@@ -127,14 +135,23 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
             title="Print Document"
           >
             <Printer className="w-4 h-4" />
-            Print Document (A4 Half Vertical)
+            {isScp ? 'Print Document' : 'Print Document (A4 Half Vertical)'}
           </button>
         </div>
       </div>
 
       {/* Only this section will print */}
       <div className="flex-1 overflow-y-auto p-4 flex justify-center print-content print:p-0 print:overflow-visible">
-        <PoPrintSlip po={printingPo} />
+        {isScp ? (
+          <div
+            className="w-full max-w-[790px] bg-white shadow-2xl p-2 print:shadow-none print:p-0"
+            dangerouslySetInnerHTML={{
+              __html: generateSaudaCheckPointHtmlSlip({ ...printingPo, is_sauda_checkpoint: true })
+            }}
+          />
+        ) : (
+          <PoPrintSlip po={printingPo} />
+        )}
       </div>
 
     </div>

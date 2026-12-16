@@ -118,6 +118,15 @@ function setMaintenanceState(next: Partial<MaintenanceModeState>): MaintenanceMo
 
 
 dotenv.config();
+try {
+  const cwdEnv = path.resolve(process.cwd(), ".env");
+  if (!fs.existsSync(cwdEnv) && typeof __dirname !== "undefined") {
+    const parentEnv = path.resolve(__dirname, "..", ".env");
+    if (fs.existsSync(parentEnv)) {
+      dotenv.config({ path: parentEnv });
+    }
+  }
+} catch (_e) {}
 
 process.on('uncaughtException', (err) => {
   console.error('[Process] Uncaught Exception:', err);
@@ -852,11 +861,15 @@ async function startServer() {
 
   // Send Email Route
   app.post(["/api/send-email", "/Jute-Purchase-Automation/api/send-email"], async (req, res) => {
-    const { to, subject, html, filename, pdfData } = req.body;
+    const { to, cc, subject, html, filename, pdfData } = req.body;
 
     if (!to || !subject || !html) {
       return res.status(400).json({ error: "Missing to, subject, or html body" });
     }
+
+    const ccList = typeof cc === "string"
+      ? cc.split(",").map((email: string) => email.trim()).filter(Boolean)
+      : [];
 
     // 1. HTTP-based Mail API Dispatchers (Bypasses SMTP port blocks completely via HTTPS Port 443)
     let apiSuccess = false;
@@ -868,11 +881,12 @@ async function startServer() {
         if (process.env.RESEND_API_KEY) {
           console.log(`[HTTP API] Sending email via Resend to ${to}...`);
           apiProvider = 'resend';
-          const toList = to.split(',').map((email: string) => email.trim());
+          const toList = to.split(',').map((email: string) => email.trim()).filter(Boolean);
           
           const bodyPayload: any = {
             from: process.env.EMAIL_FROM || "Bally Jute PO Desk <onboarding@resend.dev>",
             to: toList,
+            ...(ccList.length > 0 ? { cc: ccList } : {}),
             subject: subject,
             html: html,
           };
@@ -1061,16 +1075,21 @@ async function startServer() {
       console.log(`Sending email to ${to} for ${subject}...`);
       
       // Try smtp.gmail.com first using environment credentials
-      const smtpUser = process.env.GMAIL_USER || process.env.SMTP_USER || "";
-      const smtpPass = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || "";
+      const emailFromEnv = String(process.env.EMAIL_FROM || "").trim();
+      const extractedFromEmail = emailFromEnv.match(/<([^>]+)>/)?.[1] || (emailFromEnv.includes("@") ? emailFromEnv : "");
+      const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || process.env.EMAIL_USER || extractedFromEmail || "").trim();
+      const smtpPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || process.env.EMAIL_PASS || "").trim();
       if (!smtpUser || !smtpPass) {
-        throw new Error("SMTP credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured in environment.");
+        throw new Error(
+          "SMTP credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured in server environment (.env)."
+        );
       }
+      const ccHeader = ccList.length > 0 ? ccList.join(", ") : undefined;
       try {
         const transporter = nodemailer.createTransport({
           host: process.env.SMTP_HOST || "smtp.gmail.com",
           port: Number(process.env.SMTP_PORT) || 465,
-          secure: true,
+          secure: Number(process.env.SMTP_PORT || 465) === 465,
           auth: {
             user: smtpUser,
             pass: smtpPass,
@@ -1082,6 +1101,7 @@ async function startServer() {
         const info = await transporter.sendMail({
           from: `"Bally Jute PO Desk" <${smtpUser}>`,
           to,
+          ...(ccHeader ? { cc: ccHeader } : {}),
           subject,
           html,
           attachments
@@ -1117,6 +1137,7 @@ async function startServer() {
         const info = await transporter.sendMail({
           from: `"Bally Jute PO Desk" <${smtpUser}>`,
           to,
+          ...(ccHeader ? { cc: ccHeader } : {}),
           subject,
           html,
           attachments
