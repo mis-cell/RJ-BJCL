@@ -96,19 +96,16 @@ const normKey = (v: any): string =>
 const canonicalMrKey = (v: any): string => {
   const s = String(v || '').trim().toUpperCase();
   if (!s || s === '-' || s === 'N/A' || s.startsWith('AR')) return '';
-  const seq = s.match(/(\d+)$/);
+  const base = s.split('/')[0];
+  const seq = base.match(/(\d+)$/);
   return seq ? `MR_${parseInt(seq[1], 10)}` : s;
 };
 
 const formatArrivalNoDisplay = (rawMr: string): { display: string; numericSort: number } => {
   const clean = String(rawMr || '').trim().toUpperCase();
   if (!clean) return { display: '—', numericSort: Number.MAX_SAFE_INTEGER };
-  const mrPrefixed = clean.match(/^MR0*(\d+)$/i);
-  if (mrPrefixed) {
-    const num = parseInt(mrPrefixed[1], 10);
-    return { display: String(num), numericSort: num };
-  }
-  const trailingNum = clean.match(/(\d+)$/);
+  const base = clean.split('/')[0];
+  const trailingNum = base.match(/(\d+)$/);
   return {
     display: clean,
     numericSort: trailingNum ? parseInt(trailingNum[1], 10) : Number.MAX_SAFE_INTEGER
@@ -366,39 +363,48 @@ export function buildArrivalReportMrGroups(input: ArrivalReportBuildInput): Arri
       finalByToken.get(mrNorm) ||
       (arrNorm ? finalByToken.get(arrNorm) : undefined);
 
-    const tempNoCandidate = cleanString(
-      matchedFa?.temporary_arrival_no ||
-        matchedFa?.amad_no ||
-        insp.temporary_arrival_no ||
-        (String(insp.arrival_no || '').toUpperCase().startsWith('AR') ? insp.arrival_no : '')
-    );
+    const arrCandidates = [
+      cleanString(matchedFa?.temporary_arrival_no),
+      cleanString(matchedFa?.amad_no),
+      cleanString(matchedFa?.temp_arrival_no),
+      cleanString(insp.temporary_arrival_no),
+      cleanString(insp.arrival_no)
+    ];
+    const tempNoBeforeAmad =
+      arrCandidates.find(c => c && c.toUpperCase() !== mrNoRaw && !c.toUpperCase().startsWith('MR')) ||
+      arrCandidates.find(c => c && c.toUpperCase() !== mrNoRaw) ||
+      '';
 
     const matchedAmad =
-      (tempNoCandidate ? amadByToken.get(normKey(tempNoCandidate)) : undefined) ||
+      (tempNoBeforeAmad ? amadByToken.get(normKey(tempNoBeforeAmad)) : undefined) ||
       (arrNorm ? amadByToken.get(arrNorm) : undefined) ||
       amadByToken.get(mrNorm) ||
       amadByToken.get(mk);
 
-    // STRICT TEMPORARY ARRIVAL DATE RESOLUTION (never blindly replaced by PO/payment/print date)
+    const tempNoCandidate = (
+      tempNoBeforeAmad ||
+      cleanString(matchedAmad?.temporary_arrival_no) ||
+      cleanString(matchedAmad?.amad_no) ||
+      ''
+    ).toUpperCase();
+
+    // AUTHORITATIVE MILL INSPECTION ARRIVAL DATE (never record created_at / modified_at)
     const rawTempArrivalDate =
-      cleanString(matchedAmad?.date) ||
-      cleanString(matchedAmad?.temporary_arrival_date) ||
-      cleanString(matchedAmad?.arrival_date) ||
-      cleanString(matchedAmad?.amad_date) ||
-      cleanString(matchedFa?.temporary_arrival_date) ||
-      cleanString(insp.temporary_arrival_date) ||
-      cleanString(matchedAmad?.created_at) ||
-      cleanString(matchedFa?.arrival_date) ||
-      cleanString(matchedFa?.date) ||
       cleanString(insp.arrival_date) ||
       cleanString(insp.mr_date) ||
       cleanString(insp.date) ||
-      cleanString(insp.created_at);
+      cleanString(matchedFa?.arrival_date) ||
+      cleanString(matchedFa?.temporary_arrival_date) ||
+      cleanString(matchedFa?.date) ||
+      cleanString(matchedAmad?.date) ||
+      cleanString(matchedAmad?.temporary_arrival_date) ||
+      cleanString(matchedAmad?.arrival_date) ||
+      cleanString(matchedAmad?.amad_date);
 
     const tempArrivalDate = normalizeToISODate(rawTempArrivalDate);
     const tempArrivalDateDisplay = tempArrivalDate ? formatDisplayDate(tempArrivalDate) : '—';
     const millInspectionDate = normalizeToISODate(
-      insp.arrival_date || insp.mr_date || insp.date || insp.unloading_date || insp.created_at || tempArrivalDate
+      insp.arrival_date || insp.mr_date || insp.date || insp.unloading_date || tempArrivalDate
     );
 
     const poNo = cleanPoNumber(
@@ -638,6 +644,7 @@ export function buildArrivalReportMrGroups(input: ArrivalReportBuildInput): Arri
     const searchBlob = [
       arrivalNoDisplay,
       mrNoRaw,
+      tempNoCandidate,
       lorryNo,
       tempArrivalDateDisplay,
       poNo,
@@ -689,11 +696,11 @@ export function buildArrivalReportMrGroups(input: ArrivalReportBuildInput): Arri
     });
   });
 
-  // Default deterministic sort: Temporary Arrival Date ascending, then numeric Arrival No ascending
+  // Default deterministic sort: Arrival Date descending, then MR No ascending within date (matching Mill Inspection)
   return groups.sort((a, b) => {
-    const da = a.tempArrivalDate || '9999-99-99';
-    const db = b.tempArrivalDate || '9999-99-99';
-    if (da !== db) return da.localeCompare(db);
+    const da = a.tempArrivalDate || '0000-00-00';
+    const db = b.tempArrivalDate || '0000-00-00';
+    if (da !== db) return db.localeCompare(da);
     if (a.mrNumericSort !== b.mrNumericSort) return a.mrNumericSort - b.mrNumericSort;
     return a.arrivalNoDisplay.localeCompare(b.arrivalNoDisplay);
   });
@@ -760,7 +767,8 @@ export function filterAndSortArrivalReportMrs(
     if (mrFilter) {
       const m1 = g.arrivalNoDisplay.toUpperCase();
       const m2 = g.mrNoRaw.toUpperCase();
-      if (!m1.includes(mrFilter) && !m2.includes(mrFilter)) return false;
+      const m3 = String(g.tempArrivalNo || '').toUpperCase();
+      if (!m1.includes(mrFilter) && !m2.includes(mrFilter) && !m3.includes(mrFilter)) return false;
     }
 
     if (lorryFilter && !g.lorryNo.toUpperCase().includes(lorryFilter)) return false;
@@ -789,13 +797,14 @@ export function filterAndSortArrivalReportMrs(
     return true;
   });
 
-  const sortBy = filters.sortBy || 'date_asc';
+  const sortBy = filters.sortBy || 'date_desc';
   return filtered.slice().sort((a, b) => {
-    if (sortBy === 'date_desc') {
-      const da = a.tempArrivalDate || '0000-00-00';
-      const db = b.tempArrivalDate || '0000-00-00';
-      if (da !== db) return db.localeCompare(da);
-      return b.mrNumericSort - a.mrNumericSort;
+    if (sortBy === 'date_asc') {
+      const da = a.tempArrivalDate || '9999-99-99';
+      const db = b.tempArrivalDate || '9999-99-99';
+      if (da !== db) return da.localeCompare(db);
+      if (a.mrNumericSort !== b.mrNumericSort) return a.mrNumericSort - b.mrNumericSort;
+      return a.arrivalNoDisplay.localeCompare(b.arrivalNoDisplay);
     }
     if (sortBy === 'mr_asc') {
       if (a.mrNumericSort !== b.mrNumericSort) return a.mrNumericSort - b.mrNumericSort;
@@ -809,10 +818,10 @@ export function filterAndSortArrivalReportMrs(
       if (b.totalWeightMt !== a.totalWeightMt) return b.totalWeightMt - a.totalWeightMt;
       return a.mrNumericSort - b.mrNumericSort;
     }
-    // default 'date_asc'
-    const da = a.tempArrivalDate || '9999-99-99';
-    const db = b.tempArrivalDate || '9999-99-99';
-    if (da !== db) return da.localeCompare(db);
+    // default 'date_desc': latest Arrival Date first, MR ascending within date
+    const da = a.tempArrivalDate || '0000-00-00';
+    const db = b.tempArrivalDate || '0000-00-00';
+    if (da !== db) return db.localeCompare(da);
     if (a.mrNumericSort !== b.mrNumericSort) return a.mrNumericSort - b.mrNumericSort;
     return a.arrivalNoDisplay.localeCompare(b.arrivalNoDisplay);
   });

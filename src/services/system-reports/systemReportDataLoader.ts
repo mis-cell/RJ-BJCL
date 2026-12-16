@@ -3363,9 +3363,42 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       finalPoMT: 0
     };
 
+    // Deduplicate mirrored detail tables per canonical MR:
+    // Mill Inspection writes identical lines to both material_inspection_details and mill_inspection_detail.
+    // Prefer material_inspection_details per MR (preserving ALL genuine rows inside it) and fallback to mill_inspection_detail.
+    const mergedInspDetailsForReports = (() => {
+      const matByMr = new Map<string, any[]>();
+      const matKeys = new Set<string>();
+      const getMrDetailKey = (d: any) =>
+        canonicalMrKey(d?.mr_no || d?.arrival_no) || normKey(d?.mr_no || d?.arrival_no);
+
+      (rawMatInspectionDetails || []).forEach((d: any) => {
+        const mk = getMrDetailKey(d);
+        if (!mk) return;
+        matKeys.add(mk);
+        const list = matByMr.get(mk) || [];
+        list.push(d);
+        matByMr.set(mk, list);
+      });
+
+      const millByMr = new Map<string, any[]>();
+      (rawMillInspDetails || []).forEach((d: any) => {
+        const mk = getMrDetailKey(d);
+        if (!mk || matKeys.has(mk)) return;
+        const list = millByMr.get(mk) || [];
+        list.push(d);
+        millByMr.set(mk, list);
+      });
+
+      return [
+        ...Array.from(matByMr.values()).flat(),
+        ...Array.from(millByMr.values()).flat()
+      ];
+    })();
+
     const arrivalReportMrs = buildArrivalReportMrGroups({
       inspections: inspections || [],
-      inspectionDetails: inspectionDetails || [],
+      inspectionDetails: mergedInspDetailsForReports,
       amad: amad || [],
       finals: finals || [],
       scps: scps || [],
@@ -3380,7 +3413,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
     const moistureReportMrs = buildMoistureReportMrGroups({
       inspections: inspections || [],
-      inspectionDetails: inspectionDetails || [],
+      inspectionDetails: mergedInspDetailsForReports,
       amad: amad || [],
       finals: finals || [],
       scps: scps || [],

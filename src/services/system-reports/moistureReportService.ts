@@ -300,13 +300,17 @@ export function buildMoistureReportMrGroups(input: MoistureReportBuildInput): Mo
       finalByToken.get(mrNorm) ||
       (arrNorm ? finalByToken.get(arrNorm) : undefined);
 
-    const tempNoCandidate = cleanString(
-      (arrNorm && arrNorm !== mrNorm ? insp.arrival_no : '') ||
-        insp.temporary_arrival_no ||
-        matchedFa?.temporary_arrival_no ||
-        matchedFa?.amad_no ||
-        insp.arrival_no
-    ).toUpperCase();
+    const arrCandidates = [
+      cleanString(matchedFa?.temporary_arrival_no),
+      cleanString(matchedFa?.amad_no),
+      cleanString(matchedFa?.temp_arrival_no),
+      cleanString(insp.temporary_arrival_no),
+      cleanString(insp.arrival_no)
+    ];
+    const tempNoCandidate =
+      arrCandidates.find(c => c && c.toUpperCase() !== mrNoRaw && !c.toUpperCase().startsWith('MR')) ||
+      arrCandidates.find(c => c && c.toUpperCase() !== mrNoRaw) ||
+      '';
 
     const matchedAmad =
       (tempNoCandidate ? amadByToken.get(normKey(tempNoCandidate)) : undefined) ||
@@ -315,35 +319,35 @@ export function buildMoistureReportMrGroups(input: MoistureReportBuildInput): Mo
       amadByToken.get(mk);
 
     const arrivalNoDisplay =
-      cleanString(
-        matchedAmad?.temporary_arrival_no ||
-          matchedAmad?.amad_no ||
-          matchedFa?.temporary_arrival_no ||
-          matchedFa?.amad_no ||
-          tempNoCandidate
+      (
+        tempNoCandidate ||
+        cleanString(matchedAmad?.temporary_arrival_no) ||
+        cleanString(matchedAmad?.amad_no) ||
+        ''
       ).toUpperCase() || '—';
 
-    // MR Date (Frontend Field: Arrival Date / mr_date on Mill Inspection header)
+    // MR Date (never created_at)
     const mrDate = normalizeToISODate(
       cleanString(insp.mr_date) ||
         cleanString(insp.date) ||
+        cleanString(insp.arrival_date) ||
         cleanString(matchedFa?.arrival_date) ||
         cleanString(matchedFa?.date) ||
-        cleanString(insp.unloading_date) ||
-        cleanString(insp.created_at) ||
-        cleanString(insp.arrival_date)
+        cleanString(insp.unloading_date)
     );
     const mrDateDisplay = mrDate ? formatDisplayDate(mrDate) : '—';
 
-    // Arrival Date (Frontend Field: Arrival Date / arrival_date on Mill Inspection & Temporary Arrival Date)
+    // Authoritative Mill Inspection Arrival Date (never created_at)
     const arrivalDate = normalizeToISODate(
       cleanString(insp.arrival_date) ||
-        cleanString(matchedAmad?.date) ||
-        cleanString(matchedAmad?.temporary_arrival_date) ||
-        cleanString(matchedAmad?.arrival_date) ||
+        cleanString(insp.mr_date) ||
+        cleanString(insp.date) ||
+        cleanString(matchedFa?.arrival_date) ||
         cleanString(matchedFa?.temporary_arrival_date) ||
         cleanString(matchedFa?.date) ||
-        cleanString(insp.mr_date)
+        cleanString(matchedAmad?.date) ||
+        cleanString(matchedAmad?.temporary_arrival_date) ||
+        cleanString(matchedAmad?.arrival_date)
     );
     const arrivalDateDisplay = arrivalDate ? formatDisplayDate(arrivalDate) : mrDateDisplay;
 
@@ -550,7 +554,7 @@ export function buildMoistureReportMrGroups(input: MoistureReportBuildInput): Mo
     const uniqueAreas = Array.from(new Set(detailLines.map(d => d.area).filter(a => a && a !== '—')));
     const uniqueGrades = Array.from(new Set(detailLines.map(d => d.grade).filter(g => g && g !== '—')));
 
-    const effectiveDate = mrDate || arrivalDate;
+    const effectiveDate = arrivalDate || mrDate;
     const month = getYearMonth(effectiveDate);
     const financialYear = getFinancialYear(effectiveDate);
 
@@ -595,10 +599,10 @@ export function buildMoistureReportMrGroups(input: MoistureReportBuildInput): Mo
     });
   });
 
-  // Default chronological order: newest MR Date first, then MR No ascending within date
+  // Default chronological order: newest Arrival Date first, then MR No ascending within date
   return groups.sort((a, b) => {
-    const da = a.mrDate || a.arrivalDate || '0000-00-00';
-    const db = b.mrDate || b.arrivalDate || '0000-00-00';
+    const da = a.arrivalDate || a.mrDate || '0000-00-00';
+    const db = b.arrivalDate || b.mrDate || '0000-00-00';
     if (da !== db) return db.localeCompare(da);
     if (a.mrNumericSort !== b.mrNumericSort) return a.mrNumericSort - b.mrNumericSort;
     return a.mrNoDisplay.localeCompare(b.mrNoDisplay);
@@ -641,7 +645,7 @@ export function filterAndSortMoistureReportMrs(
   const brokerFilter = String(filters.broker || '').trim().toUpperCase();
   const areaFilter = String(filters.area || '').trim().toUpperCase();
   const gradeFilter = String(filters.grade || '').trim().toUpperCase();
-  const dateBy = filters.dateBy === 'arrival' ? 'arrival' : 'mr';
+  const dateBy = filters.dateBy === 'mr' ? 'mr' : 'arrival';
   const dateFrom = normalizeToISODate(filters.dateFrom || '');
   const dateTo = normalizeToISODate(filters.dateTo || '');
 
@@ -669,8 +673,8 @@ export function filterAndSortMoistureReportMrs(
   const sortBy = filters.sortBy || 'date_desc';
   return filtered.slice().sort((a, b) => {
     if (sortBy === 'date_asc') {
-      const da = a.mrDate || a.arrivalDate || '9999-99-99';
-      const db = b.mrDate || b.arrivalDate || '9999-99-99';
+      const da = a.arrivalDate || a.mrDate || '9999-99-99';
+      const db = b.arrivalDate || b.mrDate || '9999-99-99';
       if (da !== db) return da.localeCompare(db);
       return a.mrNumericSort - b.mrNumericSort;
     }
@@ -698,9 +702,9 @@ export function filterAndSortMoistureReportMrs(
       if (b.totalFinalWtMt !== a.totalFinalWtMt) return b.totalFinalWtMt - a.totalFinalWtMt;
       return a.mrNumericSort - b.mrNumericSort;
     }
-    // default date_desc
-    const da = a.mrDate || a.arrivalDate || '0000-00-00';
-    const db = b.mrDate || b.arrivalDate || '0000-00-00';
+    // default date_desc (Arrival Date descending, MR ascending within date)
+    const da = a.arrivalDate || a.mrDate || '0000-00-00';
+    const db = b.arrivalDate || b.mrDate || '0000-00-00';
     if (da !== db) return db.localeCompare(da);
     return a.mrNumericSort - b.mrNumericSort;
   });

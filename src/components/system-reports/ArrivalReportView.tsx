@@ -62,7 +62,7 @@ const mapGlobalToArrival = (g: ReportFilterCriteria): ArrivalReportFilterCriteri
   supplier: g.supplier || undefined,
   agency: g.agency || undefined,
   grade: g.grade || undefined,
-  sortBy: 'date_asc'
+  sortBy: 'date_desc'
 });
 
 export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
@@ -115,14 +115,14 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
         lorryNo: prev.lorryNo,
         marks: prev.marks,
         unit: prev.unit,
-        sortBy: prev.sortBy || 'date_asc'
+        sortBy: prev.sortBy || 'date_desc'
       }));
       setAppliedFilters(prev => ({
         ...mapped,
         lorryNo: prev.lorryNo,
         marks: prev.marks,
         unit: prev.unit,
-        sortBy: prev.sortBy || 'date_asc'
+        sortBy: prev.sortBy || 'date_desc'
       }));
       setCurrentPage(1);
     }
@@ -171,7 +171,7 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
       marks: draftFilters.marks || undefined,
       grade: draftFilters.grade || undefined,
       unit: draftFilters.unit || undefined,
-      sortBy: draftFilters.sortBy || 'date_asc'
+      sortBy: draftFilters.sortBy || 'date_desc'
     };
 
     setAppliedFilters(cleaned);
@@ -195,7 +195,7 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
   }, [draftFilters, globalFilters, onSyncGlobalFilters]);
 
   const handleResetFilters = useCallback(() => {
-    const empty: ArrivalReportFilterCriteria = { sortBy: 'date_asc' };
+    const empty: ArrivalReportFilterCriteria = { sortBy: 'date_desc' };
     setDraftFilters(empty);
     setAppliedFilters(empty);
     setCurrentPage(1);
@@ -356,7 +356,7 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
                 Arrival Report Filters
               </span>
               <span className="text-[11px] text-[#64748B]">
-                (Date filters strictly apply on Temporary Arrival Date)
+                (Date filters apply strictly on Mill Inspection Arrival Date)
               </span>
               {activeFilterCount > 0 && (
                 <span className="px-2 py-0.5 rounded bg-[#FDE7E6] text-[#D94B5A] text-[10px] font-bold">
@@ -629,7 +629,7 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
                   Sort Order
                 </label>
                 <select
-                  value={draftFilters.sortBy || 'date_asc'}
+                  value={draftFilters.sortBy || 'date_desc'}
                   onChange={e =>
                     setDraftFilters(p => ({
                       ...p,
@@ -638,11 +638,11 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
                   }
                   className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-white text-[#111111]"
                 >
-                  <option value="date_asc">Temp Arrival Date ↑, MR ↑</option>
-                  <option value="date_desc">Temp Arrival Date ↓, MR ↓</option>
-                  <option value="mr_asc">Arrival No. ↑</option>
-                  <option value="mr_desc">Arrival No. ↓</option>
-                  <option value="wt_desc">Receipt Wt. ↓</option>
+                  <option value="date_desc">Arrival Date ↓, MR ↑</option>
+                  <option value="date_asc">Arrival Date ↑, MR ↑</option>
+                  <option value="mr_asc">MR Number ↑</option>
+                  <option value="mr_desc">MR Number ↓</option>
+                  <option value="wt_desc">Final Receipt Wt. ↓</option>
                 </select>
               </div>
             </div>
@@ -714,12 +714,12 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
         <div className="px-4 py-3 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FFFDFC]">
           <div>
             <div className="text-xs font-extrabold uppercase tracking-wider text-[#102A43]">
-              BALLY JUTE COMPANY LIMITED — RAW JUTE ARRIVAL REPORT
+              BALLY JUTE COMPANY LIMITED — RAW JUTE ARRIVAL REPORT (MR-WISE)
             </div>
             <div className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
-              Showing {formatCount(startItem)}–{formatCount(endItem)} of {formatCount(filteredMrs.length)} MR Groups
+              Showing {formatCount(startItem)}–{formatCount(endItem)} of {formatCount(filteredMrs.length)} Unique MRs
               {appliedFilters.dateFrom || appliedFilters.dateTo
-                ? ` · Temp Arrival Date: ${appliedFilters.dateFrom ? formatDisplayDate(appliedFilters.dateFrom) : 'Start'} to ${appliedFilters.dateTo ? formatDisplayDate(appliedFilters.dateTo) : 'Latest'}`
+                ? ` · Arrival Date: ${appliedFilters.dateFrom ? formatDisplayDate(appliedFilters.dateFrom) : 'Start'} to ${appliedFilters.dateTo ? formatDisplayDate(appliedFilters.dateTo) : 'Latest'}`
                 : ' · All Dates'}
             </div>
           </div>
@@ -761,208 +761,133 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
           </div>
         </div>
 
-        {/* Strict 9-Column MR-Grouped Table */}
+        {/* MR-Wise Summary Dashboard Table (One Row Per Unique MR; Detailed lines preserved in Print/PDF/Excel) */}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="bg-[#EDEDED] border-b border-[#CBD5E1] text-[#111827]">
-                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[72px] align-top">
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[112px]">
+                  MR Number
+                </th>
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[112px]">
                   Arrival No.
                 </th>
-                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[130px] align-top">
-                  <div>Lorry Number</div>
-                  <div className="text-[11px] font-semibold text-[#475569]">Arrival Date</div>
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[108px]">
+                  Arrival Date
                 </th>
-                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[92px] align-top">
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[124px]">
+                  Lorry Number
+                </th>
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[145px]">
                   P.O. No.
                 </th>
-                <th className="py-2.5 px-3 text-left font-bold min-w-[200px] align-top">
-                  <div>Broker Name</div>
-                  <div className="text-[11px] font-semibold text-[#475569]">Supplier Name</div>
+                <th className="py-2.5 px-3 text-left font-bold min-w-[175px]">
+                  Broker Name
                 </th>
-                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[135px] align-top">
-                  Agency
+                <th className="py-2.5 px-3 text-left font-bold min-w-[205px]">
+                  Supplier Name
                 </th>
-                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[110px] align-top">
-                  Marks
-                </th>
-                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[125px] align-top">
-                  <div>Stock Grade</div>
-                  <div className="text-[11px] font-semibold text-[#475569]">Receipt Wt.</div>
-                </th>
-                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[76px] align-top">
-                  Qty
-                </th>
-                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[76px] align-top">
-                  Unit
+                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[150px]">
+                  Final Receipt Wt. (MT)
                 </th>
               </tr>
             </thead>
 
-            {paginatedMrs.length === 0 ? (
-              <tbody>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {paginatedMrs.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 px-4 text-center text-sm text-[#64748B]">
+                  <td colSpan={8} className="py-12 px-4 text-center text-sm text-[#64748B]">
                     No Mill Inspection arrival records match the applied filters.
                   </td>
                 </tr>
-              </tbody>
-            ) : (
-              paginatedMrs.map((mr, groupIdx) => {
-                const bgClass = groupIdx % 2 === 1 ? 'bg-[#FFFDFC]' : 'bg-white';
-                return (
-                  <tbody
-                    key={mr.mrKey}
-                    className={`${bgClass} border-b-2 border-[#CBD5E1]`}
-                  >
-                    {mr.details.map((d, dIdx) => {
-                      const isFirst = dIdx === 0;
-                      const agencyText = mr.hasCommonAgency
-                        ? (isFirst ? mr.commonAgency : '')
-                        : (d.agency || '—');
+              ) : (
+                paginatedMrs.map((mr, rowIdx) => {
+                  const normalizeParty = (s?: string) =>
+                    String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
+                  const brokerCandidate =
+                    mr.brokerName || (mr.individualBroker === 'Direct' ? 'DIRECT' : '');
+                  const isIdenticalParty = Boolean(
+                    brokerCandidate &&
+                      mr.supplierName &&
+                      normalizeParty(brokerCandidate) === normalizeParty(mr.supplierName)
+                  );
+                  const brokerDisplay = isIdenticalParty ? '—' : brokerCandidate || '—';
+                  const supplierDisplay = mr.supplierName || (isIdenticalParty ? brokerCandidate : '—');
+                  const bgClass = rowIdx % 2 === 1 ? 'bg-[#FFFDFC]' : 'bg-white';
 
-                      return (
-                        <tr
-                          key={`${mr.mrKey}_${d.srlNo}_${dIdx}`}
-                          className="hover:bg-[#FFF5F5] transition-colors"
+                  return (
+                    <tr
+                      key={mr.mrKey}
+                      className={`${bgClass} hover:bg-[#FFF5F5] transition-colors`}
+                    >
+                      {/* 1. MR Number */}
+                      <td className="py-2.5 px-3 font-bold text-[#102A43] tabular-nums whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openMrDrillDown(mr)}
+                          className="text-[#D94B5A] hover:underline font-bold cursor-pointer"
+                          title={`Inspect MR ${mr.mrNoRaw}`}
                         >
-                          {/* 1. Arrival No. (only on first line of MR) */}
-                          <td className="py-2 px-3 align-top font-bold text-[#102A43] tabular-nums whitespace-nowrap">
-                            {isFirst ? (
-                              <button
-                                type="button"
-                                onClick={() => openMrDrillDown(mr)}
-                                className="text-[#D94B5A] hover:underline font-bold cursor-pointer"
-                                title={`Inspect MR ${mr.mrNoRaw}`}
-                              >
-                                {mr.arrivalNoDisplay}
-                              </button>
-                            ) : null}
-                          </td>
-
-                          {/* 2. Lorry Number / Arrival Date (only on first line of MR) */}
-                          <td className="py-2 px-3 align-top whitespace-nowrap tabular-nums">
-                            {isFirst ? (
-                              <>
-                                <div className="font-semibold text-[#111827]">{mr.lorryNo}</div>
-                                <div className="text-[11px] text-[#475569] mt-0.5">
-                                  {mr.tempArrivalDateDisplay}
-                                </div>
-                              </>
-                            ) : null}
-                          </td>
-
-                          {/* 3. P.O. No. (only on first line of MR) */}
-                          <td className="py-2 px-3 align-top whitespace-nowrap">
-                            {isFirst ? (
-                              mr.poNo && mr.poNo !== '—' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openPoDrillDown(mr.poNo)}
-                                  className="text-[#1D4ED8] hover:underline font-semibold cursor-pointer"
-                                  title={`Trace PO ${mr.poNo}`}
-                                >
-                                  {mr.poNo}
-                                </button>
-                              ) : (
-                                <span className="text-[#64748B]">—</span>
-                              )
-                            ) : null}
-                          </td>
-
-                          {/* 4. Broker Name / Supplier Name (conditional, only on first line of MR) */}
-                          <td className="py-2 px-3 align-top">
-                            {isFirst ? (
-                              mr.brokerSupplierLines.length > 0 ? (
-                                <div className="space-y-0.5 leading-snug">
-                                  {mr.brokerSupplierLines.map((line, lIdx) => (
-                                    <div
-                                      key={lIdx}
-                                      className={
-                                        lIdx === 0
-                                          ? 'font-semibold text-[#111827] break-words'
-                                          : 'text-[11px] text-[#475569] break-words'
-                                      }
-                                    >
-                                      {line}
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-[#64748B]">—</span>
-                              )
-                            ) : null}
-                          </td>
-
-                          {/* 5. Agency (once at MR header if common, or per line if mixed) */}
-                          <td className="py-2 px-3 align-top font-medium text-[#111827] whitespace-nowrap">
-                            {agencyText}
-                          </td>
-
-                          {/* 6. Marks */}
-                          <td className="py-2 px-3 align-top text-[#111827] whitespace-nowrap">
-                            {d.marks}
-                          </td>
-
-                          {/* 7. Stock Grade / Receipt Wt. */}
-                          <td className="py-2 px-3 align-top text-right tabular-nums whitespace-nowrap">
-                            <div className="font-bold text-[#111827]">{d.stockGradeName}</div>
-                            <div className="text-[11px] text-[#334155] mt-0.5">
-                              {formatQuantityMT(d.finalReceiptWtMt)}
-                            </div>
-                          </td>
-
-                          {/* 8. Qty */}
-                          <td className="py-2 px-3 align-top text-right font-semibold text-[#111827] tabular-nums whitespace-nowrap">
-                            {d.quantity === null || d.quantity === undefined ? '—' : formatCount(d.quantity)}
-                          </td>
-
-                          {/* 9. Unit (never clipped) */}
-                          <td className="py-2 px-3 align-top text-left font-medium text-[#334155] whitespace-nowrap">
-                            {d.unit}
-                          </td>
-                        </tr>
-                      );
-                    })}
-
-                    {/* MR Subtotal Row */}
-                    <tr className="bg-[#FAFAFA]">
-                      <td colSpan={4} className="py-1.5 px-3" />
-                      <td
-                        colSpan={2}
-                        className="py-1.5 px-3 text-left font-bold text-[#111827] border-t border-b border-[#CBD5E1] whitespace-nowrap"
-                      >
-                        Total Arr. Wt. | Total Qty:
+                          {mr.mrNoRaw}
+                        </button>
                       </td>
-                      <td className="py-1.5 px-3 text-right font-extrabold text-[#102A43] border-t border-b border-[#CBD5E1] tabular-nums whitespace-nowrap">
-                        {formatQuantityMT(mr.totalWeightMt)} MT
+
+                      {/* 2. Arrival No. (AR...) */}
+                      <td className="py-2.5 px-3 font-semibold text-[#111827] tabular-nums whitespace-nowrap">
+                        {mr.tempArrivalNo || '—'}
                       </td>
-                      <td className="py-1.5 px-3 text-right font-extrabold text-[#102A43] border-t border-b border-[#CBD5E1] tabular-nums whitespace-nowrap">
-                        {mr.subtotalQtyDisplay}
+
+                      {/* 3. Arrival Date */}
+                      <td className="py-2.5 px-3 text-[#334155] tabular-nums whitespace-nowrap">
+                        {mr.tempArrivalDateDisplay}
                       </td>
-                      <td className="py-1.5 px-3 border-t border-b border-[#CBD5E1]" />
+
+                      {/* 4. Lorry Number */}
+                      <td className="py-2.5 px-3 font-semibold text-[#111827] tabular-nums whitespace-nowrap">
+                        {mr.lorryNo}
+                      </td>
+
+                      {/* 5. P.O. No. */}
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {mr.poNo && mr.poNo !== '—' ? (
+                          <button
+                            type="button"
+                            onClick={() => openPoDrillDown(mr.poNo)}
+                            className="text-[#1D4ED8] hover:underline font-semibold cursor-pointer"
+                            title={`Trace PO ${mr.poNo}`}
+                          >
+                            {mr.poNo}
+                          </button>
+                        ) : (
+                          <span className="text-[#64748B]">—</span>
+                        )}
+                      </td>
+
+                      {/* 6. Broker Name (omitted if identical to Supplier Name) */}
+                      <td className="py-2.5 px-3 text-[#334155] font-medium break-words">
+                        {brokerDisplay}
+                      </td>
+
+                      {/* 7. Supplier Name */}
+                      <td className="py-2.5 px-3 text-[#111827] font-semibold break-words">
+                        {supplierDisplay}
+                      </td>
+
+                      {/* 8. Final Receipt Wt. (MT) */}
+                      <td className="py-2.5 px-3 text-right font-extrabold text-[#102A43] tabular-nums whitespace-nowrap">
+                        {formatQuantityMT(mr.totalWeightMt)}
+                      </td>
                     </tr>
-
-                    {/* MR Remarks Row (only if present) */}
-                    {mr.remarks && (
-                      <tr>
-                        <td colSpan={3} className="py-1.5 px-3" />
-                        <td colSpan={6} className="py-1.5 px-3 text-[11px] text-[#334155] leading-snug">
-                          <span className="font-bold text-[#111827]">Remarks: </span>
-                          <span>{mr.remarks}</span>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                );
-              })
-            )}
+                  );
+                })
+              )}
+            </tbody>
 
             {/* Grand Total Footer across FULL Filtered Dataset */}
             {filteredMrs.length > 0 && (
               <tfoot>
                 <tr className="bg-[#FDE7E6] border-t-2 border-[#D94B5A] text-[#102A43]">
-                  <td colSpan={6} className="py-2.5 px-3 font-extrabold text-xs uppercase tracking-wide">
+                  <td colSpan={7} className="py-2.5 px-3 font-extrabold text-xs uppercase tracking-wide">
                     GRAND TOTAL ({formatCount(totals.totalArrivals)} Unique MRs &nbsp;|&nbsp;{' '}
                     {formatCount(totals.totalLorries)} Lorries
                     {totals.looseWeightMt > 0
@@ -973,10 +898,6 @@ export const ArrivalReportView: React.FC<ArrivalReportViewProps> = ({
                   <td className="py-2.5 px-3 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
                     {formatQuantityMT(totals.totalWeightMt)} MT
                   </td>
-                  <td className="py-2.5 px-3 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
-                    {totals.grandTotalQtyDisplay}
-                  </td>
-                  <td className="py-2.5 px-3" />
                 </tr>
               </tfoot>
             )}
