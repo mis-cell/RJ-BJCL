@@ -309,6 +309,7 @@ export default function PurchaseOrder({
     return (
       <PurchaseOrderPrintPortal
         printingPo={printingPo}
+        isSaudaCheckPoint={isTempPo}
         onClose={() => setPrintingPo(null)}
         onDownloadPdf={handleDownloadPoPdf}
       />

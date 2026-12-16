@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Mail,
@@ -6,11 +6,11 @@ import {
   Send,
   FileText,
   Paperclip,
-  CheckCircle2,
   AlertCircle,
   Loader2,
   Eye,
-  Plus
+  Plus,
+  Download
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -45,15 +45,63 @@ export const PoEmailPreviewModal: React.FC<PoEmailPreviewModalProps> = ({
   onClose,
   onSend
 }) => {
-  if (!emailPreview) return null;
-
-  const [to, setTo] = useState(emailPreview.recipientTo || '');
-  const [cc, setCc] = useState(emailPreview.recipientCc || '');
-  const [subject, setSubject] = useState(emailPreview.subject || '');
+  const [to, setTo] = useState(emailPreview?.recipientTo || '');
+  const [cc, setCc] = useState(emailPreview?.recipientCc || '');
+  const [subject, setSubject] = useState(emailPreview?.subject || '');
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [showCc, setShowCc] = useState(Boolean(emailPreview.recipientCc));
-  const [viewTab, setViewTab] = useState<'preview' | 'html'>('preview');
+  const [showCc, setShowCc] = useState(Boolean(emailPreview?.recipientCc));
+  const [viewTab, setViewTab] = useState<'preview' | 'attachment'>('preview');
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!emailPreview) return;
+    setTo(emailPreview.recipientTo || '');
+    setCc(emailPreview.recipientCc || '');
+    setSubject(emailPreview.subject || '');
+    setShowCc(Boolean(emailPreview.recipientCc));
+    setSendError(null);
+    setViewTab('preview');
+  }, [emailPreview]);
+
+  useEffect(() => {
+    if (!emailPreview?.pdfBase64) {
+      setPdfBlobUrl(null);
+      return;
+    }
+    let objectUrl: string | null = null;
+    try {
+      const byteChars = atob(emailPreview.pdfBase64);
+      const byteNumbers = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+      }
+      const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+      objectUrl = URL.createObjectURL(blob);
+      setPdfBlobUrl(objectUrl);
+    } catch (err) {
+      console.error('Failed to decode PDF attachment for preview:', err);
+      setPdfBlobUrl(null);
+    }
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [emailPreview?.pdfBase64]);
+
+  if (!emailPreview) return null;
+
+  const attachmentName =
+    emailPreview.filename || `Purchase_Order_${emailPreview.poHeader.po_no || 'Document'}.pdf`;
+
+  const handleDownloadAttachment = () => {
+    if (!pdfBlobUrl) return;
+    const a = document.createElement('a');
+    a.href = pdfBlobUrl;
+    a.download = attachmentName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
 
   const handleAddEmailChip = (emailToAdd: string) => {
     if (!emailToAdd) return;
@@ -89,7 +137,7 @@ export const PoEmailPreviewModal: React.FC<PoEmailPreviewModalProps> = ({
         subject: subject.trim() || `📋 Purchase Order #${emailPreview.poHeader.po_no || ''}`,
         html: emailPreview.emailHtml,
         pdfData: emailPreview.pdfBase64,
-        filename: emailPreview.filename || `Purchase_Order_${emailPreview.poHeader.po_no || 'Document'}.pdf`,
+        filename: attachmentName,
         poNo: String(emailPreview.poHeader.po_no || '')
       });
 
@@ -259,18 +307,41 @@ export const PoEmailPreviewModal: React.FC<PoEmailPreviewModalProps> = ({
               />
             </div>
 
-            {/* Attachments Banner */}
-            <div className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 text-xs">
+            {/* Attachments Banner with Preview & Download */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 text-xs">
               <div className="flex items-center gap-2 text-slate-700">
                 <Paperclip className="w-3.5 h-3.5 text-indigo-600" />
                 <span className="font-bold">Attachment:</span>
                 <span className="font-mono text-indigo-900 font-semibold">
-                  {emailPreview.filename || `Purchase_Order_${emailPreview.poHeader.po_no}.pdf`}
+                  {attachmentName}
                 </span>
               </div>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Auto-Attached (PDF Slip)
-              </span>
+              <div className="flex items-center gap-1.5">
+                {pdfBlobUrl && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setViewTab(viewTab === 'attachment' ? 'preview' : 'attachment')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>{viewTab === 'attachment' ? 'View Email Body' : 'View Attachment'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadAttachment}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold bg-white text-slate-700 hover:bg-slate-100 border border-slate-300 transition-colors cursor-pointer"
+                      title="Download Attached PDF"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Download</span>
+                    </button>
+                  </>
+                )}
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                  Auto-Attached (PDF Slip)
+                </span>
+              </div>
             </div>
           </div>
 
@@ -278,15 +349,24 @@ export const PoEmailPreviewModal: React.FC<PoEmailPreviewModalProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
             <div className="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                <Eye className="w-4 h-4 text-indigo-600" />
-                <span>Live Email Body Preview</span>
+                {viewTab === 'attachment' ? (
+                  <>
+                    <FileText className="w-4 h-4 text-indigo-600" />
+                    <span>PDF Attachment Preview — {attachmentName}</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4 text-indigo-600" />
+                    <span>Live Email Body Preview</span>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setViewTab('preview')}
                   className={cn(
-                    "px-2.5 py-1 text-[10px] font-extrabold rounded-md transition-colors",
+                    "px-2.5 py-1 text-[10px] font-extrabold rounded-md transition-colors cursor-pointer",
                     viewTab === 'preview'
                       ? "bg-white text-indigo-700 shadow-xs border border-slate-200"
                       : "text-slate-500 hover:text-slate-700"
@@ -294,16 +374,39 @@ export const PoEmailPreviewModal: React.FC<PoEmailPreviewModalProps> = ({
                 >
                   Visual Preview
                 </button>
+                {pdfBlobUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setViewTab('attachment')}
+                    className={cn(
+                      "px-2.5 py-1 text-[10px] font-extrabold rounded-md transition-colors cursor-pointer inline-flex items-center gap-1",
+                      viewTab === 'attachment'
+                        ? "bg-white text-indigo-700 shadow-xs border border-slate-200"
+                        : "text-slate-500 hover:text-slate-700"
+                    )}
+                  >
+                    <Paperclip className="w-3 h-3" />
+                    <span>Attachment PDF</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="p-1 min-h-[280px] max-h-[380px] overflow-y-auto bg-slate-100">
-              <iframe
-                title="Email Content Preview"
-                srcDoc={emailPreview.emailHtml}
-                className="w-full min-h-[360px] bg-white rounded border border-slate-200"
-                sandbox="allow-same-origin"
-              />
+            <div className="p-1 min-h-[320px] max-h-[420px] overflow-y-auto bg-slate-100">
+              {viewTab === 'attachment' && pdfBlobUrl ? (
+                <iframe
+                  title="Attached PDF Preview"
+                  src={pdfBlobUrl}
+                  className="w-full h-[400px] bg-white rounded border border-slate-200"
+                />
+              ) : (
+                <iframe
+                  title="Email Content Preview"
+                  srcDoc={emailPreview.emailHtml}
+                  className="w-full min-h-[380px] bg-white rounded border border-slate-200"
+                  sandbox="allow-same-origin"
+                />
+              )}
             </div>
           </div>
         </div>
