@@ -36,6 +36,15 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
     <div className="fixed inset-0 z-[200] bg-[#525659] flex flex-col print:bg-white print:static print:z-auto print-modal">
 
       <style>{`
+        .sauda-slip-print-wrapper table.clean-print-table {
+          border-collapse: collapse !important;
+          width: 100%;
+          background-color: #ffffff;
+        }
+        .sauda-slip-print-wrapper table.clean-print-table th {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
         @media print {
 
           /* Hide everything initially */
@@ -144,7 +153,7 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
       <div className="flex-1 overflow-y-auto p-4 flex justify-center print-content print:p-0 print:overflow-visible">
         {isScp ? (
           <div
-            className="w-full max-w-[790px] bg-white shadow-2xl p-2 print:shadow-none print:p-0"
+            className="sauda-slip-print-wrapper w-full max-w-[820px] bg-white shadow-2xl p-4 print:shadow-none print:p-0 print:max-w-none"
             dangerouslySetInnerHTML={{
               __html: generateSaudaCheckPointHtmlSlip({ ...printingPo, is_sauda_checkpoint: true })
             }}

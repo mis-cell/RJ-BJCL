@@ -199,48 +199,48 @@ export const generateSaudaCheckPointHtmlSlip = (po: any): string => {
   const detailRowsHtml =
     s.rows.length === 0
       ? `
-        <tr style="height: 28px;">
-          <td style="border: 1px solid #000; text-align: center; padding: 5px; font-size: 11px;">1</td>
-          <td style="border: 1px solid #000; padding: 5px; font-size: 11px;">2026-27</td>
-          <td style="border: 1px solid #000; padding: 5px; font-size: 11px;">${escapeHtml(s.agencyDisplay)}</td>
-          <td style="border: 1px solid #000; padding: 5px; font-size: 11px;">${escapeHtml(s.markaDisplay)}</td>
-          <td style="border: 1px solid #000; padding: 5px; font-size: 11px; font-weight: bold;">—</td>
-          <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">0</td>
-          <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">0.00 MT</td>
-          <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">&#8377;0</td>
-          <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">&#8377;0</td>
-          <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px; font-weight: bold;">&#8377;0</td>
+        <tr style="height: 26px; background-color: #ffffff;">
+          <td style="border: 1px solid #000; text-align: center; padding: 4px; font-size: 11px;">1</td>
+          <td style="border: 1px solid #000; padding: 4px; font-size: 11px; white-space: nowrap;">2026-27</td>
+          <td style="border: 1px solid #000; padding: 4px; font-size: 11px;">${escapeHtml(s.agencyDisplay)}</td>
+          <td style="border: 1px solid #000; padding: 4px; font-size: 11px;">${escapeHtml(s.markaDisplay)}</td>
+          <td style="border: 1px solid #000; padding: 4px; font-size: 11px; font-weight: bold;">—</td>
+          <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">0</td>
+          <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">0.00 MT</td>
+          <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">&#8377;0</td>
+          <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">&#8377;0</td>
+          <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold; white-space: nowrap;">&#8377;0</td>
         </tr>
       `
       : s.rows
           .map((q, idx) => {
             const isFirst = idx === 0;
             const agencyCell = isFirst
-              ? `<td rowspan="${rowCount}" style="border: 1px solid #000; padding: 6px 5px; font-size: 11px; vertical-align: top;">${escapeHtml(s.agencyDisplay)}</td>`
+              ? `<td rowspan="${rowCount}" style="border: 1px solid #000; padding: 5px 4px; font-size: 11px; vertical-align: top;">${escapeHtml(s.agencyDisplay)}</td>`
               : '';
             const markaCell = isFirst
-              ? `<td rowspan="${rowCount}" style="border: 1px solid #000; padding: 6px 5px; font-size: 11px; vertical-align: top;">${escapeHtml(s.markaDisplay)}</td>`
+              ? `<td rowspan="${rowCount}" style="border: 1px solid #000; padding: 5px 4px; font-size: 11px; vertical-align: top;">${escapeHtml(s.markaDisplay)}</td>`
               : '';
 
             return `
-              <tr style="height: 28px;">
-                <td style="border: 1px solid #000; text-align: center; padding: 5px; font-size: 11px;">${q.sl}</td>
-                <td style="border: 1px solid #000; padding: 5px; font-size: 11px;">${escapeHtml(q.crop)}</td>
+              <tr style="height: 26px; background-color: #ffffff;">
+                <td style="border: 1px solid #000; text-align: center; padding: 4px; font-size: 11px;">${q.sl}</td>
+                <td style="border: 1px solid #000; padding: 4px; font-size: 11px; white-space: nowrap;">${escapeHtml(q.crop)}</td>
                 ${agencyCell}
                 ${markaCell}
-                <td style="border: 1px solid #000; padding: 5px; font-size: 11px; font-weight: bold;">${escapeHtml(q.grade)}</td>
-                <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">${q.qty.toLocaleString('en-IN')}</td>
-                <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">${q.weight.toFixed(2)} MT</td>
-                <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">&#8377;${q.premium.toLocaleString('en-IN')}</td>
-                <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px;">&#8377;${q.rate.toLocaleString('en-IN')}</td>
-                <td style="border: 1px solid #000; text-align: right; padding: 5px; font-size: 11px; font-weight: bold;">&#8377;${q.total.toLocaleString('en-IN')}</td>
+                <td style="border: 1px solid #000; padding: 4px; font-size: 11px; font-weight: bold;">${escapeHtml(q.grade)}</td>
+                <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">${q.qty.toLocaleString('en-IN')}</td>
+                <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">${q.weight.toFixed(2)} MT</td>
+                <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">&#8377;${q.premium.toLocaleString('en-IN')}</td>
+                <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; white-space: nowrap;">&#8377;${q.rate.toLocaleString('en-IN')}</td>
+                <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold; white-space: nowrap;">&#8377;${q.total.toLocaleString('en-IN')}</td>
               </tr>
             `;
           })
           .join('');
 
   return `
-    <div style="font-family: 'Courier New', Courier, monospace; max-width: 780px; margin: 0 auto; border: 2px solid #000; padding: 20px; background-color: #ffffff; color: #111; box-sizing: border-box;">
+    <div style="font-family: 'Courier New', Courier, monospace; max-width: 780px; width: 100%; margin: 0 auto; border: 2px solid #000; padding: 20px; background-color: #ffffff; color: #111; box-sizing: border-box;">
       <div style="font-size: 18px; font-weight: bold; text-align: center; text-transform: uppercase; color: #024a68;">BALLY JUTE COMPANY LIMITED</div>
       <div style="font-size: 11px; text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; font-weight: bold; color: #555;">
         REGISTERED OFFICE: 5, SREE CHARAN SARANI, BALLY, HOWRAH - 711201
@@ -250,7 +250,7 @@ export const generateSaudaCheckPointHtmlSlip = (po: any): string => {
         ${escapeHtml(s.slipTitle)}
       </div>
 
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 12px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 12px;">
         <tr>
           <td style="padding: 2px 0;"><strong>P.O. NO:</strong> <span style="border-bottom: 1px dotted #000; display: inline-block; min-width: 165px;">&nbsp;${escapeHtml(s.poNo)}</span></td>
         </tr>
@@ -259,26 +259,26 @@ export const generateSaudaCheckPointHtmlSlip = (po: any): string => {
         </tr>
       </table>
 
-      <table style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-bottom: 12px; font-size: 12px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-bottom: 12px; font-size: 12px;">
         <tr>
-          <td style="width: 150px; padding: 4px 0;"><strong>BROKER / VYAPARI:</strong></td>
+          <td style="width: 165px; padding: 4px 8px 4px 0; white-space: nowrap;"><strong>BROKER / VYAPARI:</strong></td>
           <td style="padding: 4px 0;"><span style="border-bottom: 1px dotted #000; display: block; width: 100%;">&nbsp;${escapeHtml(s.broker)}</span></td>
         </tr>
         <tr>
-          <td style="padding: 4px 0;"><strong>SUPPLIER:</strong></td>
+          <td style="padding: 4px 8px 4px 0; white-space: nowrap;"><strong>SUPPLIER:</strong></td>
           <td style="padding: 4px 0;"><span style="border-bottom: 1px dotted #000; display: block; width: 100%;">&nbsp;${escapeHtml(s.supplier)}</span></td>
         </tr>
         <tr>
-          <td style="padding: 4px 0;"><strong>CHALLAN SUPPLIER:</strong></td>
+          <td style="padding: 4px 8px 4px 0; white-space: nowrap;"><strong>CHALLAN SUPPLIER:</strong></td>
           <td style="padding: 4px 0;"><span style="border-bottom: 1px dotted #000; display: block; width: 100%;">&nbsp;${escapeHtml(s.challanSupplier)}</span></td>
         </tr>
         <tr>
-          <td style="padding: 4px 0;"><strong>AREA / CENTER:</strong></td>
+          <td style="padding: 4px 8px 4px 0; white-space: nowrap;"><strong>AREA / CENTER:</strong></td>
           <td style="padding: 4px 0;"><span style="border-bottom: 1px dotted #000; display: block; width: 100%;">&nbsp;${escapeHtml(s.area)}</span></td>
         </tr>
       </table>
 
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
         <tr>
           <td style="width: 33%; padding: 4px 0;"><strong>TOTAL LORRIES:</strong> <span style="border-bottom: 1px dotted #000;">&nbsp;${escapeHtml(s.totalLorriesDisplay)}&nbsp;</span></td>
           <td style="width: 33%; padding: 4px 0;"><strong>UNITS/LORRY:</strong> <span style="border-bottom: 1px dotted #000;">&nbsp;${escapeHtml(s.unitsPerLorryDisplay)}&nbsp;</span></td>
@@ -292,19 +292,19 @@ export const generateSaudaCheckPointHtmlSlip = (po: any): string => {
       </table>
 
       <div style="font-size: 12px; font-weight: bold; margin-bottom: 6px; text-decoration: underline; color: #024a68;">PURCHASE SPECIFICATION &amp; RATE DETAILS:</div>
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 11px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 11px;">
         <thead>
           <tr style="background-color: #f2f2f2;">
-            <th style="border: 1px solid #000; padding: 4px; text-align: center; width: 34px;">SL.</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 58px;">CROP YEAR</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 105px;">AGENCY</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 95px;">MARKA</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: left;">GRADE/QUALITY</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 68px;">QTY (${escapeHtml(s.unitLabel)})</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 72px;">WT (MT)</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">PREMIUM</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 76px;">RATE (&#8377;/Qtl)</th>
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 76px;">TOTAL</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: center; width: 30px; background-color: #f2f2f2;">SL.</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 58px; background-color: #f2f2f2;">CROP YEAR</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 96px; background-color: #f2f2f2;">AGENCY</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 86px; background-color: #f2f2f2;">MARKA</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: left; background-color: #f2f2f2;">GRADE/QUALITY</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 64px; background-color: #f2f2f2;">QTY (${escapeHtml(s.unitLabel)})</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 68px; background-color: #f2f2f2;">WT (MT)</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 60px; background-color: #f2f2f2;">PREMIUM</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 72px; background-color: #f2f2f2;">RATE (&#8377;/Qtl)</th>
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 72px; background-color: #f2f2f2;">TOTAL</th>
           </tr>
         </thead>
         <tbody>
@@ -312,7 +312,7 @@ export const generateSaudaCheckPointHtmlSlip = (po: any): string => {
         </tbody>
       </table>
 
-      <table style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; padding-top: 8px; margin-bottom: 12px; font-size: 11px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; padding-top: 8px; margin-bottom: 12px; font-size: 11px;">
         <tr>
           <td style="width: 50%; padding: 4px 0;"><strong>DELIVERY FROM:</strong> <span style="border-bottom: 1px dotted #000;">&nbsp;${escapeHtml(s.deliveryFrom)}&nbsp;</span></td>
           <td style="width: 50%; padding: 4px 0;"><strong>DELIVERY TO:</strong> <span style="border-bottom: 1px dotted #000;">&nbsp;${escapeHtml(s.deliveryTo)}&nbsp;</span></td>

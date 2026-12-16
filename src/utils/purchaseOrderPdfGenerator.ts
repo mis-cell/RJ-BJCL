@@ -19,13 +19,6 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   const INNER_R = 195;
   const INNER_W = INNER_R - INNER_L; // 180mm
 
-  const drawOuterBox = () => {
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineWidth(0.55);
-    doc.rect(OUTER_X, OUTER_Y, OUTER_W, PAGE_H - OUTER_Y * 2);
-  };
-
-  drawOuterBox();
   let y = 18;
 
   // Company Header
@@ -342,6 +335,13 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   doc.setLineDashPattern([], 0);
   doc.setTextColor(17, 17, 17);
   doc.text(remLines, INNER_L + 3, y + 4.8);
+  y += remH + 6;
+
+  // Draw outer border snugly around slip content (matching Email & Print Preview)
+  const boxHeight = Math.min(PAGE_H - OUTER_Y * 2, Math.max(120, y - OUTER_Y));
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.55);
+  doc.rect(OUTER_X, OUTER_Y, OUTER_W, boxHeight);
 
   return doc;
 };
