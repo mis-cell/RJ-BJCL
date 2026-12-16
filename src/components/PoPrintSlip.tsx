@@ -419,7 +419,7 @@ export default function PoPrintSlip({ po }: Props) {
           {/* SUMMARY */}
           <section className="mt-auto border-t border-dashed border-black pt-2">
 
-            <div className="grid grid-cols-[22%_23%_25%_30%] gap-1">
+            <div className="grid grid-cols-[22%_23%_27%_28%] gap-1">
 
               <div>
                 Unit : <strong>{po.purchase_unit_name || 'DRUMS'}</strong>
@@ -435,7 +435,7 @@ export default function PoPrintSlip({ po }: Props) {
                 <strong>{po.total_contract_mt || po.weight_per_lorry || '10.000'} M.Ton</strong>
               </div>
 
-              <div className="text-right">
+              <div className="text-left">
                 Wt/Lvy (Mt.Ton) :
                 <strong>
                   {Number(po.weight_per_lorry || '10.000').toFixed(3)}
@@ -444,7 +444,7 @@ export default function PoPrintSlip({ po }: Props) {
 
             </div>
 
-            <div className="grid grid-cols-[22%_23%_25%_30%] gap-1 mt-1">
+            <div className="grid grid-cols-[22%_23%_27%_28%] gap-1 mt-1">
 
               <div>
                 Area : <strong>{po.area || 'DAISSE'}</strong>
@@ -461,7 +461,7 @@ export default function PoPrintSlip({ po }: Props) {
                 )}</strong> ]
               </div>
 
-              <div className="text-right">
+              <div>
                 Total Units :
                 <strong>{po.total_units || '200'}</strong>
               </div>
@@ -657,55 +657,57 @@ export default function PoPrintSlip({ po }: Props) {
           }
 
           /*
-            VERTICAL COMPRESSION ONLY.
+            INCREASE NON-TABLE TEXT SIZE.
+            Previous scale: 85%.
+            New scale: 95%.
             Width remains unchanged.
-            Layout gets extra height before scaling,
-            then is visually compressed to the page.
           */
           .po-content {
             width: 100% !important;
-            height: 117.65% !important;
+            height: 105.27% !important;
             min-height: 0 !important;
             padding: 1.5mm 3mm !important;
             box-sizing: border-box !important;
             overflow: visible !important;
-            transform: scaleY(0.85) !important;
+            transform: scaleY(0.95) !important;
             transform-origin: top left !important;
-            font-size: 9px !important;
-            line-height: 1.12 !important;
+            font-size: 10px !important;
+            line-height: 1.2 !important;
           }
 
-          /* HEADER HEIGHT */
+          /* HEADER */
           .po-content header {
-            padding-bottom: 1mm !important;
-            line-height: 1.1 !important;
-          }
-
-          .po-content header .text-\\[16px\\] {
-            font-size: 13px !important;
-          }
-
-          .po-content header .text-\\[13px\\] {
-            font-size: 11px !important;
-          }
-
-          .po-content header .text-\\[12px\\] {
+            padding-bottom: 1.5mm !important;
+            line-height: 1.2 !important;
             font-size: 10px !important;
           }
 
-          /* REDUCE SECTION GAPS */
+          .po-content header .text-\\[16px\\] {
+            font-size: 15px !important;
+          }
+
+          .po-content header .text-\\[13px\\] {
+            font-size: 12px !important;
+          }
+
+          .po-content header .text-\\[12px\\] {
+            font-size: 11px !important;
+          }
+
+          /* PARTY DETAILS */
+          .po-content > section:first-of-type {
+            font-size: 10px !important;
+            line-height: 1.25 !important;
+          }
+
+          /* SECTION SPACING */
           .po-content section {
             margin-top: 1.5mm !important;
             padding-top: 1mm !important;
             padding-bottom: 1mm !important;
           }
 
-          /* PARTY DETAILS */
-          .po-content section:first-of-type {
-            row-gap: 1mm !important;
-          }
-
-          /* QUALITY TABLE */
+          /* QUALITY TABLE - KEEP EXISTING SIZE */
           .po-quality-table {
             width: 100% !important;
             table-layout: fixed !important;
@@ -732,10 +734,14 @@ export default function PoPrintSlip({ po }: Props) {
             min-height: 15px !important;
           }
 
-          /* SUMMARY */
+          /* SUMMARY - LARGER TEXT */
           .po-content section .grid {
             row-gap: 0 !important;
-            line-height: 1.1 !important;
+            line-height: 1.25 !important;
+          }
+
+          .po-content section .grid > div {
+            font-size: 10px !important;
           }
 
           /* DELIVERY / PENALTY */
@@ -745,12 +751,17 @@ export default function PoPrintSlip({ po }: Props) {
 
           /* TERMS AND REMARKS */
           .po-content .leading-relaxed {
-            line-height: 1.1 !important;
+            line-height: 1.2 !important;
+          }
+
+          .po-content section:last-child {
+            font-size: 10px !important;
+            line-height: 1.2 !important;
           }
 
           /* SIGNATORY */
           .po-content .h-\\[17mm\\] {
-            height: 10mm !important;
+            height: 12mm !important;
           }
 
           /* PREVENT UNWANTED BREAKS */
