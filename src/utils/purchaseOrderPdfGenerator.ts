@@ -202,7 +202,7 @@ export const generatePoPdf = (po: any): jsPDF => {
   
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  const termsText = po.terms_condition || 'Penalty Rs.5/day. Standard terms apply.';
+  const termsText = po.terms_condition || '';
   const splitTerms = doc.splitTextToSize(termsText.toUpperCase(), 174);
   doc.text(splitTerms, 18, currentY + 10);
 
