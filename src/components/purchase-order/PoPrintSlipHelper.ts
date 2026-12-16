@@ -1,5 +1,5 @@
 
-// Helper to generate a high-fidelity retro HTML email representation of a Purchase Order
+ // Helper to generate a high-fidelity retro HTML email representation of a Purchase Order
 export const generatePoHtmlEmail = (po: any): string => {
   const allItems = po.items || [];
 
@@ -96,7 +96,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         </td>
 
         <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
-          &#8377;${(q?.rate || 0).toLocaleString()}
+          &#8377;${((Number(q?.rate) || 0) + (Number(q?.premium) > 0 ? Number(q.premium) : 0)).toLocaleString()}
         </td>
 
       </tr>

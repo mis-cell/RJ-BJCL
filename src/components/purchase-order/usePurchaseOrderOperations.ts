@@ -190,7 +190,8 @@ export function usePurchaseOrderOperations({
           marka_name: markaList.find(m => m.marka_code === d.marka_code)?.marka_name || d.marka_code || 'NORMAL GRADE',
           qty: qtyVal,
           weight: weightVal,
-          rate: d.rate_qntl || 0
+          rate: d.rate_qntl || 0,
+          premium:d.premium || 0,
         };
       });
 
