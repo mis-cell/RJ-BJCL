@@ -413,7 +413,8 @@ export function usePurchaseOrderFormLogic({
           qty: item.qty || 0,
           weight: parseFloat(itemWt.toFixed(3)),
           rate: finalRate,
-          premium: item.premium || 0
+          premium: item.premium || 0,
+          premium_category: String(item.premium_category || '')
         };
       });
     }
@@ -437,7 +438,8 @@ export function usePurchaseOrderFormLogic({
           qty: sauda.total_unit || 0,
           weight: sauda.total_wt_in_ton || 0,
           rate: finalRate,
-          premium: 0
+          premium: 0,
+          premium_category: ''
         }
       ];
     }
@@ -511,7 +513,8 @@ export function usePurchaseOrderFormLogic({
       qty: 0,
       weight: 0,
       rate: 0,
-      premium: 0
+      premium: 0,
+      premium_category: ''
     };
 
     setFormData(prev => ({
@@ -611,7 +614,8 @@ export function usePurchaseOrderFormLogic({
               qty: item.qty || 0,
               weight: parseFloat(itemWt.toFixed(3)),
               rate: finalRate,
-              premium: item.premium || 0
+              premium: item.premium || 0,
+              premium_category: String(item.premium_category || '')
             };
           });
         }
@@ -730,7 +734,8 @@ export function usePurchaseOrderFormLogic({
           qty: 200,
           weight: 29.5,
           rate: 0,
-          premium: 0
+          premium: 0,
+          premium_category: ''
         }
       ]
     });
@@ -858,7 +863,8 @@ export function usePurchaseOrderFormLogic({
               ? Number(gd.netto_pnto)
               : Number(gd.netto_mt || gd.weight || 0),
             rate_qntl: Number(gd.rate || 0),
-            premium: gd.premium !== undefined && gd.premium !== null ? Number(gd.premium) : 0
+            premium: gd.premium !== undefined && gd.premium !== null ? Number(gd.premium) : 0,
+            premium_category: String(gd.premium_category || '')
           }));
         } else {
           const saudaToken = (poHeader.contract_po_no || poHeader.po_no || '').split('/').pop() || '';
@@ -877,7 +883,8 @@ export function usePurchaseOrderFormLogic({
                   quantity: Number(qd.qty || 0),
                   rate_qntl: Number(qd.rs || 0),
                   weight_mt: Number(qd.weight || 0),
-                  premium: Number(qd.premium || 0)
+                  premium: Number(qd.premium || 0),
+                  premium_category: String(qd.premium_category || '')
                 }));
               }
             }
@@ -922,7 +929,8 @@ export function usePurchaseOrderFormLogic({
           qty: qtyVal,
           weight: weightVal,
           rate: Number(d.rate_qntl || d.rate || 0),
-          premium: Number(d.premium || 0)
+          premium: Number(d.premium || 0),
+          premium_category: String(d.premium_category || '')
         };
       });
 
@@ -1000,7 +1008,8 @@ export function usePurchaseOrderFormLogic({
             qty: parseFloat(poHeader.total_units) || 0,
             weight: parseFloat(poHeader.total_contract_mt) || 0,
             rate: 0,
-            premium: 0
+            premium: 0,
+            premium_category: ''
           }
         ]
       });

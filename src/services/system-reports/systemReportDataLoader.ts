@@ -19,7 +19,8 @@ import {
   BrokerGroupAssociation,
   DataCompletenessStatus,
   PoItemLine,
-  DashboardPipelineSummary
+  DashboardPipelineSummary,
+  ArrivalReportMrGroup
 } from "../../types/systemReport.types";
 import {
   normalizeToISODate,
@@ -34,6 +35,7 @@ import {
   ActiveMoistureRule
 } from "./shortExcessCalculator";
 import { createBrokerGroupResolver } from "./brokerGroupResolver";
+import { buildArrivalReportMrGroups } from "./arrivalReportService";
 
 export interface LoadedSystemReportData {
   allTransactions: ReportTransactionLine[];
@@ -48,6 +50,7 @@ export interface LoadedSystemReportData {
   deliveryClaims: DeliveryClaimRecord[];
   settlementRegister: SettlementRegisterRecord[];
   auditExceptions: AuditExceptionItem[];
+  arrivalReportMrs: ArrivalReportMrGroup[];
   brokerGroupMap: Record<string, BrokerGroupAssociation>;
   dataStatus: DataCompletenessStatus;
   dashboardPipeline: DashboardPipelineSummary;
@@ -3357,6 +3360,21 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       finalPoMT: 0
     };
 
+    const arrivalReportMrs = buildArrivalReportMrGroups({
+      inspections: inspections || [],
+      inspectionDetails: inspectionDetails || [],
+      amad: amad || [],
+      finals: finals || [],
+      scps: scps || [],
+      pos: pos || [],
+      brokerGroupRows: brokerGroupRows || [],
+      brokers: brokers || [],
+      suppliers: suppliers || [],
+      agencies: agencies || [],
+      grades: grades || [],
+      markas: markas || []
+    });
+
     const result: LoadedSystemReportData = {
       allTransactions: transactionLines,
       allPoSummary,
@@ -3370,6 +3388,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       deliveryClaims,
       settlementRegister,
       auditExceptions,
+      arrivalReportMrs,
       brokerGroupMap,
       dataStatus,
       dashboardPipeline,
@@ -3415,6 +3434,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       deliveryClaims: [],
       settlementRegister: [],
       auditExceptions: [],
+      arrivalReportMrs: [],
       brokerGroupMap: {},
       dataStatus: {
         status: 'unavailable',

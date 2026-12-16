@@ -1231,6 +1231,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
             ...col,
             rate_value: lineRate,
             premium: linePremium,
+            premium_category: col.premium_category || String(matchedPoItem?.premium_category || po?.premium_category || ''),
             sett_pct: settPct,
             deduction_rate: 0,
             po_items: poItems
@@ -1519,6 +1520,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
             wt_quantity: Number(c.wt_quantity) || 0,
             rate_value: Number(c.rate_value) || 0,
             premium: Number(c.premium) || 0,
+            premium_category: String(c.premium_category || '').trim(),
             sett_pct: getColSettPct(colWithCtx),
             deduction_rate: getColDeduction(colWithCtx, sattaDiffsList, activePoItems),
             sett_rate: getColSettRate(colWithCtx, sattaDiffsList, activePoItems),
@@ -1827,6 +1829,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
               ...d,
               rate_value: origRate,
               premium: premium,
+              premium_category: String(d.premium_category || ''),
               sett_pct: settPct,
               quantity_qtl: qQtl,
               po_items: poItems

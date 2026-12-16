@@ -103,6 +103,7 @@ export interface PaymentDetailColumn {
   wt_quantity: number;
   rate_value: number;
   premium?: number;
+  premium_category?: string;
 
   // Grade Down Settlement & Rate Adjustments
   sett_pct: number; // Sett (%) - Populated from Inspection Details Grade Down % Claim
@@ -163,6 +164,7 @@ export const emptyDetailColumn = (index: number): PaymentDetailColumn => ({
   wt_quantity: 0,
   rate_value: 0,
   premium: 0,
+  premium_category: '',
   sett_pct: 0,
   deduction_rate: 0,
   sett_rate: 0,

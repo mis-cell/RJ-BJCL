@@ -218,7 +218,8 @@ CREATE TABLE IF NOT EXISTS purchase_detail_master ( -- Purchase Order Items
     quantity INTEGER,
     weight_mt NUMERIC(15,3),
     rate_qntl NUMERIC(15,2),
-    premium NUMERIC(15,2) DEFAULT 0
+    premium NUMERIC(15,2) DEFAULT 0,
+    premium_category TEXT DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS temporary_po ( -- Temporary Purchase Order Header
@@ -636,13 +637,15 @@ CREATE TABLE IF NOT EXISTS sauda_check_point_details (
     quantity INTEGER,
     weight_mt NUMERIC(15,3),
     rate_qntl NUMERIC(15,2),
-    premium NUMERIC(15,2) DEFAULT 0
+    premium NUMERIC(15,2) DEFAULT 0,
+    premium_category TEXT DEFAULT ''
 );
 
 ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS open_remarks JSONB;
 ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS sauda_check_point_details ADD COLUMN IF NOT EXISTS rate_qntl NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS sauda_check_point_details ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
+ALTER TABLE IF EXISTS sauda_check_point_details ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
 ALTER TABLE IF EXISTS sauda_master ADD COLUMN IF NOT EXISTS open_remarks JSONB;
 ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS open_remarks JSONB;
 
@@ -697,6 +700,7 @@ CREATE TABLE IF NOT EXISTS payment_details (
     wt_quantity NUMERIC(15,3) DEFAULT 0,
     rate_value NUMERIC(15,2) DEFAULT 0,
     premium NUMERIC(15,2) DEFAULT 0,
+    premium_category TEXT DEFAULT '',
     sett_pct NUMERIC(15,2) DEFAULT 0,
     deduction_rate NUMERIC(15,2) DEFAULT 0,
     sett_rate NUMERIC(15,2) DEFAULT 0,
@@ -731,6 +735,7 @@ CREATE TABLE IF NOT EXISTS payment_details (
 -- Schema Migrations & Alterations for New Rate & Premium Fields
 ALTER TABLE IF EXISTS purchase_detail_master ADD COLUMN IF NOT EXISTS rate_qntl NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS purchase_detail_master ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
+ALTER TABLE IF EXISTS purchase_detail_master ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
 ALTER TABLE IF EXISTS temporary_po_details ADD COLUMN IF NOT EXISTS rate_qntl NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS temporary_po_details ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
@@ -738,6 +743,7 @@ ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS premium NUMERIC
 ALTER TABLE IF EXISTS sauda_quality_details ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS payment_master ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS premium NUMERIC(15,2) DEFAULT 0;
+ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
 ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS sett_rate NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS deduction_rate NUMERIC(15,2) DEFAULT 0;
 ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS sett_pct NUMERIC(15,2) DEFAULT 0;

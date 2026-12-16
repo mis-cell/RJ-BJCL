@@ -512,6 +512,7 @@ export interface SystemReportDataset {
   dataStatus?: DataCompletenessStatus;
   dashboardPipeline?: DashboardPipelineSummary;
   executiveOverview?: ExecutiveOverviewMetrics;
+  arrivalReportMrs?: ArrivalReportMrGroup[];
   brokerSettlementMap: Record<string, {
     moistureClaim: number;
     moistureSett: number;
@@ -600,3 +601,66 @@ export interface SystemReportDataset {
     breakEvenCount: number;
   };
 }
+
+export interface ArrivalReportDetailLine {
+  srlNo: number;
+  agency: string;
+  marks: string;
+  stockGradeName: string;
+  arrivalGrade: string;
+  finalReceiptWtMt: number;
+  quantity: number | null;
+  unit: string;
+}
+
+export interface ArrivalReportMrGroup {
+  mrKey: string;
+  mrNoRaw: string;
+  arrivalNoDisplay: string;
+  mrNumericSort: number;
+  lorryNo: string;
+  tempArrivalDate: string;
+  tempArrivalDateDisplay: string;
+  tempArrivalNo?: string;
+  millInspectionDate: string;
+  month: string;
+  financialYear: string;
+  poNo: string;
+  masterBroker: string;
+  individualBroker: string;
+  brokerName: string;
+  supplierName: string;
+  brokerSupplierLines: string[];
+  hasCommonAgency: boolean;
+  commonAgency: string;
+  uniqueAgencies: string[];
+  uniqueMarks: string[];
+  uniqueGrades: string[];
+  uniqueUnits: string[];
+  details: ArrivalReportDetailLine[];
+  totalWeightMt: number;
+  totalBalesQty: number;
+  looseWeightMt: number;
+  unitTotals: Record<string, number>;
+  subtotalQtyDisplay: string;
+  remarks: string;
+  searchBlob: string;
+}
+
+export interface ArrivalReportFilterCriteria {
+  searchQuery?: string;
+  financialYear?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  mrNo?: string;
+  lorryNo?: string;
+  poNo?: string;
+  broker?: string;
+  supplier?: string;
+  agency?: string;
+  marks?: string;
+  grade?: string;
+  unit?: string;
+  sortBy?: 'date_asc' | 'date_desc' | 'mr_asc' | 'mr_desc' | 'wt_desc';
+}
+

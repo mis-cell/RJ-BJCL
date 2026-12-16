@@ -11,6 +11,7 @@ export interface PoItemRow {
   weight: number;
   rate: number;
   premium: number;
+  premium_category?: string;
 }
 
 export interface PoFormData {
