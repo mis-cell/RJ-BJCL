@@ -135,13 +135,13 @@ export default function PoPrintSlip({ po }: Props) {
 
                 <div className="leading-tight">
                   <div className="font-black text-[16px] tracking-tight text-[#D94B5A]">
-                    BALLY JUTE COMPANY LIMITED
+                    BALLY JUTE COMPANY LTD.
                   </div>
                   <div className="text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
-                    Authorized Mill Premises • Estd. 1979
+                    5, SREE CHARAN SARANI, BALLY,
                   </div>
                   <div className="text-[9px] font-medium text-slate-500 uppercase">
-                    Howrah, West Bengal • Raw Jute Division
+                    DISTRICT Howrah, PIN : 711201
                   </div>
                 </div>
               </div>
@@ -157,10 +157,10 @@ export default function PoPrintSlip({ po }: Props) {
             </div>
 
             <div className="mt-2 grid grid-cols-[1fr_auto] gap-4 text-[10px]">
-              <div className="flex items-center gap-2">
+              {/* <div className="flex items-center gap-2">
                 <span className="text-slate-500 font-semibold">PO ID</span>
                 <span className="font-bold">{po.po_identification || 'DR/4-2'}</span>
-              </div>
+              </div> */}
 
               <div className="flex gap-5 font-bold">
                 <span>
@@ -199,7 +199,7 @@ export default function PoPrintSlip({ po }: Props) {
 
               <div className="flex min-w-0">
                 <span className="w-[115px] shrink-0 text-slate-500 font-semibold">
-                  Challan Supplier
+                  Challan Supplier Name
                 </span>
                 <span className="font-bold uppercase truncate">
                   : {(po.challan_supplier || po.supplier || 'N/A').toUpperCase()}
@@ -211,7 +211,7 @@ export default function PoPrintSlip({ po }: Props) {
                   JC Registration
                 </span>
                 <span className="font-bold truncate">
-                  : WBK00S202201929
+                  
                 </span>
               </div>
 
@@ -235,7 +235,70 @@ export default function PoPrintSlip({ po }: Props) {
                   </tr>
                 </thead>
 
-                <tbody>
+                  <tbody>
+                    {paddedItems.map((item, idx) => {
+                      const isFirstRow = idx === 0;
+
+                      return (
+                        <tr
+                          key={idx}
+                          className={`h-5 border-t border-slate-200 ${
+                            idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'
+                          }`}
+                        >
+                          {isFirstRow && (
+                            <>
+                              <td
+                                rowSpan={paddedItems.length}
+                                className="px-2 py-1 text-left font-extrabold align-top"
+                              >
+                                {po.total_no_of_lorries || '1'}
+                              </td>
+
+                              <td
+                                rowSpan={paddedItems.length}
+                                className="px-2 py-1 text-left align-top"
+                              >
+                                {item.crop || '2025-26'}
+                              </td>
+
+                              <td
+                                rowSpan={paddedItems.length}
+                                className="px-2 py-1 text-left uppercase truncate align-top"
+                              >
+                                {item.agency_name || po.area || ''}
+                              </td>
+
+                              <td
+                                rowSpan={paddedItems.length}
+                                className="px-2 py-1 text-left uppercase truncate align-top"
+                              >
+                                {item.marka_name || 'NO MARK'}
+                              </td>
+                            </>
+                          )}
+
+                          <td className="px-2 py-1 text-left uppercase font-extrabold truncate">
+                            {formatQualityName(item.grade_name)}
+                          </td>
+
+                          <td className="px-2 py-1 text-right font-bold">
+                            {item.qty ? item.qty : ''}
+                          </td>
+
+                          <td className="px-2 py-1 text-right font-extrabold">
+                            {item.rate
+                              ? Number(item.rate).toLocaleString(undefined, {
+                                  minimumFractionDigits: 2
+                                })
+                              : ''}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+
+                {/* <tbody>
                   {paddedItems.map((item, idx) => {
                     const isFirstRow = idx === 0;
 
@@ -282,7 +345,7 @@ export default function PoPrintSlip({ po }: Props) {
                       </tr>
                     );
                   })}
-                </tbody>
+                </tbody> */}
               </table>
 
             </div>
@@ -385,7 +448,34 @@ export default function PoPrintSlip({ po }: Props) {
             </div>
 
             {/* TERMS */}
+            {/* TERMS & CONDITION */}
             <div className="mt-1.5 flex gap-3 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 min-h-[34px]">
+
+              <div className="shrink-0 text-[9px] font-black uppercase text-[#D94B5A]">
+                Terms & Condition
+              </div>
+
+              <div className="flex-1 text-[9px] leading-relaxed uppercase font-semibold whitespace-pre-line">
+                {po.terms_condition ||'AREA,AGENCY,\nGRADE, GRADE DIFFERENTIAL CAN\nCHANGE AS PER MARKET.'}
+              </div>
+
+            </div>
+
+            {/* REMARKS */}
+            {po.remarks && (
+              <div className="mt-1.5 flex gap-3 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 min-h-[34px]">
+
+                <div className="shrink-0 text-[9px] font-black uppercase text-[#D94B5A]">
+                  Remarks
+                </div>
+
+                <div className="flex-1 text-[9px] leading-relaxed uppercase font-semibold whitespace-pre-line">
+                  {po.remarks}
+                </div>
+
+              </div>
+            )}
+            {/* <div className="mt-1.5 flex gap-3 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 min-h-[34px]">
 
               <div className="shrink-0 text-[9px] font-black uppercase text-[#D94B5A]">
                 Terms & Condition
@@ -402,9 +492,25 @@ export default function PoPrintSlip({ po }: Props) {
                 )}
               </div>
 
-            </div>
+            </div> */}
 
           </section>
+          {/* AUTHORISED SIGNATORY */}
+          <div className="mt-5 flex justify-end">
+            <div className="w-[220px] text-center text-[10px] font-bold uppercase">
+
+              <div>
+                For: BALLY JUTE COMPANY LTD.
+              </div>
+
+              <div className="h-12"></div>
+
+              <div className="font-extrabold">
+                Authorised Signatory
+              </div>
+
+            </div>
+          </div>
         </div>
 
       </div>
