@@ -139,7 +139,6 @@ export default function PoPrintSlip({ po }: Props) {
     return detailRows.filter((item) => {
       const grade = (item.grade_name || '').trim();
 
-      // Keep separate rows if grade name is missing.
       if (!grade) return true;
 
       const key = grade.toUpperCase();
@@ -192,15 +191,11 @@ export default function PoPrintSlip({ po }: Props) {
 
         <div className="po-content h-full px-[10mm] py-[7mm] flex flex-col font-mono text-black text-[10px]">
 
-          {/* =================================
-              HEADER
-          ================================= */}
-
+          {/* HEADER */}
           <header className="border-b border-black pb-2">
 
             <div className="grid grid-cols-[35%_30%_35%] items-center">
 
-              {/* COMPANY DETAILS */}
               <div className="text-left leading-relaxed">
 
                 <div className="font-bold text-[12px]">
@@ -217,7 +212,6 @@ export default function PoPrintSlip({ po }: Props) {
 
               </div>
 
-              {/* TITLE */}
               <div className="text-center">
 
                 <div className="font-bold text-[16px] tracking-wider">
@@ -230,7 +224,6 @@ export default function PoPrintSlip({ po }: Props) {
 
               </div>
 
-              {/* PO DETAILS */}
               <div className="text-right leading-relaxed">
 
                 <div>
@@ -247,10 +240,7 @@ export default function PoPrintSlip({ po }: Props) {
 
           </header>
 
-          {/* =================================
-              PARTY DETAILS
-          ================================= */}
-
+          {/* PARTY DETAILS */}
           <section className="mt-3 border-b border-dashed border-black pb-2">
 
             <div className="grid grid-cols-[1fr_1fr] gap-x-6 gap-y-1">
@@ -295,15 +285,11 @@ export default function PoPrintSlip({ po }: Props) {
 
           </section>
 
-          {/* =================================
-              MAIN QUALITY TABLE
-          ================================= */}
-
+          {/* MAIN QUALITY TABLE */}
           <section className="mt-2">
 
             <table className="po-quality-table w-full table-fixed border-collapse">
 
-              {/* EXACT COLUMN WIDTHS */}
               <colgroup>
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '12%' }} />
@@ -314,7 +300,6 @@ export default function PoPrintSlip({ po }: Props) {
                 <col style={{ width: '17%' }} />
               </colgroup>
 
-              {/* TABLE HEADING */}
               <thead>
 
                 <tr className="border-y border-dashed border-black font-bold">
@@ -351,7 +336,6 @@ export default function PoPrintSlip({ po }: Props) {
 
               </thead>
 
-              {/* TABLE DATA */}
               <tbody>
 
                 {displayRows.map((item, idx) => {
@@ -365,7 +349,6 @@ export default function PoPrintSlip({ po }: Props) {
                       className="po-quality-row border-b border-dotted border-black"
                     >
 
-                      {/* LORRIES */}
                       {isFirstRow && (
                         <td
                           rowSpan={displayRows.length}
@@ -377,7 +360,6 @@ export default function PoPrintSlip({ po }: Props) {
                         </td>
                       )}
 
-                      {/* CROP YEAR */}
                       {isFirstRow && (
                         <td
                           rowSpan={displayRows.length}
@@ -387,7 +369,6 @@ export default function PoPrintSlip({ po }: Props) {
                         </td>
                       )}
 
-                      {/* ALL UNIQUE AGENCIES IN FIRST ROW */}
                       {isFirstRow && (
                         <td
                           rowSpan={displayRows.length}
@@ -397,7 +378,6 @@ export default function PoPrintSlip({ po }: Props) {
                         </td>
                       )}
 
-                      {/* ALL UNIQUE MARKAS IN FIRST ROW */}
                       {isFirstRow && (
                         <td
                           rowSpan={displayRows.length}
@@ -407,17 +387,14 @@ export default function PoPrintSlip({ po }: Props) {
                         </td>
                       )}
 
-                      {/* UNIQUE QUALITY */}
                       <td className="align-top text-left pr-1 pt-2 font-bold break-words">
                         {item ? formatQualityName(item.grade_name) : ''}
                       </td>
 
-                      {/* QUANTITY */}
                       <td className="align-top text-right pr-1 pt-2 font-bold">
                         {item?.qty ? item.qty : ''}
                       </td>
 
-                      {/* RATE */}
                       <td className="align-top text-right pt-2 font-bold">
                         {item?.rate
                           ? Number(item.rate).toLocaleString(undefined, {
@@ -439,10 +416,7 @@ export default function PoPrintSlip({ po }: Props) {
 
           </section>
 
-          {/* =================================
-              SUMMARY
-          ================================= */}
-
+          {/* SUMMARY */}
           <section className="mt-auto border-t border-dashed border-black pt-2">
 
             <div className="grid grid-cols-[22%_23%_25%_30%] gap-1">
@@ -496,10 +470,7 @@ export default function PoPrintSlip({ po }: Props) {
 
           </section>
 
-          {/* =================================
-              DELIVERY / PENALTY
-          ================================= */}
-
+          {/* DELIVERY / PENALTY */}
           <section className="mt-2 border-y border-dashed border-black py-2">
 
             <div className="grid grid-cols-[50%_20%_30%]">
@@ -545,13 +516,9 @@ export default function PoPrintSlip({ po }: Props) {
 
           </section>
 
-          {/* =================================
-              TERMS + SIGNATORY
-          ================================= */}
-
+          {/* TERMS + SIGNATORY */}
           <section className="mt-2 grid grid-cols-[58%_42%] gap-2 items-end">
 
-            {/* TERMS AND REMARKS */}
             <div className="min-w-0">
 
               <div className="flex gap-2">
@@ -585,7 +552,6 @@ export default function PoPrintSlip({ po }: Props) {
 
             </div>
 
-            {/* AUTHORISED SIGNATORY */}
             <div className="flex justify-end pr-4">
 
               <div className="w-[65mm] text-center font-bold">
@@ -610,10 +576,7 @@ export default function PoPrintSlip({ po }: Props) {
 
       </div>
 
-      {/* =================================
-          PRINT CSS
-      ================================= */}
-
+      {/* PRINT CSS */}
       <style>{`
 
         .po-quality-table {
@@ -663,7 +626,6 @@ export default function PoPrintSlip({ po }: Props) {
             print-color-adjust: exact !important;
           }
 
-          /* FULL PRINT WRAPPER */
           .po-print-wrapper {
             width: 100% !important;
             max-width: none !important;
@@ -677,7 +639,6 @@ export default function PoPrintSlip({ po }: Props) {
             background: white !important;
           }
 
-          /* FULL AVAILABLE A4 WIDTH */
           .print-full-sheet {
             width: 100% !important;
             min-width: 0 !important;
@@ -695,16 +656,56 @@ export default function PoPrintSlip({ po }: Props) {
             break-after: avoid !important;
           }
 
-          /* CONTENT WIDTH */
+          /*
+            VERTICAL COMPRESSION ONLY.
+            Width remains unchanged.
+            Layout gets extra height before scaling,
+            then is visually compressed to the page.
+          */
           .po-content {
             width: 100% !important;
-            height: 100% !important;
-            padding: 2mm 3mm !important;
+            height: 117.65% !important;
+            min-height: 0 !important;
+            padding: 1.5mm 3mm !important;
             box-sizing: border-box !important;
             overflow: visible !important;
+            transform: scaleY(0.85) !important;
+            transform-origin: top left !important;
+            font-size: 9px !important;
+            line-height: 1.12 !important;
           }
 
-          /* TABLE */
+          /* HEADER HEIGHT */
+          .po-content header {
+            padding-bottom: 1mm !important;
+            line-height: 1.1 !important;
+          }
+
+          .po-content header .text-\\[16px\\] {
+            font-size: 13px !important;
+          }
+
+          .po-content header .text-\\[13px\\] {
+            font-size: 11px !important;
+          }
+
+          .po-content header .text-\\[12px\\] {
+            font-size: 10px !important;
+          }
+
+          /* REDUCE SECTION GAPS */
+          .po-content section {
+            margin-top: 1.5mm !important;
+            padding-top: 1mm !important;
+            padding-bottom: 1mm !important;
+          }
+
+          /* PARTY DETAILS */
+          .po-content section:first-of-type {
+            row-gap: 1mm !important;
+          }
+
+          /* QUALITY TABLE */
           .po-quality-table {
             width: 100% !important;
             table-layout: fixed !important;
@@ -713,9 +714,12 @@ export default function PoPrintSlip({ po }: Props) {
 
           .po-quality-table th,
           .po-quality-table td {
-            font-size: 9px !important;
+            font-size: 8px !important;
+            padding-top: 0.5mm !important;
+            padding-bottom: 0.5mm !important;
             padding-left: 1mm !important;
             padding-right: 1mm !important;
+            line-height: 1.05 !important;
             box-sizing: border-box !important;
           }
 
@@ -724,7 +728,38 @@ export default function PoPrintSlip({ po }: Props) {
           }
 
           .po-quality-row {
-            height: 22px !important;
+            height: 15px !important;
+            min-height: 15px !important;
+          }
+
+          /* SUMMARY */
+          .po-content section .grid {
+            row-gap: 0 !important;
+            line-height: 1.1 !important;
+          }
+
+          /* DELIVERY / PENALTY */
+          .po-content section .mt-1 {
+            margin-top: 1mm !important;
+          }
+
+          /* TERMS AND REMARKS */
+          .po-content .leading-relaxed {
+            line-height: 1.1 !important;
+          }
+
+          /* SIGNATORY */
+          .po-content .h-\\[17mm\\] {
+            height: 10mm !important;
+          }
+
+          /* PREVENT UNWANTED BREAKS */
+          .po-content,
+          .po-content header,
+          .po-content section,
+          .po-quality-table {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
           }
 
         }
