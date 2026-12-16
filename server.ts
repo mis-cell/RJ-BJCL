@@ -128,6 +128,54 @@ try {
   }
 } catch (_e) {}
 
+function readEnvFileFallbacks(): Record<string, string> {
+  const merged: Record<string, string> = {};
+  const candidates = [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(process.cwd(), ".env.local"),
+    ...(typeof __dirname !== "undefined"
+      ? [
+          path.resolve(__dirname, "..", ".env"),
+          path.resolve(__dirname, "..", ".env.local"),
+        ]
+      : []),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const parsed = dotenv.parse(fs.readFileSync(filePath, "utf8"));
+        Object.assign(merged, parsed);
+      }
+    } catch (_e) {}
+  }
+  return merged;
+}
+
+function getMailCredentials(): { user: string; pass: string; host: string; port: number } {
+  const fileEnv = readEnvFileFallbacks();
+  const readVal = (key: string) => String(process.env[key] || fileEnv[key] || "").trim();
+
+  const emailFromEnv = readVal("EMAIL_FROM");
+  const extractedFromEmail =
+    emailFromEnv.match(/<([^>]+)>/)?.[1] || (emailFromEnv.includes("@") ? emailFromEnv : "");
+
+  const user =
+    readVal("GMAIL_USER") ||
+    readVal("SMTP_USER") ||
+    readVal("EMAIL_USER") ||
+    readVal("IMAP_USER") ||
+    extractedFromEmail;
+  const pass =
+    readVal("GMAIL_APP_PASSWORD") ||
+    readVal("SMTP_PASS") ||
+    readVal("EMAIL_PASS") ||
+    readVal("IMAP_PASSWORD");
+  const host = readVal("SMTP_HOST") || "smtp.gmail.com";
+  const port = Number(readVal("SMTP_PORT")) || 465;
+
+  return { user, pass, host, port };
+}
+
 process.on('uncaughtException', (err) => {
   console.error('[Process] Uncaught Exception:', err);
 });
@@ -157,8 +205,9 @@ function cleanMimeWords(str: string): string {
 }
 
 async function runImapSync() {
-  const imapUser = process.env.GMAIL_USER || process.env.IMAP_USER || "";
-  const imapPassword = process.env.GMAIL_APP_PASSWORD || process.env.IMAP_PASSWORD || "";
+  const creds = getMailCredentials();
+  const imapUser = process.env.IMAP_USER || creds.user;
+  const imapPassword = process.env.IMAP_PASSWORD || creds.pass;
   if (!imapUser || !imapPassword) {
     return [];
   }
@@ -315,7 +364,8 @@ async function runImapSync() {
 }
 
 async function syncEmailsBackground() {
-  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+  const creds = getMailCredentials();
+  if (!creds.user || !creds.pass) {
     return;
   }
   console.log("Starting background IMAP email sync process...");
@@ -1074,11 +1124,10 @@ async function startServer() {
     try {
       console.log(`Sending email to ${to} for ${subject}...`);
       
-      // Try smtp.gmail.com first using environment credentials
-      const emailFromEnv = String(process.env.EMAIL_FROM || "").trim();
-      const extractedFromEmail = emailFromEnv.match(/<([^>]+)>/)?.[1] || (emailFromEnv.includes("@") ? emailFromEnv : "");
-      const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || process.env.EMAIL_USER || extractedFromEmail || "").trim();
-      const smtpPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || process.env.EMAIL_PASS || "").trim();
+      // Try configured SMTP server first using environment/.env credentials
+      const mailCreds = getMailCredentials();
+      const smtpUser = mailCreds.user;
+      const smtpPass = mailCreds.pass;
       if (!smtpUser || !smtpPass) {
         throw new Error(
           "SMTP credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured in server environment (.env)."
@@ -1087,9 +1136,9 @@ async function startServer() {
       const ccHeader = ccList.length > 0 ? ccList.join(", ") : undefined;
       try {
         const transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST || "smtp.gmail.com",
-          port: Number(process.env.SMTP_PORT) || 465,
-          secure: Number(process.env.SMTP_PORT || 465) === 465,
+          host: mailCreds.host,
+          port: mailCreds.port,
+          secure: mailCreds.port === 465,
           auth: {
             user: smtpUser,
             pass: smtpPass,
@@ -1246,13 +1295,14 @@ async function startServer() {
   app.post(["/api/test-smtp", "/Jute-Purchase-Automation/api/test-smtp"], async (req, res) => {
     const { host, port, secure, user, pass } = req.body;
     const logs = [];
+    const mailCreds = getMailCredentials();
     const transporter = nodemailer.createTransport({
-      host: host || "smtp.gmail.com",
-      port: port || 465,
+      host: host || mailCreds.host,
+      port: port || mailCreds.port,
       secure: secure !== undefined ? secure : true,
       auth: {
-        user: user || process.env.GMAIL_USER || "",
-        pass: pass || process.env.GMAIL_APP_PASSWORD || "",
+        user: user || mailCreds.user,
+        pass: pass || mailCreds.pass,
       },
       tls: {
         rejectUnauthorized: false
