@@ -3,7 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
 import PoPrintSlip from '../PoPrintSlip';
-import { generateSaudaCheckPointHtmlSlip } from './PoPrintSlipHelper';
+import { generatePoHtmlEmail } from './PoPrintSlipHelper';
 import { downloadPoPdfFile } from '../../utils/purchaseOrderPdfGenerator';
 
 interface PurchaseOrderPrintPortalProps {
@@ -157,7 +157,10 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
           <div
             className="sauda-slip-print-wrapper w-full max-w-[820px] bg-white shadow-2xl p-4 print:shadow-none print:p-0 print:max-w-none"
             dangerouslySetInnerHTML={{
-              __html: generateSaudaCheckPointHtmlSlip({ ...printingPo, is_sauda_checkpoint: true })
+              __html: generatePoHtmlEmail({ ...printingPo, is_sauda_checkpoint: true }).replace(
+                /<table(?![^>]*clean-print-table)/gi,
+                '<table class="clean-print-table" '
+              )
             }}
           />
         ) : (

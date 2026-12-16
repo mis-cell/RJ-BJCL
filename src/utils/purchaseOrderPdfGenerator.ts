@@ -1,9 +1,112 @@
 import { jsPDF } from 'jspdf';
 import { numberToWords } from './purchaseOrderCalculations';
-import { prepareSaudaCheckPointSlipData } from '../components/purchase-order/PoPrintSlipHelper';
+interface SaudaSlipRow {
+  sl: number;
+  crop: string;
+  grade: string;
+  premium: number;
+  rate: number;
+  total: number;
+}
+
+interface SaudaSlipData {
+  slipTitle: string;
+  poNo: string;
+  ptfNo: string;
+  poDateDisplay: string;
+  broker: string;
+  supplier: string;
+  challanSupplier: string;
+  area: string;
+  totalLorriesDisplay: string;
+  unitsPerLorryDisplay: string;
+  totalUnitsDisplay: string;
+  wtPerLorryDisplay: string;
+  transPaidBy: string;
+  totalWtMtDisplay: string;
+  unitDisplay: string;
+  agencyDisplay: string;
+  markaDisplay: string;
+  rows: SaudaSlipRow[];
+  deliveryFrom: string;
+  deliveryTo: string;
+  graceDaysDisplay: string;
+  deliveryPenaltyDisplay: string;
+  termsText: string;
+}
+
+const prepareSaudaSlipData = (po: any): SaudaSlipData => {
+  const allItems = po?.items || [];
+
+  const getUniqueNames = (values: any[]): string[] => {
+    const seen = new Set<string>();
+    return values
+      .map(value => String(value || '').trim())
+      .filter(value => {
+        if (!value) return false;
+        const normalized = value.toUpperCase();
+        if (seen.has(normalized)) return false;
+        seen.add(normalized);
+        return true;
+      });
+  };
+
+  const seenQualities = new Set<string>();
+  const uniqueQualityItems = allItems.filter((item: any) => {
+    const quality = String(item?.grade_name || '').trim();
+    if (!quality) return true;
+    const normalized = quality.toUpperCase();
+    if (seenQualities.has(normalized)) return false;
+    seenQualities.add(normalized);
+    return true;
+  });
+
+  const displayItems = uniqueQualityItems.length > 0 ? uniqueQualityItems : [null];
+  const uniqueAgencies = getUniqueNames(allItems.map((item: any) => item?.agency_name));
+  const uniqueMarkas = getUniqueNames(allItems.map((item: any) => item?.marka_name));
+
+  const rows: SaudaSlipRow[] = displayItems.map((q: any, idx: number) => {
+    const rate = Number(q?.rate) || 0;
+    const premium = Number(q?.premium) || 0;
+    return {
+      sl: idx + 1,
+      crop: String(q?.crop || ''),
+      grade: String(q?.grade_name || ''),
+      premium,
+      rate,
+      total: rate + premium
+    };
+  });
+
+  return {
+    slipTitle: po?.is_ptf ? 'PTF COMPILER SLIP' : 'PURCHASE ORDER SLIP',
+    poNo: String(po?.no || ''),
+    ptfNo: String(po?.ptf_no || ''),
+    poDateDisplay: po?.date ? new Date(po.date).toLocaleDateString('en-GB') : '',
+    broker: String(po?.broker || ''),
+    supplier: String(po?.supplier || ''),
+    challanSupplier: String(po?.challan_supplier || ''),
+    area: String(po?.area || ''),
+    totalLorriesDisplay: String(po?.total_no_of_lorries || 0),
+    unitsPerLorryDisplay: String(po?.units_per_lorry || 'BALES'),
+    totalUnitsDisplay: String(po?.total_units || 0),
+    wtPerLorryDisplay: String(po?.weight_per_lorry || 10.28),
+    transPaidBy: String(po?.trans_paid_by || 'PARTY'),
+    totalWtMtDisplay: String(po?.total_contract_mt || 0),
+    unitDisplay: String(po?.purchase_unit_name || 'BALES'),
+    agencyDisplay: uniqueAgencies.join(', '),
+    markaDisplay: uniqueMarkas.join(', '),
+    rows,
+    deliveryFrom: String(po?.delivery_from || ''),
+    deliveryTo: String(po?.delivery_to || ''),
+    graceDaysDisplay: `${po?.grace_days || 0} Days`,
+    deliveryPenaltyDisplay: String(po?.delivery_penalty || 0),
+    termsText: String(po?.remarks || 'AREA, AGENCY, GRADE, GRADE DIFFERENTIAL CAN CHANGE AS PER MARKET.')
+  };
+};
 
 export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
-  const s = prepareSaudaCheckPointSlipData(po);
+  const s = prepareSaudaSlipData(po);
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
