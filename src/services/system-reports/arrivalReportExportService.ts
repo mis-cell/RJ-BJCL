@@ -97,11 +97,11 @@ const COLS: Record<
   'arrivalNo' | 'lorryDate' | 'poNo' | 'party' | 'agency' | 'marks' | 'gradeWt' | 'qty' | 'unit',
   PdfColSpec
 > = {
-  arrivalNo: { x: 9, w: 14 },
-  lorryDate: { x: 23, w: 24 },
-  poNo: { x: 47, w: 16 },
-  party: { x: 63, w: 45 },
-  agency: { x: 108, w: 24 },
+  arrivalNo: { x: 9, w: 19 },
+  lorryDate: { x: 28, w: 24 },
+  poNo: { x: 52, w: 16 },
+  party: { x: 68, w: 41 },
+  agency: { x: 109, w: 23 },
   marks: { x: 132, w: 18 },
   gradeWt: { x: 150, w: 23 },
   qty: { x: 173, w: 11 },
@@ -527,7 +527,7 @@ export async function exportArrivalReportToExcel(
   const exportedOn = formatPrintTimestampIST(options.printedOn || new Date());
 
   const columnsCount = 10; // Arrival No, Lorry/Date, PO, Broker/Supplier, Agency, Marks, Stock Grade, Receipt Wt (MT), Qty, Unit
-  const colWidths = [70, 105, 80, 185, 110, 95, 85, 90, 65, 70];
+  const colWidths = [95, 105, 80, 185, 110, 95, 85, 90, 65, 70];
   const colsXml = colWidths.map(w => `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`).join('');
 
   const metaRowsXml = [

@@ -49,7 +49,7 @@ interface MoistureReportViewProps {
 const mapGlobalToMoisture = (g: ReportFilterCriteria): MoistureReportFilterCriteria => ({
   searchQuery: g.searchQuery || undefined,
   financialYear: g.financialYear || undefined,
-  dateBy: 'mr',
+  dateBy: 'arrival',
   dateFrom: g.dateFrom || undefined,
   dateTo: g.dateTo || undefined,
   mrNo: g.mrNo || undefined,
@@ -105,13 +105,13 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
       lastGlobalSigRef.current = sig;
       setDraftFilters(prev => ({
         ...mapped,
-        dateBy: prev.dateBy || 'mr',
+        dateBy: prev.dateBy || 'arrival',
         arrivalNo: prev.arrivalNo,
         sortBy: prev.sortBy || 'date_desc'
       }));
       setAppliedFilters(prev => ({
         ...mapped,
-        dateBy: prev.dateBy || 'mr',
+        dateBy: prev.dateBy || 'arrival',
         arrivalNo: prev.arrivalNo,
         sortBy: prev.sortBy || 'date_desc'
       }));
@@ -151,7 +151,7 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
     const cleaned: MoistureReportFilterCriteria = {
       searchQuery: draftFilters.searchQuery?.trim() || undefined,
       financialYear: draftFilters.financialYear || undefined,
-      dateBy: draftFilters.dateBy || 'mr',
+      dateBy: draftFilters.dateBy || 'arrival',
       dateFrom: draftFilters.dateFrom || undefined,
       dateTo: draftFilters.dateTo || undefined,
       mrNo: draftFilters.mrNo?.trim() || undefined,
@@ -183,7 +183,7 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
   }, [draftFilters, globalFilters, onSyncGlobalFilters]);
 
   const handleResetFilters = useCallback(() => {
-    const empty: MoistureReportFilterCriteria = { dateBy: 'mr', sortBy: 'date_desc' };
+    const empty: MoistureReportFilterCriteria = { dateBy: 'arrival', sortBy: 'date_desc' };
     setDraftFilters(empty);
     setAppliedFilters(empty);
     setCurrentPage(1);
@@ -311,7 +311,7 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
   const startItem = filteredMrs.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const endItem = Math.min(filteredMrs.length, safePage * pageSize);
 
-  const dateFilterLabel = appliedFilters.dateBy === 'arrival' ? 'Arrival Date' : 'MR Date';
+  const dateFilterLabel = appliedFilters.dateBy === 'mr' ? 'MR Date' : 'Arrival Date';
 
   return (
     <div className="space-y-3">
@@ -325,7 +325,7 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
                 Moisture Report Filters
               </span>
               <span className="text-[11px] text-[#64748B]">
-                (Mill Inspection data · Choose MR Date or Arrival Date)
+                (Mill Inspection data · Filter by Arrival Date or MR Date)
               </span>
               {activeFilterCount > 0 && (
                 <span className="px-2 py-0.5 rounded bg-[#FDE7E6] text-[#D94B5A] text-[10px] font-bold">
@@ -421,17 +421,17 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
                 Date By
               </label>
               <select
-                value={draftFilters.dateBy || 'mr'}
+                value={draftFilters.dateBy || 'arrival'}
                 onChange={e =>
                   setDraftFilters(p => ({
                     ...p,
-                    dateBy: e.target.value === 'arrival' ? 'arrival' : 'mr'
+                    dateBy: e.target.value === 'mr' ? 'mr' : 'arrival'
                   }))
                 }
                 className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-white text-[#111111]"
               >
-                <option value="mr">MR Date</option>
                 <option value="arrival">Arrival Date</option>
+                <option value="mr">MR Date</option>
               </select>
             </div>
 
@@ -577,8 +577,8 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
                   }
                   className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-white text-[#111111]"
                 >
-                  <option value="date_desc">MR Date ↓, MR ↑</option>
-                  <option value="date_asc">MR Date ↑, MR ↑</option>
+                  <option value="date_desc">Arrival Date ↓, MR ↑</option>
+                  <option value="date_asc">Arrival Date ↑, MR ↑</option>
                   <option value="mr_asc">MR No. ↑</option>
                   <option value="mr_desc">MR No. ↓</option>
                   <option value="lorry_desc">AVG Moisture Lorry ↓</option>
@@ -660,10 +660,10 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
         <div className="px-4 py-3 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FFFDFC]">
           <div>
             <div className="text-xs font-extrabold uppercase tracking-wider text-[#102A43]">
-              BALLY JUTE COMPANY LTD. — RAW JUTE INSPECTION MOISTURE REPORT
+              BALLY JUTE COMPANY LTD. — RAW JUTE INSPECTION MOISTURE REPORT (MR-WISE)
             </div>
             <div className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
-              Showing {formatCount(startItem)}–{formatCount(endItem)} of {formatCount(filteredMrs.length)} MR Groups
+              Showing {formatCount(startItem)}–{formatCount(endItem)} of {formatCount(filteredMrs.length)} Unique MRs
               {appliedFilters.dateFrom || appliedFilters.dateTo
                 ? ` · ${dateFilterLabel}: ${appliedFilters.dateFrom ? formatDisplayDate(appliedFilters.dateFrom) : 'Start'} to ${appliedFilters.dateTo ? formatDisplayDate(appliedFilters.dateTo) : 'Latest'}`
                 : ' · All Dates'}
@@ -707,80 +707,57 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
           </div>
         </div>
 
-        {/* 2-Row Grouped Table strictly matching Mill Inspection Moisture Layout */}
+        {/* MR-Wise Summary Dashboard Table (One Row Per Unique MR; Detailed area/grade lines preserved in Print/PDF/Excel) */}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="bg-[#EDEDED] text-[#111827]">
-                <th className="pt-2.5 pb-1 px-3 text-left font-bold whitespace-nowrap w-[135px]">
-                  MR No
+              <tr className="bg-[#EDEDED] border-b border-[#CBD5E1] text-[#111827]">
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[112px]">
+                  MR Number
                 </th>
-                <th className="pt-2.5 pb-1 px-3 text-left font-bold whitespace-nowrap w-[110px]">
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[106px]">
                   MR Date
                 </th>
-                <th className="pt-2.5 pb-1 px-3 text-left font-bold whitespace-nowrap w-[135px]">
-                  Arrival No
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[112px]">
+                  Arrival No.
                 </th>
-                <th className="pt-2.5 pb-1 px-3 text-left font-bold whitespace-nowrap w-[115px]">
+                <th className="py-2.5 px-3 text-left font-bold whitespace-nowrap w-[108px]">
                   Arrival Date
                 </th>
-                <th rowSpan={2} className="py-2.5 px-3 text-left font-bold min-w-[230px] align-top border-b border-[#CBD5E1]">
+                <th className="py-2.5 px-3 text-left font-bold min-w-[215px]">
                   Supplier Name
                 </th>
-                <th
-                  colSpan={2}
-                  className="pt-2.5 pb-1 px-3 text-center font-bold whitespace-nowrap border-b border-[#CBD5E1]"
-                >
-                  Avg. Moisture %
+                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[125px]">
+                  Gross Wt. (MT)
                 </th>
-              </tr>
-              <tr className="bg-[#EDEDED] border-b border-[#CBD5E1] text-[#475569]">
-                <th className="pt-0.5 pb-2 px-3 text-left font-semibold whitespace-nowrap">
-                  Area
+                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[125px]">
+                  Final Wt. (MT)
                 </th>
-                <th className="pt-0.5 pb-2 px-3 text-left font-semibold whitespace-nowrap">
-                  Grade
+                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[140px]">
+                  Avg. Moisture Lorry (%)
                 </th>
-                <th className="pt-0.5 pb-2 px-3 text-right font-semibold whitespace-nowrap">
-                  Gross Wt.
-                </th>
-                <th className="pt-0.5 pb-2 px-3 text-right font-semibold whitespace-nowrap">
-                  Final Wt.
-                </th>
-                <th
-                  className="pt-0.5 pb-2 px-3 text-right font-semibold whitespace-nowrap w-[115px]"
-                  title="Lorry Moisture Read (%) Avg"
-                >
-                  AVG Moisture Lorry
-                </th>
-                <th
-                  className="pt-0.5 pb-2 px-3 text-right font-semibold whitespace-nowrap w-[115px]"
-                  title="Insp. Moisture Read (%) Avg"
-                >
-                  AVG Moisture Insp
+                <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap w-[155px]">
+                  Avg. Moisture Inspection (%)
                 </th>
               </tr>
             </thead>
 
-            {paginatedMrs.length === 0 ? (
-              <tbody>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {paginatedMrs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#64748B]">
+                  <td colSpan={9} className="py-12 px-4 text-center text-sm text-[#64748B]">
                     No Mill Inspection moisture records match the applied filters.
                   </td>
                 </tr>
-              </tbody>
-            ) : (
-              paginatedMrs.map((mr, groupIdx) => {
-                const bgClass = groupIdx % 2 === 1 ? 'bg-[#FFFDFC]' : 'bg-white';
-                return (
-                  <tbody
-                    key={mr.mrKey}
-                    className={`${bgClass} border-b-2 border-[#CBD5E1]`}
-                  >
-                    {/* Row 1: MR No | MR Date | Arrival No | Arrival Date | Supplier Name | blank | blank */}
-                    <tr className="hover:bg-[#FFF5F5] transition-colors">
-                      <td className="pt-2.5 pb-1 px-3 align-top font-bold text-[#102A43] tabular-nums whitespace-nowrap">
+              ) : (
+                paginatedMrs.map((mr, rowIdx) => {
+                  const bgClass = rowIdx % 2 === 1 ? 'bg-[#FFFDFC]' : 'bg-white';
+                  return (
+                    <tr
+                      key={mr.mrKey}
+                      className={`${bgClass} hover:bg-[#FFF5F5] transition-colors`}
+                    >
+                      <td className="py-2.5 px-3 font-bold text-[#102A43] tabular-nums whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => openMrDrillDown(mr)}
@@ -790,76 +767,46 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
                           {mr.mrNoDisplay}
                         </button>
                       </td>
-                      <td className="pt-2.5 pb-1 px-3 align-top font-medium text-[#111827] tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-medium text-[#334155] tabular-nums whitespace-nowrap">
                         {mr.mrDateDisplay}
                       </td>
-                      <td className="pt-2.5 pb-1 px-3 align-top font-semibold text-[#102A43] tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-semibold text-[#102A43] tabular-nums whitespace-nowrap">
                         {mr.arrivalNoDisplay}
                       </td>
-                      <td className="pt-2.5 pb-1 px-3 align-top font-medium text-[#111827] tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-medium text-[#334155] tabular-nums whitespace-nowrap">
                         {mr.arrivalDateDisplay}
                       </td>
-                      <td className="pt-2.5 pb-1 px-3 align-top font-semibold text-[#111827] break-words">
+                      <td className="py-2.5 px-3 font-semibold text-[#111827] break-words">
                         {mr.supplierName}
                       </td>
-                      <td className="pt-2.5 pb-1 px-3" />
-                      <td className="pt-2.5 pb-1 px-3" />
-                    </tr>
-
-                    {/* Row 2..N: Area | Grade | Gross Wt. | Final Wt. | blank | AVG Moisture Lorry | AVG Moisture Insp */}
-                    {mr.details.map((d, dIdx) => (
-                      <tr
-                        key={`${mr.mrKey}_${d.srlNo}_${dIdx}`}
-                        className="hover:bg-[#FFF5F5] transition-colors"
-                      >
-                        <td className="py-1 px-3 align-top text-[#334155] font-medium whitespace-nowrap">
-                          {d.area}
-                        </td>
-                        <td className="py-1 px-3 align-top font-bold text-[#111827] whitespace-nowrap">
-                          {d.grade}
-                        </td>
-                        <td className="py-1 px-3 align-top text-right text-[#111827] tabular-nums whitespace-nowrap">
-                          {formatQuantityMT(d.grossWtMt)}
-                        </td>
-                        <td className="py-1 px-3 align-top text-right text-[#111827] font-semibold tabular-nums whitespace-nowrap">
-                          {formatQuantityMT(d.finalWtMt)}
-                        </td>
-                        <td className="py-1 px-3" />
-                        <td className="py-1 px-3 align-top text-right text-[#111827] tabular-nums whitespace-nowrap">
-                          {d.lorryAvgMoisture !== null && d.lorryAvgMoisture > 0
-                            ? d.lorryAvgMoisture.toFixed(2)
-                            : '—'}
-                        </td>
-                        <td className="py-1 px-3 align-top text-right font-semibold text-[#102A43] tabular-nums whitespace-nowrap">
-                          {d.inspAvgMoisture !== null && d.inspAvgMoisture > 0
-                            ? d.inspAvgMoisture.toFixed(2)
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-
-                    {/* MR Subtotal Row: Total: aligned right under Gross Wt, sum under Final Wt */}
-                    <tr className="bg-[#FAFAFA]">
-                      <td colSpan={2} className="py-1.5 px-3" />
-                      <td className="py-1.5 px-3 text-right font-bold text-[#111827] whitespace-nowrap">
-                        Total:
+                      <td className="py-2.5 px-3 text-right text-[#111827] tabular-nums whitespace-nowrap">
+                        {formatQuantityMT(mr.totalGrossWtMt)}
                       </td>
-                      <td className="py-1.5 px-3 text-right font-extrabold text-[#102A43] border-t border-b border-[#CBD5E1] tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right font-extrabold text-[#102A43] tabular-nums whitespace-nowrap">
                         {formatQuantityMT(mr.totalFinalWtMt)}
                       </td>
-                      <td colSpan={3} className="py-1.5 px-3" />
+                      <td className="py-2.5 px-3 text-right text-[#111827] tabular-nums whitespace-nowrap">
+                        {mr.avgLorryMoisture !== null && mr.avgLorryMoisture > 0
+                          ? `${mr.avgLorryMoisture.toFixed(2)}%`
+                          : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-bold text-[#102A43] tabular-nums whitespace-nowrap">
+                        {mr.avgInspMoisture !== null && mr.avgInspMoisture > 0
+                          ? `${mr.avgInspMoisture.toFixed(2)}%`
+                          : '—'}
+                      </td>
                     </tr>
-                  </tbody>
-                );
-              })
-            )}
+                  );
+                })
+              )}
+            </tbody>
 
             {/* Grand Total Footer across FULL Filtered Dataset */}
             {filteredMrs.length > 0 && (
               <tfoot>
                 <tr className="bg-[#FDE7E6] border-t-2 border-[#D94B5A] text-[#102A43]">
-                  <td colSpan={2} className="py-2.5 px-3 font-extrabold text-xs uppercase tracking-wide whitespace-nowrap">
-                    GRAND TOTAL ({formatCount(totals.totalMrs)} MRs · {formatCount(totals.totalLines)} Lines)
+                  <td colSpan={5} className="py-2.5 px-3 font-extrabold text-xs uppercase tracking-wide whitespace-nowrap">
+                    GRAND TOTAL ({formatCount(totals.totalMrs)} Unique MRs · {formatCount(totals.totalLines)} Inspection Lines)
                   </td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
                     {formatQuantityMT(totals.totalGrossWtMt)} MT
@@ -867,7 +814,6 @@ export const MoistureReportView: React.FC<MoistureReportViewProps> = ({
                   <td className="py-2.5 px-3 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
                     {formatQuantityMT(totals.totalFinalWtMt)} MT
                   </td>
-                  <td className="py-2.5 px-3" />
                   <td className="py-2.5 px-3 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
                     {totals.avgLorryMoisture !== null ? `${totals.avgLorryMoisture.toFixed(2)}%` : '—'}
                   </td>
