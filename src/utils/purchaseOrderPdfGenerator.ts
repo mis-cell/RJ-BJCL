@@ -78,11 +78,31 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
     };
   });
 
+  const formatSaudaDateDdMmYyyy = (val: any): string => {
+    if (!val) return '';
+    const str = String(val).trim();
+    if (!str) return '';
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+    }
+    const slashMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (slashMatch) {
+      return `${slashMatch[1]}-${slashMatch[2]}-${slashMatch[3]}`;
+    }
+    const d = new Date(str);
+    if (isNaN(d.getTime())) return str;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}-${mm}-${yyyy}`;
+  };
+
   return {
     slipTitle: po?.is_ptf ? 'PTF COMPILER SLIP' : 'PURCHASE ORDER SLIP',
     poNo: String(po?.no || ''),
     ptfNo: String(po?.ptf_no || ''),
-    poDateDisplay: po?.date ? new Date(po.date).toLocaleDateString('en-GB') : '',
+    poDateDisplay: formatSaudaDateDdMmYyyy(po?.date),
     broker: String(po?.broker || ''),
     supplier: String(po?.supplier || ''),
     challanSupplier: String(po?.challan_supplier || ''),
@@ -97,8 +117,8 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
     agencyDisplay: uniqueAgencies.join(', '),
     markaDisplay: uniqueMarkas.join(', '),
     rows,
-    deliveryFrom: String(po?.delivery_from || ''),
-    deliveryTo: String(po?.delivery_to || ''),
+    deliveryFrom: formatSaudaDateDdMmYyyy(po?.delivery_from),
+    deliveryTo: formatSaudaDateDdMmYyyy(po?.delivery_to),
     graceDaysDisplay: `${po?.grace_days || 0} Days`,
     deliveryPenaltyDisplay: String(po?.delivery_penalty || 0),
     termsText: String(po?.remarks || 'AREA, AGENCY, GRADE, GRADE DIFFERENTIAL CAN CHANGE AS PER MARKET.')
