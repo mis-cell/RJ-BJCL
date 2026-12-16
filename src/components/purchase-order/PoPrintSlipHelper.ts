@@ -1,5 +1,5 @@
 
- // Helper to generate a high-fidelity retro HTML email representation of a Purchase Order
+// Helper to generate a high-fidelity retro HTML email representation of a Purchase Order
 export const generatePoHtmlEmail = (po: any): string => {
   const allItems = po.items || [];
 
@@ -58,6 +58,10 @@ export const generatePoHtmlEmail = (po: any): string => {
   const detailRowsHtml = displayItems.map((q: any, idx: number) => {
     const isFirstRow = idx === 0;
 
+    const rate = Number(q?.rate) || 0;
+    const premium = Number(q?.premium) || 0;
+    const totalRate = rate + premium;
+
     return `
       <tr style="height: 24px;">
 
@@ -95,8 +99,19 @@ export const generatePoHtmlEmail = (po: any): string => {
           ${(q?.weight || 0).toFixed(2)} MT
         </td>
 
+        <!-- PREMIUM -->
         <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
-          &#8377;${((Number(q?.rate) || 0) + (Number(q?.premium) > 0 ? Number(q.premium) : 0)).toLocaleString()}
+          &#8377;${premium.toLocaleString()}
+        </td>
+
+        <!-- RATE -->
+        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
+          &#8377;${rate.toLocaleString()}
+        </td>
+
+        <!-- TOTAL RATE + PREMIUM -->
+        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
+          &#8377;${totalRate.toLocaleString()}
         </td>
 
       </tr>
@@ -145,9 +160,7 @@ export const generatePoHtmlEmail = (po: any): string => {
             </span>
           </td>
 
-          <td style="text-align: right;">
-            
-          </td>
+          <td style="text-align: right;"></td>
         </tr>
       </table>
 
@@ -240,7 +253,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         <thead>
           <tr style="background-color: #f2f2f2;">
 
-            <th style="border: 1px solid #000; padding: 4px; text-align: center; width: 40px;">
+            <th style="border: 1px solid #000; padding: 4px; text-align: center; width: 35px;">
               SL.
             </th>
 
@@ -248,11 +261,11 @@ export const generatePoHtmlEmail = (po: any): string => {
               CROP YEAR
             </th>
 
-            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 120px;">
+            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 100px;">
               AGENCY
             </th>
 
-            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 120px;">
+            <th style="border: 1px solid #000; padding: 4px; text-align: left; width: 100px;">
               MARKA
             </th>
 
@@ -260,16 +273,24 @@ export const generatePoHtmlEmail = (po: any): string => {
               GRADE/QUALITY
             </th>
 
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 80px;">
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">
               QTY (BALES)
             </th>
 
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 90px;">
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">
               WT (MT)
             </th>
 
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 100px;">
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">
+              PREMIUM
+            </th>
+
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 75px;">
               RATE (&#8377;/Qtl)
+            </th>
+
+            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 75px;">
+              TOTAL
             </th>
 
           </tr>
