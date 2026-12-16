@@ -513,6 +513,7 @@ export interface SystemReportDataset {
   dashboardPipeline?: DashboardPipelineSummary;
   executiveOverview?: ExecutiveOverviewMetrics;
   arrivalReportMrs?: ArrivalReportMrGroup[];
+  moistureReportMrs?: MoistureReportMrGroup[];
   brokerSettlementMap: Record<string, {
     moistureClaim: number;
     moistureSett: number;
@@ -663,4 +664,55 @@ export interface ArrivalReportFilterCriteria {
   unit?: string;
   sortBy?: 'date_asc' | 'date_desc' | 'mr_asc' | 'mr_desc' | 'wt_desc';
 }
+
+export interface MoistureReportDetailLine {
+  srlNo: number;
+  area: string;
+  grade: string;
+  grossWtMt: number;
+  finalWtMt: number;
+  lorryAvgMoisture: number | null;
+  inspAvgMoisture: number | null;
+}
+
+export interface MoistureReportMrGroup {
+  mrKey: string;
+  mrNoRaw: string;
+  mrNoDisplay: string;
+  mrNumericSort: number;
+  mrDate: string;
+  mrDateDisplay: string;
+  arrivalNoDisplay: string;
+  arrivalDate: string;
+  arrivalDateDisplay: string;
+  supplierName: string;
+  masterBroker: string;
+  poNo: string;
+  month: string;
+  financialYear: string;
+  uniqueAreas: string[];
+  uniqueGrades: string[];
+  details: MoistureReportDetailLine[];
+  totalGrossWtMt: number;
+  totalFinalWtMt: number;
+  avgLorryMoisture: number | null;
+  avgInspMoisture: number | null;
+  searchBlob: string;
+}
+
+export interface MoistureReportFilterCriteria {
+  searchQuery?: string;
+  financialYear?: string;
+  dateBy?: 'mr' | 'arrival';
+  dateFrom?: string;
+  dateTo?: string;
+  mrNo?: string;
+  arrivalNo?: string;
+  supplier?: string;
+  broker?: string;
+  area?: string;
+  grade?: string;
+  sortBy?: 'date_desc' | 'date_asc' | 'mr_asc' | 'mr_desc' | 'lorry_desc' | 'insp_desc' | 'wt_desc';
+}
+
 

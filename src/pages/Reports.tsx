@@ -86,6 +86,7 @@ const EMPTY_LOADED: LoadedSystemReportData = {
   settlementRegister: [],
   auditExceptions: [],
   arrivalReportMrs: [],
+  moistureReportMrs: [],
   brokerGroupMap: {},
   dataStatus: { status: 'complete', failedTables: [], loadedAt: '' },
   dashboardPipeline: {
@@ -319,6 +320,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       dashboardPipeline: loaded.dashboardPipeline,
       executiveOverview,
       arrivalReportMrs: loaded.arrivalReportMrs,
+      moistureReportMrs: loaded.moistureReportMrs,
       brokerSettlementMap: loaded.brokerSettlementMap,
       masterLists: loaded.masterLists,
       metrics
@@ -696,7 +698,16 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
             )}
 
             {activeReport.workspace === 'moisture_skeleton' && (
-              <MoistureReportView onRegisterCustomExport={handleRegisterCustomExport} />
+              <MoistureReportView
+                dataset={dataset}
+                globalFilters={filters}
+                showFilters={showFilters}
+                loading={loading}
+                onSyncGlobalFilters={setFilters}
+                onRefresh={() => loadData(true)}
+                onOpenDrillDown={pushDrillDown}
+                onRegisterCustomExport={handleRegisterCustomExport}
+              />
             )}
           </>
         )}

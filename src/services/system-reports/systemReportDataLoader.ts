@@ -20,7 +20,8 @@ import {
   DataCompletenessStatus,
   PoItemLine,
   DashboardPipelineSummary,
-  ArrivalReportMrGroup
+  ArrivalReportMrGroup,
+  MoistureReportMrGroup
 } from "../../types/systemReport.types";
 import {
   normalizeToISODate,
@@ -36,6 +37,7 @@ import {
 } from "./shortExcessCalculator";
 import { createBrokerGroupResolver } from "./brokerGroupResolver";
 import { buildArrivalReportMrGroups } from "./arrivalReportService";
+import { buildMoistureReportMrGroups } from "./moistureReportService";
 
 export interface LoadedSystemReportData {
   allTransactions: ReportTransactionLine[];
@@ -51,6 +53,7 @@ export interface LoadedSystemReportData {
   settlementRegister: SettlementRegisterRecord[];
   auditExceptions: AuditExceptionItem[];
   arrivalReportMrs: ArrivalReportMrGroup[];
+  moistureReportMrs: MoistureReportMrGroup[];
   brokerGroupMap: Record<string, BrokerGroupAssociation>;
   dataStatus: DataCompletenessStatus;
   dashboardPipeline: DashboardPipelineSummary;
@@ -3375,6 +3378,20 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       markas: markas || []
     });
 
+    const moistureReportMrs = buildMoistureReportMrGroups({
+      inspections: inspections || [],
+      inspectionDetails: inspectionDetails || [],
+      amad: amad || [],
+      finals: finals || [],
+      scps: scps || [],
+      pos: pos || [],
+      brokerGroupRows: brokerGroupRows || [],
+      brokers: brokers || [],
+      suppliers: suppliers || [],
+      areas: areas || [],
+      grades: grades || []
+    });
+
     const result: LoadedSystemReportData = {
       allTransactions: transactionLines,
       allPoSummary,
@@ -3389,6 +3406,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       settlementRegister,
       auditExceptions,
       arrivalReportMrs,
+      moistureReportMrs,
       brokerGroupMap,
       dataStatus,
       dashboardPipeline,
@@ -3435,6 +3453,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       settlementRegister: [],
       auditExceptions: [],
       arrivalReportMrs: [],
+      moistureReportMrs: [],
       brokerGroupMap: {},
       dataStatus: {
         status: 'unavailable',

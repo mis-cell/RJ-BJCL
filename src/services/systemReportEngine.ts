@@ -26,7 +26,10 @@ export type {
   SystemReportDataset,
   ArrivalReportDetailLine,
   ArrivalReportMrGroup,
-  ArrivalReportFilterCriteria
+  ArrivalReportFilterCriteria,
+  MoistureReportDetailLine,
+  MoistureReportMrGroup,
+  MoistureReportFilterCriteria
 } from '../types/systemReport.types';
 
 export type {
@@ -133,4 +136,29 @@ export {
   createArrivalReportPdfBlobUrl,
   exportArrivalReportToExcel
 } from './system-reports/arrivalReportExportService';
+
+export type {
+  MoistureReportBuildInput,
+  MoistureReportSummaryTotals,
+  MoistureReportFilterOptions
+} from './system-reports/moistureReportService';
+
+export {
+  buildMoistureReportMrGroups,
+  extractMoistureFilterOptions,
+  filterAndSortMoistureReportMrs,
+  calculateMoistureReportTotals
+} from './system-reports/moistureReportService';
+
+export type { MoistureReportPdfOptions } from './system-reports/moistureReportExportService';
+
+export {
+  formatMoisturePeriodHeading,
+  buildMoistureAppliedFiltersLabel,
+  buildMoistureReportPdfDocument,
+  downloadMoistureReportPDF,
+  createMoistureReportPdfBlobUrl,
+  exportMoistureReportToExcel
+} from './system-reports/moistureReportExportService';
+
 
