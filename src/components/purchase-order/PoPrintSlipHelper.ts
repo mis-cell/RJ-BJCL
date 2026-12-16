@@ -91,14 +91,6 @@ export const generatePoHtmlEmail = (po: any): string => {
           ${q?.grade_name || ''}
         </td>
 
-        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
-          ${(q?.qty || 0).toLocaleString()}
-        </td>
-
-        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
-          ${(q?.weight || 0).toFixed(2)} MT
-        </td>
-
         <!-- PREMIUM -->
         <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
           &#8377;${premium.toLocaleString()}
@@ -168,7 +160,7 @@ export const generatePoHtmlEmail = (po: any): string => {
 
         <tr>
           <td style="width: 130px; padding: 4px 0;">
-            <strong>BROKER / VYAPARI:</strong>
+            <strong>BROKER :</strong>
           </td>
           <td style="padding: 4px 0;">
             <span style="border-bottom: 1px dotted #000; display: block; width: 100%;">
@@ -242,6 +234,19 @@ export const generatePoHtmlEmail = (po: any): string => {
           </td>
         </tr>
 
+        <tr>
+          <td style="padding: 4px 0;">
+            <strong>Unit:</strong>
+            <span style="border-bottom: 1px dotted #000;">&nbsp;${po.purchase_unit_name || 'BALES'}</span>
+          </td>
+
+          <td style="padding: 4px 0;">
+          </td>
+
+          <td style="padding: 4px 0;">
+          </td>
+        </tr>
+
       </table>
 
       <div style="font-size: 12px; font-weight: bold; margin-bottom: 6px; text-decoration: underline; color: #024a68;">
@@ -271,14 +276,6 @@ export const generatePoHtmlEmail = (po: any): string => {
 
             <th style="border: 1px solid #000; padding: 4px; text-align: left;">
               GRADE/QUALITY
-            </th>
-
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">
-              QTY (BALES)
-            </th>
-
-            <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">
-              WT (MT)
             </th>
 
             <th style="border: 1px solid #000; padding: 4px; text-align: right; width: 65px;">
@@ -328,18 +325,6 @@ export const generatePoHtmlEmail = (po: any): string => {
           </td>
         </tr>
 
-        <tr>
-          <td style="padding: 4px 0;">
-            <strong>CONTRACT DATE:</strong>
-            <span style="border-bottom: 1px dotted #000;">&nbsp;${po.contract_date || ''}</span>
-          </td>
-
-          <td style="padding: 4px 0;">
-            <strong>IDENTIFICATION:</strong>
-            <span style="border-bottom: 1px dotted #000;">&nbsp;${po.po_identification || ''}</span>
-          </td>
-        </tr>
-
       </table>
 
       <div style="font-size: 11px; margin-top: 10px;">
@@ -347,14 +332,10 @@ export const generatePoHtmlEmail = (po: any): string => {
         <strong>TERMS & CONDITIONS:</strong><br/>
 
         <div style="border: 1px dashed #555; padding: 6px; min-height: 35px; margin-top: 4px; font-size: 10px; line-height: 1.3; background-color: #fafafa; margin-bottom: 8px;">
-          ${po.terms_condition || 'AREA, AGENCY, GRADE, GRADE DIFFERENTIAL CAN CHANGE AS PER MARKET.'}
+          ${po.remarks || 'AREA, AGENCY, GRADE, GRADE DIFFERENTIAL CAN CHANGE AS PER MARKET.'}
         </div>
 
-        <strong>REMARKS:</strong><br/>
-
-        <div style="border: 1px dashed #555; padding: 6px; min-height: 35px; margin-top: 4px; font-size: 10px; line-height: 1.3; background-color: #fafafa;">
-          ${po.remarks || 'No specific remarks recorded.'}
-        </div>
+        
 
       </div>
 
