@@ -57,11 +57,13 @@ const userIdByUsernameMap: Record<string, string> = {
   '14': '014',
 };
 
+const userFullNameMap: Record<string, string> = {};
+
 let isLoaded = false;
 
 /**
  * Loads user records from user_master (Supabase or local dbModule)
- * and builds a resolution map from user_id -> username.
+ * and builds a resolution map from user_id -> username & full name.
  */
 export async function initUserMap(): Promise<Record<string, string>> {
   if (isLoaded) return userDisplayMap;
@@ -79,14 +81,24 @@ export async function initUserMap(): Promise<Record<string, string>> {
       users.forEach(u => {
         const uid = String(u.user_id || u.id || '').trim();
         const uname = String(u.username || u.name || u.user_name || '').trim();
+        const fullName = String(
+          u.full_name || u.display_name || u.user_full_name || u.employee_name || u.name || uname
+        ).trim();
         if (uid && uname) {
           const pad3 = /^\d+$/.test(uid) ? uid.padStart(3, '0') : uid;
           userDisplayMap[uid] = uname;
           userDisplayMap[uid.toLowerCase()] = uname;
           userDisplayMap[uname.toLowerCase()] = uname;
+          const resolvedFull = fullName || uname;
+          userFullNameMap[uid] = resolvedFull;
+          userFullNameMap[uid.toLowerCase()] = resolvedFull;
+          userFullNameMap[pad3] = resolvedFull;
+          userFullNameMap[pad3.toLowerCase()] = resolvedFull;
+          userFullNameMap[uname.toLowerCase()] = resolvedFull;
           const numOnly = uid.replace(/^0+/, '');
           if (numOnly) {
             userDisplayMap[numOnly] = uname;
+            userFullNameMap[numOnly] = resolvedFull;
             userIdByUsernameMap[numOnly] = pad3;
           }
           userDisplayMap[pad3] = uname;
@@ -99,6 +111,9 @@ export async function initUserMap(): Promise<Record<string, string>> {
         userDisplayMap['checker'] = userDisplayMap['010'];
         userDisplayMap['user 10'] = userDisplayMap['010'];
         userDisplayMap['user 010'] = userDisplayMap['010'];
+      }
+      if (userFullNameMap['010']) {
+        userFullNameMap['checker'] = userFullNameMap['010'];
       }
     }
     isLoaded = true;
@@ -284,3 +299,37 @@ export function getAuthenticatedUser(): { userId: string; username: string; disp
     displayLabel: rawUserId ? `${fallbackName} (ID: ${rawUserId})` : fallbackName,
   };
 }
+
+/**
+ * Resolves the active authenticated user's full name dynamically from session and user_master.
+ * Never defaults to hardcoded ADMIN unless the active logged-in user is actually Admin.
+ */
+export function getAuthenticatedUserFullName(): string {
+  const auth = getAuthenticatedUser();
+  let sessionFullName = '';
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const savedSess = window.localStorage.getItem('bally_auth_session');
+      if (savedSess) {
+        const parsed = JSON.parse(savedSess);
+        if (parsed && typeof parsed === 'object') {
+          sessionFullName = String(
+            parsed.fullName || parsed.full_name || parsed.displayName || parsed.display_name || parsed.name || ''
+          ).trim();
+        }
+      }
+    }
+  } catch {}
+
+  if (sessionFullName) return sessionFullName;
+
+  const uidKey = String(auth.userId || '').trim();
+  const unameKey = String(auth.username || '').trim().toLowerCase();
+  const mappedFull =
+    (uidKey && (userFullNameMap[uidKey] || userFullNameMap[uidKey.toLowerCase()] || userFullNameMap[uidKey.replace(/^0+/, '')])) ||
+    (unameKey && userFullNameMap[unameKey]) ||
+    '';
+
+  return mappedFull || auth.username || auth.userId || 'Unknown User';
+}
+

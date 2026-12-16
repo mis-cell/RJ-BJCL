@@ -2034,6 +2034,9 @@ async function startServer() {
         ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS sett_rate NUMERIC DEFAULT 0;
         ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS quantity_qtl NUMERIC DEFAULT 0;
         ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0;
+        ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
+        ALTER TABLE IF EXISTS sauda_check_point_details ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
+        ALTER TABLE IF EXISTS purchase_detail_master ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
 
         -- Backfill older payment_details records if sett_rate or amount are missing
         UPDATE payment_details 
@@ -3988,13 +3991,29 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
-  // Vite middleware for development
+  // Mount Vite middleware in development without blocking port 3000 startup
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+    let viteMiddleware: any = null;
+    const viteInitPromise = createViteServer({
       server: { middlewareMode: true, hmr: false, host: "0.0.0.0", allowedHosts: true },
       appType: "spa",
+    })
+      .then((vite) => {
+        viteMiddleware = vite.middlewares;
+      })
+      .catch((err) => {
+        console.error("Failed to initialize Vite dev middleware:", err);
+      });
+
+    app.use(async (req, res, next) => {
+      if (!viteMiddleware) {
+        await viteInitPromise;
+      }
+      if (viteMiddleware) {
+        return viteMiddleware(req, res, next);
+      }
+      return next();
     });
-    app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));

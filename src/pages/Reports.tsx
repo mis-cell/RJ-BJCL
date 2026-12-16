@@ -3,8 +3,10 @@ import {
   Award,
   BarChart3,
   Briefcase,
+  ClipboardList,
   Clock,
   DollarSign,
+  Droplets,
   History,
   LayoutGrid,
   Percent,
@@ -47,6 +49,8 @@ import { SubjectAnalyticsWorkspace } from '../components/system-reports/SubjectA
 import { OperationalReportsView } from '../components/system-reports/OperationalReportsView';
 import { ExceptionAuditWorkspace } from '../components/system-reports/ExceptionAuditWorkspace';
 import { CustomReportBuilderView } from '../components/system-reports/CustomReportBuilderView';
+import { ArrivalReportView, CustomExportHandlers } from '../components/system-reports/ArrivalReportView';
+import { MoistureReportView } from '../components/system-reports/MoistureReportView';
 import { DrillDownNode, EnterpriseDrillDownModal } from '../components/system-reports/EnterpriseDrillDownModal';
 
 interface ReportsProps {
@@ -81,6 +85,7 @@ const EMPTY_LOADED: LoadedSystemReportData = {
   deliveryClaims: [],
   settlementRegister: [],
   auditExceptions: [],
+  arrivalReportMrs: [],
   brokerGroupMap: {},
   dataStatus: { status: 'complete', failedTables: [], loadedAt: '' },
   dashboardPipeline: {
@@ -143,6 +148,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
   );
   const [modalStack, setModalStack] = useState<DrillDownNode[]>([]);
   const activeExportRef = useRef<ActiveReportExportPayload | null>(null);
+  const customExportRef = useRef<CustomExportHandlers | null>(null);
 
   useEffect(() => {
     screenDraftService.saveFilters('system_reports_v2', filters);
@@ -207,6 +213,8 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
 
   const handleSelectReport = useCallback((id: string) => {
     const resolved = resolveReportById(id);
+    activeExportRef.current = null;
+    customExportRef.current = null;
     setActiveReportId(resolved.id);
     setGroupBy(resolved.defaultGroupBy);
   }, []);
@@ -310,6 +318,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       dataStatus: loaded.dataStatus,
       dashboardPipeline: loaded.dashboardPipeline,
       executiveOverview,
+      arrivalReportMrs: loaded.arrivalReportMrs,
       brokerSettlementMap: loaded.brokerSettlementMap,
       masterLists: loaded.masterLists,
       metrics
@@ -356,7 +365,15 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     activeExportRef.current = payload;
   }, []);
 
+  const handleRegisterCustomExport = useCallback((handlers: CustomExportHandlers | null) => {
+    customExportRef.current = handlers;
+  }, []);
+
   const handleHeaderExcel = () => {
+    if (customExportRef.current) {
+      customExportRef.current.onExcel();
+      return;
+    }
     const p = activeExportRef.current;
     if (!p || !p.rows.length) return;
     exportReportToExcel(
@@ -373,6 +390,10 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
   };
 
   const handleHeaderPDF = () => {
+    if (customExportRef.current) {
+      customExportRef.current.onPDF();
+      return;
+    }
     const p = activeExportRef.current;
     if (!p || !p.rows.length) return;
     exportReportToPDF(
@@ -389,6 +410,10 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
   };
 
   const handleHeaderPrint = () => {
+    if (customExportRef.current) {
+      customExportRef.current.onPrint();
+      return;
+    }
     const p = activeExportRef.current;
     if (!p || !p.rows.length) {
       window.print();
@@ -439,7 +464,9 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
     mr_delivery_claim: Clock,
     short_excess_deduction: Scale,
     grade_down_wise: TrendingDown,
-    change_log: History
+    change_log: History,
+    arrival_report: ClipboardList,
+    ops_moisture_report: Droplets
   };
 
   const operationsReports = useMemo(
@@ -475,7 +502,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
           onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
         />
 
-        {/* Top 2-Row Horizontal Navigation (5 Analytics + 6 Operations) */}
+        {/* Top 2-Row Horizontal Navigation (5 Analytics + 8 Operations) */}
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5 shadow-xs">
           {/* Row 1: ANALYTICS */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -519,7 +546,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               OPERATIONS
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-1.5 flex-1">
               {operationsReports.map(rep => {
                 const isActive = activeReport.id === rep.id;
                 const Icon = operationIconMap[rep.id] || Briefcase;
@@ -528,7 +555,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
                     key={rep.id}
                     type="button"
                     onClick={() => handleSelectReport(rep.id)}
-                    className={`px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`px-2 py-2 text-[11px] font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1 cursor-pointer ${
                       isActive
                         ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
                         : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
@@ -653,6 +680,23 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
                 onOpenDrillDown={pushDrillDown}
                 onExportReady={handleExportReady}
               />
+            )}
+
+            {activeReport.workspace === 'arrival_report' && (
+              <ArrivalReportView
+                dataset={dataset}
+                globalFilters={filters}
+                showFilters={showFilters}
+                loading={loading}
+                onSyncGlobalFilters={setFilters}
+                onRefresh={() => loadData(true)}
+                onOpenDrillDown={pushDrillDown}
+                onRegisterCustomExport={handleRegisterCustomExport}
+              />
+            )}
+
+            {activeReport.workspace === 'moisture_skeleton' && (
+              <MoistureReportView onRegisterCustomExport={handleRegisterCustomExport} />
             )}
           </>
         )}

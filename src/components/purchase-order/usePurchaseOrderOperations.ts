@@ -979,6 +979,7 @@ export function usePurchaseOrderOperations({
               weight_mt: Number(wt),
               rate_qntl: rate,
               premium: Number(d.premium || 0),
+              premium_category: String(d.premium_category || ''),
               grade_name: gMatch ? gMatch.grade_name : (d.grade_name || rawGrade || ''),
               agency_name: aMatch ? aMatch.agency_name : (d.agency_name || rawAgency || ''),
               marka_name: mMatch ? mMatch.marka_name : (d.marka_name || rawMarka || '')

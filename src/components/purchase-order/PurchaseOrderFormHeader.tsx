@@ -130,7 +130,8 @@ export const PurchaseOrderFormHeader: React.FC<PurchaseOrderFormHeaderProps> = (
                             qty: 200,
                             weight: 10,
                             rate: 0,
-                            premium: 0
+                            premium: 0,
+                            premium_category: ''
                           }
                         ];
                         setFormData({

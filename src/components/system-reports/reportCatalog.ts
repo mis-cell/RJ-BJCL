@@ -7,7 +7,9 @@ export type ReportWorkspaceType =
   | 'subject_analytics'
   | 'operational_report'
   | 'exception_audit'
-  | 'custom_builder';
+  | 'custom_builder'
+  | 'arrival_report'
+  | 'moisture_skeleton';
 
 export type FilterFieldKey =
   | 'financialYear'
@@ -302,7 +304,8 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'delivery_delay', categoryId: 'arrival_delivery', title: 'Delivery Delay', workspace: 'subject_analytics', subjectKey: 'delivery_delay', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'mr_delivery_claim', categoryId: 'arrival_delivery', title: 'MR Wise Delivery Claim', workspace: 'operational_report', subjectKey: 'mr_delivery_claim', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
       { id: 'delivery_compliance', categoryId: 'arrival_delivery', title: 'Delivery Compliance', workspace: 'subject_analytics', subjectKey: 'delivery_delay', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
-      { id: 'arrival_reconciliation', categoryId: 'arrival_delivery', title: 'Arrival Reconciliation', workspace: 'subject_analytics', subjectKey: 'arrival_summary', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS }
+      { id: 'arrival_reconciliation', categoryId: 'arrival_delivery', title: 'Arrival Reconciliation', workspace: 'subject_analytics', subjectKey: 'arrival_summary', allowedGroupBy: ARRIVAL_DIMS, defaultGroupBy: 'broker', filterKeys: QUALITY_FILTERS },
+      { id: 'arrival_report', categoryId: 'arrival_delivery', title: 'Arrival Report', workspace: 'arrival_report', subjectKey: 'arrival_report', allowedGroupBy: [], defaultGroupBy: 'mrNo', filterKeys: [] }
     ]
   },
   {
@@ -370,7 +373,23 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
   }
 ];
 
-export const ALL_REPORTS_FLAT: ReportDefinition[] = REPORT_CATEGORIES.flatMap(c => c.reports);
+const OPERATIONS_EXTRA_REPORTS: ReportDefinition[] = [
+  {
+    id: 'ops_moisture_report',
+    categoryId: 'grade_quality',
+    title: 'Moisture Report',
+    workspace: 'moisture_skeleton',
+    subjectKey: 'moisture_skeleton',
+    allowedGroupBy: [],
+    defaultGroupBy: 'broker',
+    filterKeys: []
+  }
+];
+
+export const ALL_REPORTS_FLAT: ReportDefinition[] = [
+  ...REPORT_CATEGORIES.flatMap(c => c.reports),
+  ...OPERATIONS_EXTRA_REPORTS
+];
 
 const LEGACY_REPORT_ALIAS: Record<string, string> = {
   dashboard: 'executive_overview',
@@ -383,7 +402,9 @@ const LEGACY_REPORT_ALIAS: Record<string, string> = {
   mr_delivery_claim: 'mr_delivery_claim',
   short_excess_deduction: 'short_excess_deduction',
   grade_down_wise: 'grade_down_wise',
-  change_log: 'change_log'
+  change_log: 'change_log',
+  arrival_report: 'arrival_report',
+  ops_moisture_report: 'ops_moisture_report'
 };
 
 export function resolveReportById(rawId?: string): ReportDefinition {
@@ -419,5 +440,7 @@ export const OPERATIONS_REPORT_IDS: string[] = [
   'mr_delivery_claim',
   'short_excess_deduction',
   'grade_down_wise',
-  'change_log'
+  'change_log',
+  'arrival_report',
+  'ops_moisture_report'
 ];

@@ -4,10 +4,10 @@ export async function runDatabaseMigrations() {
   if (!supabase) return;
   try {
     if (typeof window !== 'undefined') {
-      const isPatched = localStorage.getItem('bjl_app_db_patched_v12') || sessionStorage.getItem('bjl_app_db_patched_v12');
+      const isPatched = localStorage.getItem('bjl_app_db_patched_v13') || sessionStorage.getItem('bjl_app_db_patched_v13');
       if (isPatched) return;
-      localStorage.setItem('bjl_app_db_patched_v12', '1');
-      sessionStorage.setItem('bjl_app_db_patched_v12', '1');
+      localStorage.setItem('bjl_app_db_patched_v13', '1');
+      sessionStorage.setItem('bjl_app_db_patched_v13', '1');
     }
 
 
@@ -472,6 +472,7 @@ export async function runDatabaseMigrations() {
           ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS sett_rate NUMERIC DEFAULT 0;
           ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS quantity_qtl NUMERIC DEFAULT 0;
           ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0;
+          ALTER TABLE IF EXISTS payment_details ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
 
           -- Ensure material_mismatch table exists and has all required columns
           CREATE TABLE IF NOT EXISTS material_mismatch (
@@ -986,8 +987,11 @@ export async function runDatabaseMigrations() {
             weight_mt NUMERIC DEFAULT 0,
             rate_qntl NUMERIC DEFAULT 0,
             premium NUMERIC DEFAULT 0,
+            premium_category TEXT DEFAULT '',
             created_at TIMESTAMPTZ DEFAULT NOW()
           );
+          ALTER TABLE IF EXISTS sauda_check_point_details ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
+          ALTER TABLE IF EXISTS purchase_detail_master ADD COLUMN IF NOT EXISTS premium_category TEXT DEFAULT '';
           ALTER TABLE IF EXISTS sauda_check_point_details DISABLE ROW LEVEL SECURITY;
           CREATE INDEX IF NOT EXISTS idx_scp_details_po ON sauda_check_point_details(po_no);
           CREATE INDEX IF NOT EXISTS idx_sauda_check_point_po ON sauda_check_point(po_no);

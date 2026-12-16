@@ -306,6 +306,14 @@ async function ensureDatabaseIntegrity() {
       ).catch(() => {});
       tableColumnsCache.delete('temporary_material_received');
 
+      for (const tbl of ['sauda_check_point_details', 'purchase_detail_master', 'payment_details']) {
+        await client.query(
+          `ALTER TABLE IF EXISTS "${tbl}" ADD COLUMN IF NOT EXISTS "premium_category" TEXT DEFAULT ''`
+        ).catch(() => {});
+        tableColumnsCache.delete(tbl);
+        tableColumnTypesCache.delete(tbl);
+      }
+
       await client.query('COMMIT');
     } catch (_) {
       await client.query('ROLLBACK').catch(() => {});

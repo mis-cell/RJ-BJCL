@@ -23,7 +23,10 @@ export type {
   DataCompletenessStatus,
   DashboardPipelineSummary,
   ExecutiveOverviewMetrics,
-  SystemReportDataset
+  SystemReportDataset,
+  ArrivalReportDetailLine,
+  ArrivalReportMrGroup,
+  ArrivalReportFilterCriteria
 } from '../types/systemReport.types';
 
 export type {
@@ -33,6 +36,19 @@ export type {
   DimensionSummaryRow,
   PeriodComparisonMetric
 } from './system-reports/systemReportMetrics';
+
+export type {
+  ArrivalReportBuildInput,
+  ArrivalReportSummaryTotals,
+  ArrivalReportFilterOptions
+} from './system-reports/arrivalReportService';
+
+export {
+  buildArrivalReportMrGroups,
+  extractArrivalFilterOptions,
+  filterAndSortArrivalReportMrs,
+  calculateArrivalReportTotals
+} from './system-reports/arrivalReportService';
 
 export {
   INVALID_AGENCY_SET,
@@ -105,3 +121,16 @@ export {
   exportReportToPDF,
   printReportTable
 } from './system-reports/reportExportService';
+
+export type { ArrivalReportPdfOptions } from './system-reports/arrivalReportExportService';
+
+export {
+  formatArrivalPeriodHeading,
+  formatPrintTimestampIST,
+  buildAppliedFiltersLabel,
+  buildArrivalReportPdfDocument,
+  downloadArrivalReportPDF,
+  createArrivalReportPdfBlobUrl,
+  exportArrivalReportToExcel
+} from './system-reports/arrivalReportExportService';
+

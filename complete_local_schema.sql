@@ -1524,6 +1524,7 @@ CREATE TABLE IF NOT EXISTS "payment_details" (
   "quantity_qtl" NUMERIC DEFAULT 0,
   "amount" NUMERIC DEFAULT 0,
   "premium" NUMERIC(15, 2) DEFAULT 0,
+  "premium_category" TEXT DEFAULT '',
   PRIMARY KEY ("detail_id")
 );
 
@@ -1646,6 +1647,7 @@ CREATE TABLE IF NOT EXISTS "purchase_detail_master" (
   "grade_name" TEXT,
   "agency_name" TEXT,
   "marka_name" TEXT,
+  "premium_category" TEXT DEFAULT '',
   PRIMARY KEY ("item_id")
 );
 
@@ -2143,6 +2145,7 @@ CREATE TABLE IF NOT EXISTS "sauda_check_point_details" (
   "grade_name" TEXT,
   "agency_name" TEXT,
   "marka_name" TEXT,
+  "premium_category" TEXT DEFAULT '',
   PRIMARY KEY ("item_id")
 );
 

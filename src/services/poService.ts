@@ -34,7 +34,8 @@ export const poService = {
       qty: Number(d.quantity || d.qty || 0),
       weight: Number(d.weight_mt ?? d.weight ?? 0),
       rate: Number(d.rate_qntl ?? d.rate ?? d.rs ?? 0),
-      premium: Number(d.premium ?? 0)
+      premium: Number(d.premium ?? 0),
+      premium_category: String(d.premium_category || '')
     }));
   },
 
@@ -73,7 +74,8 @@ export const poService = {
           Number(item.qty) > 0 ||
           Number(item.weight) > 0 ||
           Number(item.rate) > 0 ||
-          Number(item.premium) > 0)
+          Number(item.premium) > 0 ||
+          Boolean(item.premium_category))
       ) {
         const rawG = String(item.grade_code || item.grade_name || '').trim();
         const rawA = String(item.agency_code || item.agency_name || '').trim();
@@ -103,7 +105,8 @@ export const poService = {
           quantity: Math.round(Number(item.qty || 0)) || 0,
           weight_mt: Number(Number(item.weight || 0).toFixed(3)) || 0,
           rate_qntl: Number(Number(item.rate || 0).toFixed(2)) || 0,
-          premium: Number(Number(item.premium || 0).toFixed(2)) || 0
+          premium: Number(Number(item.premium || 0).toFixed(2)) || 0,
+          premium_category: String(item.premium_category || '').trim()
         });
       }
     }
@@ -115,7 +118,7 @@ export const poService = {
 
     for (const row of itemsToInsert) {
       statements.push(
-        `INSERT INTO ${detailTable} (po_no, srl_no, crop_year, grade_code, grade_name, agency_code, agency_name, marka_code, marka_name, quantity, weight_mt, rate_qntl, premium) VALUES (${esc(row.po_no)}, ${Number(row.srl_no)}, ${esc(row.crop_year)}, ${esc(row.grade_code)}, ${esc(row.grade_name)}, ${esc(row.agency_code)}, ${esc(row.agency_name)}, ${esc(row.marka_code)}, ${esc(row.marka_name)}, ${Number(row.quantity)}, ${Number(row.weight_mt)}, ${Number(row.rate_qntl)}, ${Number(row.premium)});`
+        `INSERT INTO ${detailTable} (po_no, srl_no, crop_year, grade_code, grade_name, agency_code, agency_name, marka_code, marka_name, quantity, weight_mt, rate_qntl, premium, premium_category) VALUES (${esc(row.po_no)}, ${Number(row.srl_no)}, ${esc(row.crop_year)}, ${esc(row.grade_code)}, ${esc(row.grade_name)}, ${esc(row.agency_code)}, ${esc(row.agency_name)}, ${esc(row.marka_code)}, ${esc(row.marka_name)}, ${Number(row.quantity)}, ${Number(row.weight_mt)}, ${Number(row.rate_qntl)}, ${Number(row.premium)}, ${esc(row.premium_category)});`
       );
     }
 
