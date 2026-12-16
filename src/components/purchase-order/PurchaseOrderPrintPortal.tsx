@@ -25,7 +25,9 @@ export const PurchaseOrderPrintPortal: React.FC<PurchaseOrderPrintPortalProps> =
 
   const handleDownload = () => {
     const payload = isScp ? { ...printingPo, is_sauda_checkpoint: true } : printingPo;
-    if (onDownloadPdf) {
+    if (Array.isArray(payload?.items)) {
+      downloadPoPdfFile(payload);
+    } else if (onDownloadPdf) {
       onDownloadPdf(payload);
     } else {
       downloadPoPdfFile(payload);

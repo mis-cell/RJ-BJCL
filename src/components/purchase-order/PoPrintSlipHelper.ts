@@ -1,4 +1,109 @@
 
+export interface PreparedSaudaSlipRow {
+  sl: number;
+  crop: string;
+  grade: string;
+  premium: number;
+  rate: number;
+  total: number;
+}
+
+export interface PreparedSaudaSlipData {
+  slipTitle: string;
+  poNo: string;
+  ptfNo: string;
+  poDateDisplay: string;
+  broker: string;
+  supplier: string;
+  challanSupplier: string;
+  area: string;
+  totalLorriesDisplay: string;
+  unitsPerLorryDisplay: string;
+  totalUnitsDisplay: string;
+  wtPerLorryDisplay: string;
+  transPaidBy: string;
+  totalWtMtDisplay: string;
+  unitDisplay: string;
+  agencyDisplay: string;
+  markaDisplay: string;
+  rows: PreparedSaudaSlipRow[];
+  deliveryFrom: string;
+  deliveryTo: string;
+  graceDaysDisplay: string;
+  deliveryPenaltyDisplay: string;
+  termsText: string;
+}
+
+export const prepareSaudaCheckPointSlipData = (po: any): PreparedSaudaSlipData => {
+  const allItems = po?.items || [];
+
+  const getUniqueNames = (values: any[]): string[] => {
+    const seen = new Set<string>();
+    return values
+      .map(value => String(value || '').trim())
+      .filter(value => {
+        if (!value) return false;
+        const normalized = value.toUpperCase();
+        if (seen.has(normalized)) return false;
+        seen.add(normalized);
+        return true;
+      });
+  };
+
+  const seenQualities = new Set<string>();
+  const uniqueQualityItems = allItems.filter((item: any) => {
+    const quality = String(item?.grade_name || '').trim();
+    if (!quality) return true;
+    const normalized = quality.toUpperCase();
+    if (seenQualities.has(normalized)) return false;
+    seenQualities.add(normalized);
+    return true;
+  });
+
+  const displayItems = uniqueQualityItems.length > 0 ? uniqueQualityItems : [null];
+  const uniqueAgencies = getUniqueNames(allItems.map((item: any) => item?.agency_name));
+  const uniqueMarkas = getUniqueNames(allItems.map((item: any) => item?.marka_name));
+
+  const rows: PreparedSaudaSlipRow[] = displayItems.map((q: any, idx: number) => {
+    const rate = Number(q?.rate) || 0;
+    const premium = Number(q?.premium) || 0;
+    return {
+      sl: idx + 1,
+      crop: String(q?.crop || ''),
+      grade: String(q?.grade_name || ''),
+      premium,
+      rate,
+      total: rate + premium
+    };
+  });
+
+  return {
+    slipTitle: po?.is_ptf ? 'PTF COMPILER SLIP' : 'PURCHASE ORDER SLIP',
+    poNo: String(po?.no || ''),
+    ptfNo: String(po?.ptf_no || ''),
+    poDateDisplay: po?.date ? new Date(po.date).toLocaleDateString('en-GB') : '',
+    broker: String(po?.broker || ''),
+    supplier: String(po?.supplier || ''),
+    challanSupplier: String(po?.challan_supplier || ''),
+    area: String(po?.area || ''),
+    totalLorriesDisplay: String(po?.total_no_of_lorries || 0),
+    unitsPerLorryDisplay: String(po?.units_per_lorry || 'BALES'),
+    totalUnitsDisplay: String(po?.total_units || 0),
+    wtPerLorryDisplay: String(po?.weight_per_lorry || 10.28),
+    transPaidBy: String(po?.trans_paid_by || 'PARTY'),
+    totalWtMtDisplay: String(po?.total_contract_mt || 0),
+    unitDisplay: String(po?.purchase_unit_name || 'BALES'),
+    agencyDisplay: uniqueAgencies.join(', '),
+    markaDisplay: uniqueMarkas.join(', '),
+    rows,
+    deliveryFrom: String(po?.delivery_from || ''),
+    deliveryTo: String(po?.delivery_to || ''),
+    graceDaysDisplay: `${po?.grace_days || 0} Days`,
+    deliveryPenaltyDisplay: String(po?.delivery_penalty || 0),
+    termsText: String(po?.remarks || 'AREA, AGENCY, GRADE, GRADE DIFFERENTIAL CAN CHANGE AS PER MARKET.')
+  };
+};
+
 // Helper to generate a high-fidelity retro HTML email representation of a Purchase Order
 export const generatePoHtmlEmail = (po: any): string => {
   const allItems = po.items || [];
@@ -92,17 +197,17 @@ export const generatePoHtmlEmail = (po: any): string => {
         </td>
 
         <!-- PREMIUM -->
-        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
+        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold; white-space: nowrap;">
           &#8377;${premium.toLocaleString()}
         </td>
 
         <!-- RATE -->
-        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
+        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold; white-space: nowrap;">
           &#8377;${rate.toLocaleString()}
         </td>
 
         <!-- TOTAL RATE + PREMIUM -->
-        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold;">
+        <td style="border: 1px solid #000; text-align: right; padding: 4px; font-size: 11px; font-weight: bold; white-space: nowrap;">
           &#8377;${totalRate.toLocaleString()}
         </td>
 
@@ -111,7 +216,7 @@ export const generatePoHtmlEmail = (po: any): string => {
   }).join('');
 
   return `
-    <div style="font-family: 'Courier New', Courier, monospace; max-width: 750px; border: 2px solid #000; padding: 20px; background-color: #ffffff; color: #111;">
+    <div style="font-family: 'Courier New', Courier, monospace; max-width: 750px; border: 2px solid #000; padding: 20px; background-color: #ffffff; color: #111; margin: 0 auto;">
 
       <div style="font-size: 18px; font-weight: bold; text-align: center; text-transform: uppercase; color: #024a68;">
         Bally Jute Company Limited
@@ -125,7 +230,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         ${po.is_ptf ? "PTF COMPILER SLIP" : "PURCHASE ORDER SLIP"}
       </div>
 
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
         <tr>
           <td style="width: 50%;">
             <strong>P.O. NO:</strong>
@@ -156,10 +261,10 @@ export const generatePoHtmlEmail = (po: any): string => {
         </tr>
       </table>
 
-      <table style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 6px 0; margin-bottom: 12px; font-size: 12px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 6px 0; margin-bottom: 12px; font-size: 12px;">
 
         <tr>
-          <td style="width: 130px; padding: 4px 0;">
+          <td style="width: 135px; padding: 4px 0; white-space: nowrap;">
             <strong>BROKER :</strong>
           </td>
           <td style="padding: 4px 0;">
@@ -170,7 +275,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         </tr>
 
         <tr>
-          <td style="padding: 4px 0;"><strong>SUPPLIER:</strong></td>
+          <td style="padding: 4px 0; white-space: nowrap;"><strong>SUPPLIER:</strong></td>
           <td style="padding: 4px 0;">
             <span style="border-bottom: 1px dotted #000; display: block; width: 100%;">
               &nbsp;${po.supplier || ''}
@@ -179,7 +284,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         </tr>
 
         <tr>
-          <td style="padding: 4px 0;"><strong>CHALLAN SUPPLIER:</strong></td>
+          <td style="padding: 4px 0; white-space: nowrap;"><strong>CHALLAN SUPPLIER:</strong></td>
           <td style="padding: 4px 0;">
             <span style="border-bottom: 1px dotted #000; display: block; width: 100%;">
               &nbsp;${po.challan_supplier || ''}
@@ -188,7 +293,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         </tr>
 
         <tr>
-          <td style="padding: 4px 0;"><strong>AREA / CENTER:</strong></td>
+          <td style="padding: 4px 0; white-space: nowrap;"><strong>AREA / CENTER:</strong></td>
           <td style="padding: 4px 0;">
             <span style="border-bottom: 1px dotted #000; display: block; width: 100%;">
               &nbsp;${po.area || ''}
@@ -198,7 +303,7 @@ export const generatePoHtmlEmail = (po: any): string => {
 
       </table>
 
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
 
         <tr>
           <td style="width: 33%; padding: 4px 0;">
@@ -253,7 +358,7 @@ export const generatePoHtmlEmail = (po: any): string => {
         PURCHASE SPECIFICATION & RATE DETAILS:
       </div>
 
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 11px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 11px;">
 
         <thead>
           <tr style="background-color: #f2f2f2;">
@@ -299,7 +404,7 @@ export const generatePoHtmlEmail = (po: any): string => {
 
       </table>
 
-      <table style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; padding-top: 8px; margin-bottom: 12px; font-size: 11px;">
+      <table class="clean-print-table" style="width: 100%; border-collapse: collapse; border-top: 1px solid #000; padding-top: 8px; margin-bottom: 12px; font-size: 11px;">
 
         <tr>
           <td style="width: 50%; padding: 4px 0;">
@@ -341,6 +446,10 @@ export const generatePoHtmlEmail = (po: any): string => {
 
     </div>
   `;
+};
+
+export const generateSaudaCheckPointHtmlSlip = (po: any): string => {
+  return generatePoHtmlEmail(po);
 };
 
 export const compareGradeAlphaNumeric = (a: string, b: string): number => {

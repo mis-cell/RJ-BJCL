@@ -72,6 +72,9 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   };
 
   drawDottedRow('P.O. NO:', s.poNo, INNER_L, INNER_L + 75, y, 22);
+  if (s.ptfNo) {
+    drawDottedRow('PTF NO:', s.ptfNo, INNER_L + 105, INNER_R, y, 20);
+  }
   y += 5.5;
   drawDottedRow('P.O. DATE:', s.poDateDisplay, INNER_L, INNER_L + 75, y, 22);
   y += 4.5;
@@ -82,7 +85,7 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   doc.line(INNER_L, y, INNER_R, y);
   y += 5;
 
-  drawDottedRow('BROKER / VYAPARI:', s.broker, INNER_L, INNER_R, y, 42);
+  drawDottedRow('BROKER :', s.broker, INNER_L, INNER_R, y, 42);
   y += 5.5;
   drawDottedRow('SUPPLIER:', s.supplier, INNER_L, INNER_R, y, 42);
   y += 5.5;
@@ -96,7 +99,7 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   doc.line(INNER_L, y, INNER_R, y);
   y += 6;
 
-  // Metrics 3x2 grid
+  // Metrics 3x3 grid
   const drawInlineMetric = (label: string, value: string, x: number, curY: number, boldVal = false) => {
     doc.setFont('courier', 'bold');
     doc.setFontSize(9);
@@ -121,6 +124,9 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   drawInlineMetric('WT/LORRY (MT):', s.wtPerLorryDisplay, INNER_L, y);
   drawInlineMetric('TRANS PAID BY:', s.transPaidBy, INNER_L + 60, y);
   drawInlineMetric('TOTAL WT (MT):', s.totalWtMtDisplay, INNER_L + 122, y, true);
+  y += 5.5;
+
+  drawInlineMetric('Unit:', s.unitDisplay, INNER_L, y);
   y += 7;
 
   // Specification & Rate Details Heading
@@ -135,18 +141,16 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   doc.line(INNER_L, y + 1, INNER_L + shW, y + 1);
   y += 3.5;
 
-  // 10-column Table Geometry totaling 180mm (15..195)
+  // 8-column Table Geometry totaling 180mm (15..195)
   const cols = [
-    { key: 'sl', w: 9, align: 'center' as const, h1: 'SL.', h2: '' },
-    { key: 'crop', w: 15, align: 'left' as const, h1: 'CROP', h2: 'YEAR' },
-    { key: 'agency', w: 26, align: 'left' as const, h1: 'AGENCY', h2: '' },
-    { key: 'marka', w: 22, align: 'left' as const, h1: 'MARKA', h2: '' },
-    { key: 'grade', w: 25, align: 'left' as const, h1: 'GRADE/', h2: 'QUALITY' },
-    { key: 'qty', w: 16, align: 'right' as const, h1: 'QTY', h2: `(${s.unitLabel})` },
-    { key: 'wt', w: 18, align: 'right' as const, h1: 'WT (MT)', h2: '' },
-    { key: 'prem', w: 15, align: 'right' as const, h1: 'PREMIUM', h2: '' },
-    { key: 'rate', w: 17, align: 'right' as const, h1: 'RATE', h2: '(Rs./Qtl)' },
-    { key: 'total', w: 17, align: 'right' as const, h1: 'TOTAL', h2: '' }
+    { key: 'sl', w: 10, align: 'center' as const, h1: 'SL.', h2: '' },
+    { key: 'crop', w: 20, align: 'left' as const, h1: 'CROP', h2: 'YEAR' },
+    { key: 'agency', w: 28, align: 'left' as const, h1: 'AGENCY', h2: '' },
+    { key: 'marka', w: 26, align: 'left' as const, h1: 'MARKA', h2: '' },
+    { key: 'grade', w: 34, align: 'left' as const, h1: 'GRADE/QUALITY', h2: '' },
+    { key: 'prem', w: 19, align: 'right' as const, h1: 'PREMIUM', h2: '' },
+    { key: 'rate', w: 22, align: 'right' as const, h1: 'RATE', h2: '(Rs./Qtl)' },
+    { key: 'total', w: 21, align: 'right' as const, h1: 'TOTAL', h2: '' }
   ];
 
   const colX: number[] = [];
@@ -168,7 +172,7 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   });
 
   doc.setFont('courier', 'bold');
-  doc.setFontSize(7.2);
+  doc.setFontSize(7.4);
   doc.setTextColor(17, 17, 17);
   cols.forEach((c, idx) => {
     const x0 = colX[idx];
@@ -189,10 +193,8 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
       : [
           {
             sl: 1,
-            crop: '2026-27',
-            grade: '—',
-            qty: 0,
-            weight: 0,
+            crop: '',
+            grade: '',
             premium: 0,
             rate: 0,
             total: 0
@@ -200,9 +202,9 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
         ];
 
   doc.setFont('courier', 'normal');
-  doc.setFontSize(7.5);
-  const agencyLines = doc.splitTextToSize(s.agencyDisplay, cols[2].w - 2.4);
-  const markaLines = doc.splitTextToSize(s.markaDisplay, cols[3].w - 2.4);
+  doc.setFontSize(7.6);
+  const agencyLines = doc.splitTextToSize(s.agencyDisplay || '', cols[2].w - 2.4);
+  const markaLines = doc.splitTextToSize(s.markaDisplay || '', cols[3].w - 2.4);
   const rowH = 7.5;
   const minSpanHeight = Math.max(agencyLines.length, markaLines.length) * 3.8 + 3;
   const effectiveRowH = Math.max(rowH, Math.ceil(minSpanHeight / tableRows.length));
@@ -214,38 +216,30 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
     const textY = ry + 4.8;
 
     doc.setFont('courier', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.6);
     doc.setTextColor(17, 17, 17);
 
     // SL
     doc.text(String(r.sl), colX[0] + cols[0].w / 2, textY, { align: 'center' });
     // CROP YEAR
+    doc.setFont('courier', 'bold');
     doc.text(r.crop, colX[1] + 1.2, textY);
     // GRADE/QUALITY
-    doc.setFont('courier', 'bold');
     const gradeClipped = doc.splitTextToSize(r.grade, cols[4].w - 2)[0] || r.grade;
     doc.text(gradeClipped, colX[4] + 1.2, textY);
-    doc.setFont('courier', 'normal');
-    // QTY
-    doc.text(r.qty.toLocaleString('en-IN'), colX[5] + cols[5].w - 1.2, textY, { align: 'right' });
-    // WT
-    doc.text(`${r.weight.toFixed(2)} MT`, colX[6] + cols[6].w - 1.2, textY, { align: 'right' });
     // PREMIUM
-    doc.text(`Rs.${r.premium.toLocaleString('en-IN')}`, colX[7] + cols[7].w - 1.2, textY, { align: 'right' });
+    doc.text(`Rs.${r.premium.toLocaleString()}`, colX[5] + cols[5].w - 1.2, textY, { align: 'right' });
     // RATE
-    doc.text(`Rs.${r.rate.toLocaleString('en-IN')}`, colX[8] + cols[8].w - 1.2, textY, { align: 'right' });
+    doc.text(`Rs.${r.rate.toLocaleString()}`, colX[6] + cols[6].w - 1.2, textY, { align: 'right' });
     // TOTAL
-    doc.setFont('courier', 'bold');
-    doc.text(`Rs.${r.total.toLocaleString('en-IN')}`, colX[9] + cols[9].w - 1.2, textY, { align: 'right' });
+    doc.text(`Rs.${r.total.toLocaleString()}`, colX[7] + cols[7].w - 1.2, textY, { align: 'right' });
 
-    // Row horizontal borders (skip across AGENCY col 2 & MARKA col 3 on internal rows so they look cleanly merged!)
+    // Row horizontal borders (skip across AGENCY col 2 & MARKA col 3 on internal rows so they stay merged)
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.22);
     const bottomY = ry + effectiveRowH;
     if (rIdx < tableRows.length - 1) {
-      // Cols 0..1
       doc.line(colX[0], bottomY, colX[2], bottomY);
-      // Cols 4..9
       doc.line(colX[4], bottomY, INNER_R, bottomY);
     }
   });
@@ -260,7 +254,7 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
 
   // Draw merged AGENCY & MARKA text inside spanned cells
   doc.setFont('courier', 'normal');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.6);
   doc.setTextColor(17, 17, 17);
   let ay = tableBodyStartY + 4.5;
   agencyLines.forEach((ln: string) => {
@@ -275,7 +269,7 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
 
   y = tableBodyStartY + totalBodyH + 5;
 
-  // Delivery & Contract Section
+  // Delivery Section (2 rows)
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.35);
   doc.line(INNER_L, y, INNER_R, y);
@@ -287,13 +281,9 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
 
   drawInlineMetric('GRACE DAYS:', s.graceDaysDisplay, INNER_L, y);
   drawInlineMetric('DELIVERY PENALTY:', `Rs.${s.deliveryPenaltyDisplay}`, INNER_L + 92, y);
-  y += 5.5;
-
-  drawInlineMetric('CONTRACT DATE:', s.contractDate, INNER_L, y);
-  drawInlineMetric('IDENTIFICATION:', s.identification, INNER_L + 92, y);
   y += 8;
 
-  // TERMS & CONDITIONS dashed box
+  // Single TERMS & CONDITIONS dashed box
   doc.setFont('courier', 'bold');
   doc.setFontSize(8.8);
   doc.setTextColor(17, 17, 17);
@@ -302,7 +292,7 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
 
   doc.setFont('courier', 'normal');
   doc.setFontSize(8);
-  const termLines = doc.splitTextToSize(s.termsCondition, INNER_W - 6);
+  const termLines = doc.splitTextToSize(s.termsText, INNER_W - 6);
   const termsH = Math.max(13, termLines.length * 3.9 + 5);
   doc.setFillColor(250, 250, 250);
   doc.rect(INNER_L, y, INNER_W, termsH, 'F');
@@ -313,31 +303,9 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
   doc.setLineDashPattern([], 0);
   doc.setTextColor(17, 17, 17);
   doc.text(termLines, INNER_L + 3, y + 4.8);
-  y += termsH + 5;
+  y += termsH + 6;
 
-  // REMARKS dashed box
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(8.8);
-  doc.setTextColor(17, 17, 17);
-  doc.text('REMARKS:', INNER_L, y);
-  y += 2;
-
-  doc.setFont('courier', 'normal');
-  doc.setFontSize(8);
-  const remLines = doc.splitTextToSize(s.remarks, INNER_W - 6);
-  const remH = Math.max(13, remLines.length * 3.9 + 5);
-  doc.setFillColor(250, 250, 250);
-  doc.rect(INNER_L, y, INNER_W, remH, 'F');
-  doc.setDrawColor(85, 85, 85);
-  doc.setLineWidth(0.25);
-  doc.setLineDashPattern([1.2, 1.0], 0);
-  doc.rect(INNER_L, y, INNER_W, remH);
-  doc.setLineDashPattern([], 0);
-  doc.setTextColor(17, 17, 17);
-  doc.text(remLines, INNER_L + 3, y + 4.8);
-  y += remH + 6;
-
-  // Draw outer border snugly around slip content (matching Email & Print Preview)
+  // Draw outer border snugly around slip content
   const boxHeight = Math.min(PAGE_H - OUTER_Y * 2, Math.max(120, y - OUTER_Y));
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.55);
