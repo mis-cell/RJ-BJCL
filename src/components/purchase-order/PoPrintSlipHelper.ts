@@ -104,7 +104,7 @@ export const generatePoHtmlEmail = (po: any): string => {
       <div style="font-size: 11px; margin-top: 10px;">
         <strong>TERMS & CONDITIONS:</strong><br/>
         <div style="border: 1px dashed #555; padding: 6px; min-height: 35px; margin-top: 4px; font-size: 10px; line-height: 1.3; background-color: #fafafa; margin-bottom: 8px;">
-          ${po.terms_condition || 'Standard penalty Rs.5/day. Standard terms apply.'}
+          ${po.terms_condition || 'AREA, AGENCY, GRADE, GRADE DIFFERENTIAL CAN CHANGE AS PER MARKET.'}
         </div>
         <strong>REMARKS:</strong><br/>
         <div style="border: 1px dashed #555; padding: 6px; min-height: 35px; margin-top: 4px; font-size: 10px; line-height: 1.3; background-color: #fafafa;">

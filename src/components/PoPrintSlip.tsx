@@ -529,7 +529,7 @@ export default function PoPrintSlip({ po }: Props) {
 
                 <div className="flex-1 uppercase whitespace-pre-line leading-relaxed">
                   {po.terms_condition ||
-                    'PENALTY RS.5/-PER DAY, AREA,\nAGENCY, GRADE, GRADE DIFFERENTIAL\nCAN CHANGE AS PER MARKET.'}
+                    'AREA,\nAGENCY, GRADE, GRADE DIFFERENTIAL\nCAN CHANGE AS PER MARKET.'}
                 </div>
 
               </div>
