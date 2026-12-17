@@ -869,6 +869,32 @@ export function usePurchaseOrderData({
         );
 
         const poDetails = queryRecordIndex(scpDetailsIndex, poKeys);
+        const parsePremiumNum = (v: any) => {
+          if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+          const cleaned = String(v ?? '').replace(/[^\d.-]/g, '');
+          const n = Number(cleaned);
+          return Number.isFinite(n) ? n : 0;
+        };
+        const detailRowsForPremium =
+          Array.isArray(poDetails) && poDetails.length > 0
+            ? poDetails
+            : Array.isArray(p?.items)
+            ? p.items
+            : Array.isArray(p?.qualities)
+            ? p.qualities
+            : [];
+        const detailPremiumVals = detailRowsForPremium
+          .map((d: any) => parsePremiumNum(d?.premium))
+          .filter((v: number) => v > 0);
+        const headerPremiumVal = parsePremiumNum(p?.premium);
+        const hasHeaderPremium = headerPremiumVal > 0;
+        const hasPremium = Boolean(isTempPo && (detailPremiumVals.length > 0 || hasHeaderPremium));
+        const premiumAmount =
+          detailPremiumVals.length > 0
+            ? Math.max(...detailPremiumVals)
+            : hasHeaderPremium
+            ? headerPremiumVal
+            : 0;
         const mismatchFields: string[] = [];
         if (!isCleared) {
           const activeArrival = matchingTemp[0] || matchingTempArrivals[0];
@@ -1031,6 +1057,8 @@ export function usePurchaseOrderData({
           mismatch_fields: isCleared ? [] : mismatchFields,
           has_payment_done: hasPaymentDone,
           is_fully_completed: isFullyComplete,
+          has_premium: hasPremium,
+          premium_amount: premiumAmount,
           _isMismatchResolved: isCleared
         };
       });

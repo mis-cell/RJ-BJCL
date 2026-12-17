@@ -747,17 +747,23 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                 } catch (e) {}
               }
 
+              const isPremiumSauda = Boolean(isTempPo && item.has_premium);
+
               return (
                 <tr
                   key={item.po_no}
+                  data-selected={isSelected ? 'true' : undefined}
+                  data-premium={isPremiumSauda && !isVoid ? 'true' : undefined}
                   onClick={() => setSelectedPoNo(item.po_no)}
                   onDoubleClick={() => handleRowDoubleClick(item)}
                   className={cn(
                     'h-9 cursor-pointer transition-colors',
                     isSelected
-                      ? 'bg-[#FDE7E6]/90 text-slate-950'
+                      ? cn('bg-[#FDE7E6]/90 text-slate-950', isPremiumSauda && 'shadow-[inset_4px_0_0_#d97706]')
                       : isVoid
                       ? 'bg-rose-50/40 text-slate-400 line-through decoration-rose-400/50'
+                      : isPremiumSauda
+                      ? 'bg-amber-100/90 hover:bg-amber-200/80 shadow-[inset_4px_0_0_#d97706]'
                       : idx % 2 === 0
                       ? 'bg-white hover:bg-rose-50/40'
                       : 'bg-slate-50/60 hover:bg-rose-50/40'
@@ -773,9 +779,20 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                       fontSize: '7px',
                       lineHeight: '9px',
                     }}
-                    title={item.po_no}
+                    title={
+                      isPremiumSauda
+                        ? `${item.po_no} — Under Premium${Number(item.premium_amount || 0) > 0 ? ` (₹${Number(item.premium_amount).toLocaleString('en-IN')})` : ''}`
+                        : item.po_no
+                    }
                   >
-                    {item.po_no}
+                    <div className="flex flex-col items-start gap-0.5">
+                      <span>{item.po_no}</span>
+                      {isPremiumSauda && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-white font-sans font-extrabold text-[8px] leading-none uppercase tracking-wider shadow-2xs">
+                          ★ PREMIUM{Number(item.premium_amount || 0) > 0 ? ` ₹${Number(item.premium_amount).toLocaleString('en-IN')}` : ''}
+                        </span>
+                      )}
+                    </div>
                   </td>
 
                   {/* 2. Date */}
@@ -1232,6 +1249,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
 
           const isAdvDone = checkIsAdvancePaymentDone(item, allPayments);
           const isSettlementDone = checkIsSettlementDone(item, allSettlements);
+          const isPremiumSauda = Boolean(isTempPo && item.has_premium);
 
           return (
             <div
@@ -1240,11 +1258,15 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
               onDoubleClick={() => handleRowDoubleClick(item)}
               className={cn(
                 'rounded-xl border p-3 shadow-2xs space-y-2 text-xs transition-colors',
-                isSelected ? 'bg-[#FDE7E6]/50 border-[#D94B5A]' : 'bg-white border-slate-200'
+                isSelected
+                  ? cn('bg-[#FDE7E6]/50 border-[#D94B5A]', isPremiumSauda && 'border-l-4 border-l-amber-600')
+                  : isPremiumSauda
+                  ? 'bg-amber-50/90 border-amber-400 border-l-4 border-l-amber-600'
+                  : 'bg-white border-slate-200'
               )}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
                   <span className="font-mono font-black text-slate-900 text-sm truncate">{item.po_no}</span>
                   <span
                     className={cn(
@@ -1256,6 +1278,11 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                   >
                     {item.ptf_no ? 'PTF ENTRY' : 'SAUDA LINKED'}
                   </span>
+                  {isPremiumSauda && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-white font-sans font-extrabold text-[9px] leading-none uppercase tracking-wider shrink-0">
+                      ★ PREMIUM{Number(item.premium_amount || 0) > 0 ? ` ₹${Number(item.premium_amount).toLocaleString('en-IN')}` : ''}
+                    </span>
+                  )}
                 </div>
                 <span className="font-mono text-[11px] text-slate-500 shrink-0">
                   {item.po_date || item.date || item.created_at?.slice(0, 10) || '-'}

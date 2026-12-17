@@ -243,6 +243,17 @@
     color: #111111 !important;
   }
 
+  /* Table Premium Sauda Row: Warm Amber Highlight */
+  table:not(.clean-print-table) tbody tr[data-premium="true"]:not([data-selected="true"]) {
+    background-color: #FEF3C7 !important;
+    box-shadow: inset 4px 0 0 #D97706;
+  }
+
+  table:not(.clean-print-table) tbody tr[data-premium="true"]:not([data-selected="true"]):hover {
+    background-color: #FDE68A !important;
+    color: #111111 !important;
+  }
+
   /* Table Selected Row: Soft Pink (#FBCFCB) */
   table tbody tr.selected,
   table tbody tr[data-selected="true"] {
