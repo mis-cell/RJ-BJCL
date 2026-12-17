@@ -63,7 +63,13 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
 
   const displayItems = uniqueQualityItems.length > 0 ? uniqueQualityItems : [null];
   const uniqueAgencies = getUniqueNames(allItems.map((item: any) => item?.agency_name));
-  const uniqueMarkas = getUniqueNames(allItems.map((item: any) => item?.marka_name));
+  const uniqueMarkas = getUniqueNames(
+    allItems.map((item: any) => {
+      const m = String(item?.marka_name || '').trim();
+      if (po?.is_sauda_checkpoint && m.toUpperCase() === 'NORMAL GRADE') return '';
+      return m;
+    })
+  );
 
   const rows: SaudaSlipRow[] = displayItems.map((q: any, idx: number) => {
     const rate = Number(q?.rate) || 0;
@@ -115,7 +121,7 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
     totalWtMtDisplay: String(po?.total_contract_mt || 0),
     unitDisplay: String(po?.purchase_unit_name || 'BALES'),
     agencyDisplay: uniqueAgencies.join(', '),
-    markaDisplay: uniqueMarkas.join(', '),
+    markaDisplay: uniqueMarkas.length > 0 ? uniqueMarkas.join(', ') : 'NO MARKA',
     rows,
     deliveryFrom: formatSaudaDateDdMmYyyy(po?.delivery_from),
     deliveryTo: formatSaudaDateDdMmYyyy(po?.delivery_to),
