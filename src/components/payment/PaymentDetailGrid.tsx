@@ -40,6 +40,7 @@ export function PaymentDetailGrid({
   sattaDiffsList = []
 }: PaymentDetailGridProps) {
   const [editingColIdx, setEditingColIdx] = useState<number | null>(null);
+  const showPremiumCategoryCol = detailCols.some(c => hasDetailColData(c) && Number(c.premium || 0) > 0);
 
   // Helper to update column with active context and recalculate master totals
   const updateColumnAndTotals = (newCols: PaymentDetailColumn[]) => {
@@ -108,7 +109,9 @@ export function PaymentDetailGrid({
               <th className="p-2 w-24">Weight</th>
               <th className="p-2 w-24">Rate (₹/Qtl)</th>
               <th className="p-2 w-24 bg-emerald-50/70 text-emerald-900">Premium</th>
-              <th className="p-2 w-32 bg-emerald-50/70 text-emerald-900 text-center">Premium Category</th>
+              {showPremiumCategoryCol && (
+                <th className="p-2 w-32 bg-emerald-50/70 text-emerald-900 text-center">Premium Category</th>
+              )}
               <th className="p-2 w-20 bg-emerald-50/70 text-emerald-800">Sett (%)</th>
               <th className="p-2 min-w-[140px] bg-amber-50/80 text-amber-900 border-l border-amber-200">
                 Grade Down
@@ -120,7 +123,7 @@ export function PaymentDetailGrid({
           <tbody className="divide-y divide-slate-100">
             {!detailCols.some(c => hasDetailColData(c)) ? (
               <tr>
-                <td colSpan={13} className="p-4 text-center text-slate-400 italic text-xs">
+                <td colSpan={showPremiumCategoryCol ? 13 : 12} className="p-4 text-center text-slate-400 italic text-xs">
                   No material grade breakdown rows with data. Select a P.O or Inspection record to populate grade details.
                 </td>
               </tr>
@@ -272,6 +275,7 @@ export function PaymentDetailGrid({
                           const updated = [...detailCols];
                           const newPrem = parseFloat(e.target.value) || 0;
                           updated[idx].premium = newPrem;
+                          if (newPrem <= 0) updated[idx].premium_category = '';
                           updated[idx].po_items = activePoItems;
                           updated[idx].all_cols = updated;
                           const origRate = Number(updated[idx].rate_value) || 0;
@@ -289,52 +293,54 @@ export function PaymentDetailGrid({
                       />
                     </td>
                     {/* Premium Category (Quality / Quantity checkboxes) */}
-                    <td className="p-2 bg-emerald-50/30">
-                      {(() => {
-                        const catStr = String(col.premium_category || '');
-                        const hasQuality = /\bquality\b/i.test(catStr);
-                        const hasQuantity = /\bquantity\b/i.test(catStr);
-                        const toggleCategory = (part: 'Quality' | 'Quantity', checked: boolean) => {
-                          const nextQuality = part === 'Quality' ? checked : hasQuality;
-                          const nextQuantity = part === 'Quantity' ? checked : hasQuantity;
-                          const parts: string[] = [];
-                          if (nextQuality) parts.push('Quality');
-                          if (nextQuantity) parts.push('Quantity');
-                          const nextVal = parts.join(', ');
-                          setDetailCols(prev =>
-                            prev.map((c, cIdx) => (cIdx === idx ? { ...c, premium_category: nextVal } : c))
+                    {showPremiumCategoryCol && (
+                      <td className="p-2 bg-emerald-50/30">
+                        {Number(col.premium || 0) > 0 && (() => {
+                          const catStr = String(col.premium_category || '');
+                          const hasQuality = /\bquality\b/i.test(catStr);
+                          const hasQuantity = /\bquantity\b/i.test(catStr);
+                          const toggleCategory = (part: 'Quality' | 'Quantity', checked: boolean) => {
+                            const nextQuality = part === 'Quality' ? checked : hasQuality;
+                            const nextQuantity = part === 'Quantity' ? checked : hasQuantity;
+                            const parts: string[] = [];
+                            if (nextQuality) parts.push('Quality');
+                            if (nextQuantity) parts.push('Quantity');
+                            const nextVal = parts.join(', ');
+                            setDetailCols(prev =>
+                              prev.map((c, cIdx) => (cIdx === idx ? { ...c, premium_category: nextVal } : c))
+                            );
+                          };
+                          return (
+                            <div className="flex items-center justify-center gap-2.5 whitespace-nowrap">
+                              <label className="flex items-center gap-1 text-[11px] font-bold text-slate-800 cursor-pointer">
+                                <input
+                                  id={`premium_category_quality_${idx}`}
+                                  name={`premium_category_quality_${idx}`}
+                                  type="checkbox"
+                                  checked={hasQuality}
+                                  onChange={(e) => toggleCategory('Quality', e.target.checked)}
+                                  aria-label={`Col ${col.col_index} Premium Category Quality`}
+                                  className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer"
+                                />
+                                <span>Quality</span>
+                              </label>
+                              <label className="flex items-center gap-1 text-[11px] font-bold text-slate-800 cursor-pointer">
+                                <input
+                                  id={`premium_category_quantity_${idx}`}
+                                  name={`premium_category_quantity_${idx}`}
+                                  type="checkbox"
+                                  checked={hasQuantity}
+                                  onChange={(e) => toggleCategory('Quantity', e.target.checked)}
+                                  aria-label={`Col ${col.col_index} Premium Category Quantity`}
+                                  className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer"
+                                />
+                                <span>Quantity</span>
+                              </label>
+                            </div>
                           );
-                        };
-                        return (
-                          <div className="flex items-center justify-center gap-2.5 whitespace-nowrap">
-                            <label className="flex items-center gap-1 text-[11px] font-bold text-slate-800 cursor-pointer">
-                              <input
-                                id={`premium_category_quality_${idx}`}
-                                name={`premium_category_quality_${idx}`}
-                                type="checkbox"
-                                checked={hasQuality}
-                                onChange={(e) => toggleCategory('Quality', e.target.checked)}
-                                aria-label={`Col ${col.col_index} Premium Category Quality`}
-                                className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer"
-                              />
-                              <span>Quality</span>
-                            </label>
-                            <label className="flex items-center gap-1 text-[11px] font-bold text-slate-800 cursor-pointer">
-                              <input
-                                id={`premium_category_quantity_${idx}`}
-                                name={`premium_category_quantity_${idx}`}
-                                type="checkbox"
-                                checked={hasQuantity}
-                                onChange={(e) => toggleCategory('Quantity', e.target.checked)}
-                                aria-label={`Col ${col.col_index} Premium Category Quantity`}
-                                className="w-3.5 h-3.5 accent-emerald-700 cursor-pointer"
-                              />
-                              <span>Quantity</span>
-                            </label>
-                          </div>
-                        );
-                      })()}
-                    </td>
+                        })()}
+                      </td>
+                    )}
                     {/* Sett (%) - populated from Inspection Details -> Grade Down % -> Claim */}
                     <td className="p-2 bg-emerald-50/30">
                       <div className="flex flex-col">
@@ -434,7 +440,7 @@ export function PaymentDetailGrid({
                   {/* Expandable Grade Down Override / Fine-Tuning Drawer */}
                   {editingColIdx === idx && (
                     <tr className="bg-amber-100/40 border-y border-amber-300">
-                      <td colSpan={13} className="p-2.5">
+                      <td colSpan={showPremiumCategoryCol ? 13 : 12} className="p-2.5">
                         <div className="bg-white p-3 rounded-lg border border-amber-300 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
                           <div className="space-y-1">
                             <span className="font-extrabold text-amber-950 uppercase text-[10px] tracking-wider block">

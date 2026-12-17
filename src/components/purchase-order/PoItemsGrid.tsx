@@ -377,6 +377,11 @@ export const PoItemsGrid: React.FC<PoItemsGridProps> = ({
     return baseYears.map(yr => ({ crop_year: yr, code: yr }));
   }, [getCropYear]);
 
+  const showPremiumCategoryCol = useMemo(
+    () => (formData.items || []).some(it => Number(it.premium || 0) > 0),
+    [formData.items]
+  );
+
   return (
     <div className="border border-slate-400 bg-white rounded-md overflow-visible shadow-xs">
       <div className="flex items-center gap-2 p-1.5 bg-[#F7AFA8] border-b border-[#F06D6C] justify-between text-white rounded-t-md">
@@ -448,9 +453,11 @@ export const PoItemsGrid: React.FC<PoItemsGridProps> = ({
               <th rowSpan={2} className="px-3 py-2 w-24 text-right align-middle bg-[#D94B5A]">
                 Premium
               </th>
-              <th rowSpan={2} className="px-2 py-2 w-32 text-center align-middle bg-[#D94B5A]">
-                Premium Category
-              </th>
+              {showPremiumCategoryCol && (
+                <th rowSpan={2} className="px-2 py-2 w-32 text-center align-middle bg-[#D94B5A]">
+                  Premium Category
+                </th>
+              )}
               <th rowSpan={2} className="px-2 py-2 w-20 text-center align-middle bg-[#D94B5A]">
                 Action
               </th>
@@ -662,67 +669,73 @@ export const PoItemsGrid: React.FC<PoItemsGridProps> = ({
                     onChange={(e) => {
                       if (isReadOnlyForUser002) return;
                       const val = parseFloat(e.target.value) || 0;
-                      const updated = formData.items.map((item, idx) => idx === index ? { ...item, premium: val } : item);
+                      const updated = formData.items.map((item, idx) =>
+                        idx === index
+                          ? { ...item, premium: val, ...(val <= 0 ? { premium_category: '' } : {}) }
+                          : item
+                      );
                       setFormData(prev => ({ ...prev, items: updated }));
                     }} 
                   />
                 </td>
-                <td className={`px-2 py-0.5 text-center font-normal w-32 ${isSaudaActive ? 'bg-[#fffdf2] text-[#7c2d12]' : ''}`}>
-                  {(() => {
-                    const catStr = String(row.premium_category || '');
-                    const hasQuality = /\bquality\b/i.test(catStr);
-                    const hasQuantity = /\bquantity\b/i.test(catStr);
-                    const toggleCategory = (part: 'Quality' | 'Quantity', checked: boolean) => {
-                      if (isReadOnlyForUser002) return;
-                      const nextQuality = part === 'Quality' ? checked : hasQuality;
-                      const nextQuantity = part === 'Quantity' ? checked : hasQuantity;
-                      const parts: string[] = [];
-                      if (nextQuality) parts.push('Quality');
-                      if (nextQuantity) parts.push('Quantity');
-                      const nextVal = parts.join(', ');
-                      const updated = formData.items.map((item, idx) =>
-                        idx === index ? { ...item, premium_category: nextVal } : item
+                {showPremiumCategoryCol && (
+                  <td className={`px-2 py-0.5 text-center font-normal w-32 ${isSaudaActive ? 'bg-[#fffdf2] text-[#7c2d12]' : ''}`}>
+                    {Number(row.premium || 0) > 0 && (() => {
+                      const catStr = String(row.premium_category || '');
+                      const hasQuality = /\bquality\b/i.test(catStr);
+                      const hasQuantity = /\bquantity\b/i.test(catStr);
+                      const toggleCategory = (part: 'Quality' | 'Quantity', checked: boolean) => {
+                        if (isReadOnlyForUser002) return;
+                        const nextQuality = part === 'Quality' ? checked : hasQuality;
+                        const nextQuantity = part === 'Quantity' ? checked : hasQuantity;
+                        const parts: string[] = [];
+                        if (nextQuality) parts.push('Quality');
+                        if (nextQuantity) parts.push('Quantity');
+                        const nextVal = parts.join(', ');
+                        const updated = formData.items.map((item, idx) =>
+                          idx === index ? { ...item, premium_category: nextVal } : item
+                        );
+                        setFormData(prev => ({ ...prev, items: updated }));
+                      };
+                      return (
+                        <div className="flex items-center justify-center gap-2.5 whitespace-nowrap">
+                          <label
+                            className={`flex items-center gap-1 text-[10.5px] font-bold text-slate-800 ${
+                              isReadOnlyForUser002 ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                            }`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={isReadOnlyForUser002}
+                              checked={hasQuality}
+                              onChange={(e) => toggleCategory('Quality', e.target.checked)}
+                              aria-label={`Row ${index + 1} Premium Category Quality`}
+                              className="w-3.5 h-3.5 accent-[#D94B5A] cursor-pointer"
+                            />
+                            <span>Quality</span>
+                          </label>
+                          <label
+                            className={`flex items-center gap-1 text-[10.5px] font-bold text-slate-800 ${
+                              isReadOnlyForUser002 ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                            }`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={isReadOnlyForUser002}
+                              checked={hasQuantity}
+                              onChange={(e) => toggleCategory('Quantity', e.target.checked)}
+                              aria-label={`Row ${index + 1} Premium Category Quantity`}
+                              className="w-3.5 h-3.5 accent-[#D94B5A] cursor-pointer"
+                            />
+                            <span>Quantity</span>
+                          </label>
+                        </div>
                       );
-                      setFormData(prev => ({ ...prev, items: updated }));
-                    };
-                    return (
-                      <div className="flex items-center justify-center gap-2.5 whitespace-nowrap">
-                        <label
-                          className={`flex items-center gap-1 text-[10.5px] font-bold text-slate-800 ${
-                            isReadOnlyForUser002 ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-                          }`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={isReadOnlyForUser002}
-                            checked={hasQuality}
-                            onChange={(e) => toggleCategory('Quality', e.target.checked)}
-                            aria-label={`Row ${index + 1} Premium Category Quality`}
-                            className="w-3.5 h-3.5 accent-[#D94B5A] cursor-pointer"
-                          />
-                          <span>Quality</span>
-                        </label>
-                        <label
-                          className={`flex items-center gap-1 text-[10.5px] font-bold text-slate-800 ${
-                            isReadOnlyForUser002 ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-                          }`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={isReadOnlyForUser002}
-                            checked={hasQuantity}
-                            onChange={(e) => toggleCategory('Quantity', e.target.checked)}
-                            aria-label={`Row ${index + 1} Premium Category Quantity`}
-                            className="w-3.5 h-3.5 accent-[#D94B5A] cursor-pointer"
-                          />
-                          <span>Quantity</span>
-                        </label>
-                      </div>
-                    );
-                  })()}
-                </td>
+                    })()}
+                  </td>
+                )}
                 <td className="px-1.5 py-1 text-center w-20">
                   {!isReadOnlyForUser002 && (
                     <button

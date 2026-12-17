@@ -450,19 +450,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
 
   const actionCards = [
     {
-      label: 'Overdue Purchase Orders',
-      count: formatCount(kpis.overdueCount),
-      detail: `${formatQuantityMT(kpis.overdueMt)} MT`,
-      tone: 'text-[#DC2626]',
-      onClick: () =>
-        onOpenDrillDown({
-          type: 'transactions',
-          title: 'OVERDUE PURCHASE ORDERS',
-          reportingPeriod: reportingPeriodLabel,
-          records: kpis.overdueTxns
-        })
-    },
-    {
       label: 'Pending Arrival',
       count: formatCount(actionPending.pendingArrivalTxns.length),
       detail: `${formatQuantityMT(actionPending.pendingArrivalMt)} MT`,
@@ -502,19 +489,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
         })
     },
     {
-      label: 'Pending Payment',
-      count: formatCount(actionPending.unpaidPayVouchers.length),
-      detail: formatCurrencyINR(actionPending.unpaidPayAmt, financialUnit),
-      tone: 'text-[#D69E18]',
-      onClick: () =>
-        onOpenDrillDown({
-          type: 'payment_vouchers',
-          title: 'PENDING PAYMENT VOUCHERS',
-          reportingPeriod: reportingPeriodLabel,
-          vouchers: actionPending.unpaidPayVouchers
-        })
-    },
-    {
       label: 'Pending Settlement',
       count: formatCount(actionPending.pendingSettInsp.length),
       detail: 'Unsettled Inspected MRs',
@@ -532,53 +506,34 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* ROW 1 — PROCUREMENT KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-        {row1Cards.map(card => {
+      {/* TOP KPIs — MERGED SINGLE LINE */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2">
+        {[...row1Cards, ...row2Cards].map(card => {
           const Icon = card.icon;
           return (
             <button
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
+              className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 min-w-0"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#64748B] truncate">{card.label}</span>
-                <span className={`p-1.5 rounded-lg shrink-0 ${card.accent}`}>
-                  <Icon className="w-3.5 h-3.5" />
+              <div className="flex items-center justify-between gap-1 min-w-0">
+                <span className="text-[11px] font-semibold text-[#64748B] truncate" title={card.label}>
+                  {card.label}
+                </span>
+                <span className={`p-1 rounded-md shrink-0 ${card.accent}`}>
+                  <Icon className="w-3 h-3" />
                 </span>
               </div>
-              <div className="text-[22px] font-bold text-[#171717] tabular-nums leading-tight truncate">
+              <div
+                className="text-[15px] xl:text-[17px] font-bold text-[#171717] tabular-nums leading-tight truncate"
+                title={card.value}
+              >
                 {card.value}
               </div>
-              <div className="text-[11px] text-[#64748B] tabular-nums truncate">{card.sub}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ROW 2 — FINANCIAL KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {row2Cards.map(card => {
-          const Icon = card.icon;
-          return (
-            <button
-              key={card.label}
-              type="button"
-              onClick={card.onClick}
-              className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D94B5A] rounded-xl p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#64748B] truncate">{card.label}</span>
-                <span className={`p-1.5 rounded-lg shrink-0 ${card.accent}`}>
-                  <Icon className="w-3.5 h-3.5" />
-                </span>
+              <div className="text-[10px] text-[#64748B] tabular-nums truncate" title={card.sub}>
+                {card.sub}
               </div>
-              <div className="text-[22px] font-bold text-[#171717] tabular-nums leading-tight truncate">
-                {card.value}
-              </div>
-              <div className="text-[11px] text-[#64748B] tabular-nums truncate">{card.sub}</div>
             </button>
           );
         })}
@@ -740,7 +695,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
         <h3 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">
           Procurement Lifecycle
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
           {lifecycleStages.map((st, idx) => (
             <button
               key={st.label}
@@ -757,7 +712,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
               <div className="text-xl font-bold text-[#D94B5A] tabular-nums mt-1">
                 {formatCount(st.count)}
               </div>
-              <div className="text-[11px] text-[#64748B] tabular-nums truncate mt-0.5">{st.sub}</div>
             </button>
           ))}
         </div>
@@ -768,7 +722,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
         <h3 className="text-[14px] font-bold text-[#171717] uppercase tracking-tight">
           Action Required
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
           {actionCards.map(ac => (
             <button
               key={ac.label}
