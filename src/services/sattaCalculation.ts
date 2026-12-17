@@ -172,10 +172,11 @@ export function calculateSattaDeduction(
   }
 
   // 1. Candidate PO Items from all potential sources
+  const hasScopedPoItems = Array.isArray(explicitPoItems) || Array.isArray(col.po_items);
   const candidatePoItems: any[] = [
     ...(Array.isArray(explicitPoItems) ? explicitPoItems : []),
     ...(Array.isArray(col.po_items) ? col.po_items : []),
-    ...(Array.isArray(activePoItemsGlobal) ? activePoItemsGlobal : [])
+    ...(!hasScopedPoItems && Array.isArray(activePoItemsGlobal) ? activePoItemsGlobal : [])
   ];
 
   // Helper to extract rate from item safely

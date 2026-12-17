@@ -809,13 +809,17 @@ export const OperationalReportsView: React.FC<OperationalReportsViewProps> = ({
       { key: 'broker', label: 'Master Broker', clickable: true, getValue: r => r.broker },
       { key: 'mrCount', label: 'Insp MRs', type: 'count', totalMode: 'sum', getValue: r => r.mrCount },
       { key: 'recMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.recMt },
-      { key: 'avgGdPct', label: 'Avg Grade Down %', type: 'percent', grandTotalValue: avgGdAll, getValue: r => r.avgGdPct }
+      { key: 'avgGdPct', label: 'Avg Grade Down %', type: 'percent', grandTotalValue: avgGdAll, getValue: r => r.avgGdPct },
+      { key: 'dedAmt', label: 'Grade Down Ded.', type: 'currency', totalMode: 'sum', getValue: r => r.dedAmt }
     ];
+
+    const totalGdDeduction = activeGd.reduce((s, r) => s + Number(r.gradeDownAmt || 0), 0);
 
     return {
       kpis: [
         { label: 'Grade Down Lots', value: formatCount(affectedGd.length), tone: 'text-[#D94B5A]', onClick: () => onOpenDrillDown({ type: 'grade_down_detail', title: 'GRADE DOWN AFFECTED LOTS', reportingPeriod: reportingPeriodLabel, records: millInsp, initialMode: 'affected' }) },
-        { label: 'Grade Down Incidence %', value: formatPercent(millInsp.length > 0 ? (affectedGd.length / millInsp.length) * 100 : 0) }
+        { label: 'Grade Down Incidence %', value: formatPercent(millInsp.length > 0 ? (affectedGd.length / millInsp.length) * 100 : 0) },
+        { label: 'Grade Down Deduction', value: formatCurrencyINR(totalGdDeduction, financialUnit), tone: 'text-[#D94B5A]', onClick: () => onOpenDrillDown({ type: 'grade_down_detail', title: 'GRADE DOWN AFFECTED LOTS', reportingPeriod: reportingPeriodLabel, records: millInsp, initialMode: 'affected' }) }
       ],
       filterPills: (
         <div className="flex flex-wrap items-center gap-1.5">

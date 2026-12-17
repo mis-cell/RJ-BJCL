@@ -1,5 +1,6 @@
 import { dbModule } from "../dbModule";
-import { aggregatePremiumsFromTables, extractWeightInQuintals, normalizeKey as normalizePayEngineKey } from "../paymentCalculationEngine";
+import { aggregatePremiumsFromTables, normalizeKey as normalizePayEngineKey } from "../paymentCalculationEngine";
+import { calculateSattaDeduction } from "../sattaCalculation";
 import { computeDashboardMetrics, computeInspectionMetrics } from "../dashboardCalculationService";
 import {
   ReportTransactionLine,
@@ -111,6 +112,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         payments,
         paymentDetails,
         sattaRates,
+        sattaDiffs,
         brokers,
         suppliers,
         agencies,
@@ -128,7 +130,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         sattaMismatches,
         moistureLogicRows,
         rawBrokerGropuRows,
-        rawBrokerGroupRows
+        rawBrokerGroupRows,
+        returnLorries,
+        returnLorryDetails
       ] = await Promise.all([
         safeFetch('purchase_master'),
         safeFetch('purchase_detail_master'),
@@ -143,6 +147,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         safeFetch('payment_master'),
         safeFetch('payment_details'),
         safeFetch('satta_base_rates'),
+        safeFetch('satta_differentials'),
         safeFetch('broker_master'),
         safeFetch('supply_master'),
         safeFetch('agency_master'),
@@ -160,7 +165,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         safeFetch('satta_mismatch'),
         safeFetch('moisture_logic'),
         dbModule.fetchAll('broker_gropu').catch(() => []),
-        dbModule.fetchAll('broker_group').catch(() => [])
+        dbModule.fetchAll('broker_group').catch(() => []),
+        dbModule.fetchAll('return_lorry').catch(() => []),
+        dbModule.fetchAll('return_lorry_details').catch(() => [])
       ]);
 
       const brokerGroupRows =
@@ -1998,7 +2005,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
         const totalLess = Number(s.val_less_amt || s.val_less_amount || s.summary_less_amount || s.summary_deduction_amount || s.claim_settlement || s.deduction_amount || 0);
         const moistAmt = Number(s.moisture_deduction_amt || s.moist_ded_amt || 0);
-        const gdAmt = Number(s.gd_deduction_amt || s.grade_down_deduction_amt || s.summary_misc_less || 0);
+        const gdAmt = Number(s.gd_deduction_amt || s.grade_down_deduction_amt || 0);
         const dustAmt = Number(s.dust_deduction_amt || s.summary_rate_wt_claim || 0);
         const ncvAmt = Number(s.ncv_deduction_amt || 0);
         const otherAmt = Math.max(0, totalLess - moistAmt - gdAmt - dustAmt - ncvAmt);
@@ -2042,6 +2049,392 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const existingHasGrid = Boolean(existing?.grid_details || existing?.details);
       if (!existing || (!existingHasGrid && hasGrid)) {
         dedupedInspMap.set(mk, insp);
+      }
+    });
+
+    // =========================================================================
+    // Precompute Authoritative Payment Operations Grade Down Deductions
+    // Matches Payment Operations (usePaymentData + calculateSattaDeduction):
+    //   Grade Down Amt = sum over columns of (GradeDownRate(₹/Qtl) × Qty(Qtl))
+    // =========================================================================
+    const extractPaymentColQtl = (det: any): number => {
+      if (!det || typeof det !== 'object') return 0;
+      const rawWt = Number(det.arr_qty_wt ?? det.wt_quantity ?? det.weight_mt ?? 0);
+      let qtlFromWt = 0;
+      if (Number.isFinite(rawWt) && rawWt > 0) {
+        qtlFromWt = rawWt >= 500 ? Number((rawWt / 100).toFixed(3)) : Number((rawWt * 10).toFixed(3));
+      }
+      const rawQtl = Number(det.quantity_qtl ?? det.wt_qtl ?? det.weight_qtl ?? 0);
+      if (Number.isFinite(rawQtl) && rawQtl > 0) {
+        if (
+          qtlFromWt > 0 &&
+          rawQtl > qtlFromWt * 2 &&
+          Math.abs(rawQtl / 10 - qtlFromWt) <= Math.max(1, qtlFromWt * 0.25)
+        ) {
+          return qtlFromWt;
+        }
+        return rawQtl;
+      }
+      return qtlFromWt;
+    };
+
+    const pdmByPoKey = new Map<string, any[]>();
+    const scpByPoKey = new Map<string, any[]>();
+    const rlByPoKey = new Map<string, any[]>();
+    const sqdBySaudaKey = new Map<string, any[]>();
+    const returnLorryRefMap = new Map<string, string>();
+
+    const indexMatrixRows = (targetMap: Map<string, any[]>, rawKey: any, row: any) => {
+      const k = normKey(rawKey);
+      if (!k) return;
+      const arr = targetMap.get(k) || [];
+      arr.push(row);
+      targetMap.set(k, arr);
+    };
+
+    (poDetails || []).forEach((item: any) => {
+      [item.po_no, item.ptf_no, item.sauda_no, item.contract_po_no].forEach(rk => indexMatrixRows(pdmByPoKey, rk, item));
+    });
+    (scpDetails || []).forEach((item: any) => {
+      [item.po_no, item.ptf_no, item.sauda_no, item.contract_po_no].forEach(rk => indexMatrixRows(scpByPoKey, rk, item));
+    });
+    (returnLorries || []).forEach((rl: any) => {
+      const newK = normKey(rl.new_po_no || rl.po_no);
+      const refPo = String(rl.reference_po_no || rl.po_no || '').trim();
+      if (newK && refPo) returnLorryRefMap.set(newK, refPo);
+    });
+    (returnLorryDetails || []).forEach((item: any) => {
+      [item.return_po_no, item.po_no, item.reference_po_no].forEach(rk => indexMatrixRows(rlByPoKey, rk, item));
+    });
+    (saudas || []).forEach((s: any) => {
+      const sId = String(s.sauda_id || s.id || '').trim().toUpperCase();
+      const sRows = sId ? (saudaQualityMap.get(sId) || []) : [];
+      if (sRows.length > 0) {
+        const mapped = sRows.map((it: any, i: number) => ({
+          ...it,
+          srl_no: it.srl_no || i + 1,
+          grade_code: it.quality || it.grade_code,
+          grade_name: it.quality || it.grade_name,
+          rate_qntl: Number(it.rs || it.rate || 0),
+          rate: Number(it.rs || it.rate || 0)
+        }));
+        [s.sauda_no, s.po_no, s.session].forEach(rk => {
+          const k = normKey(rk);
+          if (k && !sqdBySaudaKey.has(k)) sqdBySaudaKey.set(k, mapped);
+        });
+      }
+    });
+
+    const hasPositiveMatrixRates = (rows: any[]): boolean =>
+      Array.isArray(rows) && rows.some(it => Number(it?.rate_qntl || it?.rate_per_mt || it?.rate_mt || it?.rate || it?.rs || it?.b_rate || 0) > 0);
+
+    const getPoItemsForGd = (poNo: string, saudaNo?: string): any[] => {
+      const keys = Array.from(
+        new Set(
+          [
+            normKey(poNo),
+            normKey(saudaNo),
+            poNo ? normKey(poToSaudaMap.get(normKey(poNo))) : '',
+            poNo ? normKey(returnLorryRefMap.get(normKey(poNo))) : ''
+          ].filter(Boolean)
+        )
+      );
+      if (keys.length === 0) return [];
+
+      let chosen: any[] = [];
+      for (const k of keys) {
+        const rlRows = rlByPoKey.get(k) || [];
+        if (rlRows.length > 0) {
+          chosen = rlRows;
+          break;
+        }
+      }
+
+      if (chosen.length === 0) {
+        let pdmRows: any[] = [];
+        let scpRows: any[] = [];
+        for (const k of keys) {
+          if (pdmRows.length === 0 && pdmByPoKey.has(k)) pdmRows = pdmByPoKey.get(k)!;
+          if (scpRows.length === 0 && scpByPoKey.has(k)) scpRows = scpByPoKey.get(k)!;
+        }
+        const isPtf = String(poNo || '').toUpperCase().includes('(PTF)');
+        if (isPtf && scpRows.length > 0 && (hasPositiveMatrixRates(scpRows) || !hasPositiveMatrixRates(pdmRows))) {
+          chosen = scpRows;
+        } else if (pdmRows.length > 0 && (hasPositiveMatrixRates(pdmRows) || !hasPositiveMatrixRates(scpRows))) {
+          chosen = pdmRows;
+        } else if (scpRows.length > 0) {
+          chosen = scpRows;
+        } else if (pdmRows.length > 0) {
+          chosen = pdmRows;
+        }
+      }
+
+      if (chosen.length === 0) {
+        for (const k of keys) {
+          const sqRows = sqdBySaudaKey.get(k) || [];
+          if (sqRows.length > 0) {
+            chosen = sqRows;
+            break;
+          }
+        }
+      }
+
+      if (chosen.length === 0) return [];
+      return [...chosen]
+        .map(it => {
+          const rawGName = it.grade_name || (it.grade_code ? (gradeMap.get(String(it.grade_code).trim().toUpperCase()) || it.grade_code) : '');
+          const rawAgName = it.agency_name || (it.agency_code ? (agencyMap.get(String(it.agency_code).trim().toUpperCase()) || it.agency_code) : '');
+          return {
+            ...it,
+            grade_name: rawGName || it.grade || '',
+            agency_name: rawAgName || it.agency || '',
+            rate_qntl: Number(it.rate_qntl || it.rate_per_mt || it.rate_mt || it.rate || it.rs || it.b_rate || 0)
+          };
+        })
+        .sort((a, b) => Number(a.srl_no || a.srl || 0) - Number(b.srl_no || b.srl || 0));
+    };
+
+    const isCancelledPayStatus = (st: any): boolean => {
+      const s = String(st || '').trim().toUpperCase();
+      return s === 'CANCELLED' || s === 'VOID' || s === 'REJECTED' || s === 'DELETED';
+    };
+
+    const cancelledVoucherKeys = new Set<string>();
+    const cancelledPayIdKeys = new Set<string>();
+    const activePayByVoucher = new Map<string, any>();
+    const activePayById = new Map<string, any>();
+    const activePayByMr = new Map<string, any>();
+
+    (payments || []).forEach((p: any) => {
+      const st = p.status || p.payment_status;
+      const vKey = normalizePayEngineKey(p.voucher_no || p.payment_voucher_no);
+      const pidKey = normalizePayEngineKey(p.payment_id || p.master_id);
+      const idKey = normalizePayEngineKey(p.id);
+      const mrKey = normalizePayEngineKey(p.mr_no || p.arrival_no);
+      if (isCancelledPayStatus(st)) {
+        if (vKey) cancelledVoucherKeys.add(vKey);
+        if (pidKey) cancelledPayIdKeys.add(pidKey);
+        if (idKey) cancelledPayIdKeys.add(idKey);
+        return;
+      }
+      if (vKey && !activePayByVoucher.has(vKey)) activePayByVoucher.set(vKey, p);
+      if (pidKey && !activePayById.has(pidKey)) activePayById.set(pidKey, p);
+      if (idKey && !activePayById.has(idKey)) activePayById.set(idKey, p);
+      if (mrKey && !activePayByMr.has(mrKey)) activePayByMr.set(mrKey, p);
+    });
+
+    interface GdVoucherGroup {
+      groupKey: string;
+      voucherNo: string;
+      cleanVoucher: string;
+      paymentId: string;
+      cleanPayId: string;
+      mrNo: string;
+      cleanMr: string;
+      canonMr: string;
+      poNo: string;
+      date: string;
+      supplier: string;
+      broker: string;
+      paymentRow?: any;
+      cols: any[];
+      seenColKeys: Set<string>;
+    }
+
+    const gdGroupMap = new Map<string, GdVoucherGroup>();
+    const addGdGroupCol = (det: any, linkedPay?: any) => {
+      if (!det || typeof det !== 'object') return;
+      const detVKey = normalizePayEngineKey(det.voucher_no || linkedPay?.voucher_no || linkedPay?.payment_voucher_no);
+      const detPidKey = normalizePayEngineKey(det.payment_id || det.master_id || linkedPay?.payment_id || linkedPay?.id);
+      if (detVKey && cancelledVoucherKeys.has(detVKey) && !activePayByVoucher.has(detVKey)) return;
+      if (!detVKey && detPidKey && cancelledPayIdKeys.has(detPidKey) && !activePayById.has(detPidKey)) return;
+
+      const resolvedPay =
+        linkedPay ||
+        (detVKey ? activePayByVoucher.get(detVKey) : undefined) ||
+        (detPidKey ? activePayById.get(detPidKey) : undefined) ||
+        (det.mr_no ? activePayByMr.get(normalizePayEngineKey(det.mr_no)) : undefined);
+
+      const voucherNoStr = String(resolvedPay?.voucher_no || resolvedPay?.payment_voucher_no || det.voucher_no || '').trim();
+      const cleanVoucher = normalizePayEngineKey(voucherNoStr);
+      const paymentIdStr = String(resolvedPay?.payment_id || resolvedPay?.id || det.payment_id || det.master_id || '').trim();
+      const cleanPayId = normalizePayEngineKey(paymentIdStr);
+      const mrNoStr = String(resolvedPay?.mr_no || resolvedPay?.arrival_no || det.mr_no || '').trim().toUpperCase();
+      const cleanMr = normalizePayEngineKey(mrNoStr);
+      const canonMr = canonicalMrKey(mrNoStr);
+
+      const groupKey = cleanVoucher
+        ? `V_${cleanVoucher}`
+        : cleanPayId
+          ? `P_${cleanPayId}`
+          : cleanMr
+            ? `M_${cleanMr}`
+            : '';
+      if (!groupKey) return;
+
+      if (!gdGroupMap.has(groupKey)) {
+        gdGroupMap.set(groupKey, {
+          groupKey,
+          voucherNo: voucherNoStr,
+          cleanVoucher,
+          paymentId: paymentIdStr,
+          cleanPayId,
+          mrNo: mrNoStr,
+          cleanMr,
+          canonMr,
+          poNo: String(resolvedPay?.po_no || resolvedPay?.contract_po_no || resolvedPay?.sauda_no || det.po_no || (mrNoStr ? mrToPoExactMap.get(normKey(mrNoStr)) : '') || (canonMr ? mrToPoExactMap.get(canonMr) : '') || '').trim(),
+          date: normalizeToISODate(resolvedPay?.payment_date || resolvedPay?.payable_bill_date || resolvedPay?.sett_date || resolvedPay?.date || det.payment_date || det.date || resolvedPay?.created_at || det.created_at || ''),
+          supplier: String(resolvedPay?.supplier || resolvedPay?.supplier_name || resolvedPay?.party_name || det.supplier || det.party_name || '').trim(),
+          broker: String(resolvedPay?.broker || resolvedPay?.broker_name || det.broker || '').trim(),
+          paymentRow: resolvedPay,
+          cols: [],
+          seenColKeys: new Set<string>()
+        });
+      }
+
+      const grp = gdGroupMap.get(groupKey)!;
+      if (!grp.poNo) {
+        grp.poNo = String(det.po_no || det.sauda_no || '').trim();
+      }
+      const qtl = extractPaymentColQtl(det);
+      const colIdx = String(det.col_index ?? '').trim();
+      const colDedupKey = det.detail_id
+        ? `DID_${det.detail_id}`
+        : det.id && !det._embedded
+          ? `ROW_${det.id}`
+          : `${colIdx}_${String(det.grade || '').trim().toUpperCase()}_${qtl}_${Number(det.rate_value || 0)}_${Number(det.sett_pct ?? det.gd_claim ?? det.gd_sett ?? 0)}`;
+      if (grp.seenColKeys.has(colDedupKey)) return;
+      grp.seenColKeys.add(colDedupKey);
+      grp.cols.push(det);
+    };
+
+    (paymentDetails || []).forEach((det: any) => addGdGroupCol(det));
+    (payments || []).forEach((p: any) => {
+      if (isCancelledPayStatus(p.status || p.payment_status)) return;
+      const vKey = normalizePayEngineKey(p.voucher_no || p.payment_voucher_no);
+      const pidKey = normalizePayEngineKey(p.payment_id || p.id);
+      const mrKey = normalizePayEngineKey(p.mr_no || p.arrival_no);
+      const hasExisting =
+        (vKey && gdGroupMap.has(`V_${vKey}`)) ||
+        (pidKey && gdGroupMap.has(`P_${pidKey}`)) ||
+        (mrKey && gdGroupMap.has(`M_${mrKey}`));
+      if (hasExisting) return;
+      const embedded = p.details || p.payment_details || p.grid_details;
+      let embeddedArr: any[] = [];
+      if (Array.isArray(embedded)) embeddedArr = embedded;
+      else if (typeof embedded === 'string' && embedded.trim().startsWith('[')) {
+        try { embeddedArr = JSON.parse(embedded); } catch (_) {}
+      }
+      embeddedArr.forEach(det => addGdGroupCol({ ...det, _embedded: true }, p));
+    });
+
+    const gdByVoucher = new Map<string, number>();
+    const gdByPaymentId = new Map<string, number>();
+    const gdByCleanMr = new Map<string, number>();
+    const gdByCanonMr = new Map<string, number>();
+    const gdEvaluatedGroups: Array<GdVoucherGroup & { gdAmt: number; totalQtl: number; gradeSummary: string }> = [];
+
+    gdGroupMap.forEach((grp) => {
+      const poKey = normKey(grp.poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+      const saudaNo = String(grp.paymentRow?.sauda_no || scpMeta?.saudaNo || (poKey ? poToSaudaMap.get(poKey) : '') || '').trim();
+      const poItems = getPoItemsForGd(grp.poNo, saudaNo);
+      const defaultArea = String(grp.paymentRow?.area || scpMeta?.area || '').trim();
+      const defaultAgency = String(grp.paymentRow?.agency || scpMeta?.agency || '').trim();
+
+      const normCols = grp.cols.map((d: any) => {
+        const settPct =
+          d.sett_pct !== undefined &&
+          d.sett_pct !== null &&
+          String(d.sett_pct).trim() !== '' &&
+          !isNaN(Number(d.sett_pct)) &&
+          Number(d.sett_pct) >= 0
+            ? Number(d.sett_pct)
+            : Number(d.gd_claim) > 0
+              ? Number(d.gd_claim)
+              : Number(d.gd_sett || 0);
+        const origRate = Number(d.rate_value || d.rate || 0) || 0;
+        const savedDed = Number(d.deduction_rate ?? 0);
+        const qtl = extractPaymentColQtl(d);
+        return {
+          ...d,
+          grade: String(d.grade || d.grade_name || d.grade_code || '').trim(),
+          area: String(d.area || defaultArea).trim(),
+          agency: String(d.agency || defaultAgency).trim(),
+          rate_value: origRate,
+          premium: Number(d.premium || 0) || 0,
+          sett_pct: Number.isFinite(settPct) && settPct > 0 ? settPct : 0,
+          saved_deduction_rate: Number.isFinite(savedDed) && savedDed > 0 ? savedDed : 0,
+          saved_sett_rate: Number(d.sett_rate || 0) || 0,
+          qtl
+        };
+      });
+
+      let voucherGdAmt = 0;
+      let totalQtl = 0;
+      const gradeNames: string[] = [];
+
+      normCols.forEach((c: any) => {
+        if (c.grade) gradeNames.push(c.grade);
+        if (c.qtl > 0) totalQtl += c.qtl;
+        if (c.qtl <= 0) return;
+
+        const settPct = c.sett_pct;
+        const savedDed = c.saved_deduction_rate;
+        const origRate = c.rate_value;
+        const prem = c.premium;
+        const savedSettRate = c.saved_sett_rate;
+
+        let dedRate = 0;
+        if (settPct > 0) {
+          const sattaRes = calculateSattaDeduction(
+            {
+              ...c,
+              deduction_rate: 0,
+              po_items: poItems,
+              all_cols: normCols
+            },
+            sattaDiffs || [],
+            undefined,
+            poItems
+          );
+          if (sattaRes.deduction > 0) {
+            dedRate = sattaRes.deduction;
+          } else if (savedDed > 0) {
+            const legacyPctBug =
+              origRate > 1000 &&
+              settPct >= 5 &&
+              Math.abs(savedDed - Number(((origRate * settPct) / 100).toFixed(2))) < 2;
+            if (!legacyPctBug) {
+              dedRate = savedDed;
+            } else if (savedSettRate > 0 && origRate > 0) {
+              const implied = Number((origRate + prem - savedSettRate).toFixed(2));
+              if (implied > 0 && Math.abs(implied - savedDed) >= 2 && implied < origRate * 0.5) {
+                dedRate = implied;
+              }
+            }
+          }
+        } else if (savedDed > 0) {
+          dedRate = savedDed;
+        }
+
+        if (dedRate > 0) {
+          voucherGdAmt += Number((dedRate * c.qtl).toFixed(2));
+        }
+      });
+
+      voucherGdAmt = Number(voucherGdAmt.toFixed(2));
+      if (voucherGdAmt > 0) {
+        if (grp.cleanVoucher) gdByVoucher.set(grp.cleanVoucher, Number(((gdByVoucher.get(grp.cleanVoucher) || 0) + voucherGdAmt).toFixed(2)));
+        if (grp.cleanPayId) gdByPaymentId.set(grp.cleanPayId, Number(((gdByPaymentId.get(grp.cleanPayId) || 0) + voucherGdAmt).toFixed(2)));
+        if (grp.cleanMr) gdByCleanMr.set(grp.cleanMr, Number(((gdByCleanMr.get(grp.cleanMr) || 0) + voucherGdAmt).toFixed(2)));
+        if (grp.canonMr) gdByCanonMr.set(grp.canonMr, Number(((gdByCanonMr.get(grp.canonMr) || 0) + voucherGdAmt).toFixed(2)));
+        gdEvaluatedGroups.push({
+          ...grp,
+          gdAmt: voucherGdAmt,
+          totalQtl: Number(totalQtl.toFixed(3)),
+          gradeSummary: Array.from(new Set(gradeNames)).join(', ') || '-'
+        });
       }
     });
 
@@ -2204,10 +2597,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         settAmtInfo && settAmtInfo.moistAmt > 0
           ? settAmtInfo.moistAmt
           : (excessMoisture > 0 && estimatedValue > 0 ? Math.round((estimatedValue * excessMoisture) / 100) : 0);
+      const payGdAmt =
+        (mk ? (gdByCanonMr.get(mk) || 0) : 0) ||
+        (mrNo ? (gdByCleanMr.get(normalizePayEngineKey(mrNo)) || 0) : 0);
       const gradeDownAmt =
-        settAmtInfo && settAmtInfo.gdAmt > 0
-          ? settAmtInfo.gdAmt
-          : (gradeDownPct > 0 && estimatedValue > 0 ? Math.round((estimatedValue * gradeDownPct) / 100) : 0);
+        payGdAmt > 0
+          ? payGdAmt
+          : (settAmtInfo && settAmtInfo.gdAmt > 0 ? settAmtInfo.gdAmt : 0);
       const dustDeductionAmt =
         settAmtInfo && settAmtInfo.dustAmt > 0
           ? settAmtInfo.dustAmt
@@ -2346,31 +2742,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       });
     });
 
-    const gdByVoucher = new Map<string, number>();
-    const gdByMr = new Map<string, number>();
-    const seenGdDetailKeys = new Set<string>();
-    const addPaymentDetailGd = (det: any, fallbackVoucher?: string, fallbackMr?: string) => {
-      if (!det || typeof det !== 'object') return;
-      const vNo = normalizePayEngineKey(det.voucher_no || fallbackVoucher);
-      const mrNoKey = normalizePayEngineKey(det.mr_no || fallbackMr);
-      const dedRate = Number(det.deduction_rate ?? 0);
-      if (!Number.isFinite(dedRate) || dedRate <= 0) return;
-      const qtl = extractWeightInQuintals(det);
-      if (qtl <= 0) return;
-      const colIdx = String(det.col_index ?? det.id ?? det.detail_id ?? '').trim();
-      const dedKey = det.detail_id
-        ? `ID_${det.detail_id}`
-        : `${vNo || mrNoKey}_${colIdx}_${String(det.grade || '').trim().toUpperCase()}_${qtl}_${dedRate}`;
-      if (seenGdDetailKeys.has(dedKey)) return;
-      seenGdDetailKeys.add(dedKey);
-      const gdAmt = Number((dedRate * qtl).toFixed(2));
-      if (vNo) gdByVoucher.set(vNo, (gdByVoucher.get(vNo) || 0) + gdAmt);
-      if (mrNoKey) gdByMr.set(mrNoKey, (gdByMr.get(mrNoKey) || 0) + gdAmt);
-    };
-    (paymentDetails || []).forEach((det: any) => addPaymentDetailGd(det));
-
     const consumedPremCleanMrs = new Set<string>();
     const consumedGdVouchers = new Set<string>();
+    const consumedGdPayIds = new Set<string>();
     const consumedGdMrs = new Set<string>();
     const paymentOperations: PaymentOperationsVoucher[] = [];
 
@@ -2419,27 +2793,21 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
       const voucherNoStr = String(p.voucher_no || p.payment_voucher_no || `VCH-${idx + 1}`).trim();
       const cleanVoucher = normalizePayEngineKey(voucherNoStr);
-      if (
-        (!cleanVoucher || !gdByVoucher.has(cleanVoucher)) &&
-        (!cleanMr || !gdByMr.has(cleanMr))
-      ) {
-        const embedded = p.details || p.payment_details || p.grid_details;
-        let embeddedArr: any[] = [];
-        if (Array.isArray(embedded)) embeddedArr = embedded;
-        else if (typeof embedded === 'string' && embedded.trim().startsWith('[')) {
-          try { embeddedArr = JSON.parse(embedded); } catch (_) {}
-        }
-        embeddedArr.forEach(det => addPaymentDetailGd(det, voucherNoStr, mrNo));
-      }
+      const cleanPayId = normalizePayEngineKey(p.payment_id || p.id);
 
       let gradeDownDeductionAmt = 0;
       if (cleanVoucher && gdByVoucher.has(cleanVoucher) && !consumedGdVouchers.has(cleanVoucher)) {
         consumedGdVouchers.add(cleanVoucher);
+        if (cleanPayId) consumedGdPayIds.add(cleanPayId);
         if (cleanMr) consumedGdMrs.add(cleanMr);
         gradeDownDeductionAmt = Number((gdByVoucher.get(cleanVoucher) || 0).toFixed(2));
-      } else if (cleanMr && gdByMr.has(cleanMr) && !consumedGdMrs.has(cleanMr)) {
+      } else if (cleanPayId && gdByPaymentId.has(cleanPayId) && !consumedGdPayIds.has(cleanPayId)) {
+        consumedGdPayIds.add(cleanPayId);
+        if (cleanMr) consumedGdMrs.add(cleanMr);
+        gradeDownDeductionAmt = Number((gdByPaymentId.get(cleanPayId) || 0).toFixed(2));
+      } else if (cleanMr && gdByCleanMr.has(cleanMr) && !consumedGdMrs.has(cleanMr)) {
         consumedGdMrs.add(cleanMr);
-        gradeDownDeductionAmt = Number((gdByMr.get(cleanMr) || 0).toFixed(2));
+        gradeDownDeductionAmt = Number((gdByCleanMr.get(cleanMr) || 0).toFixed(2));
       }
 
       paymentOperations.push({
@@ -2485,6 +2853,17 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
       const date = normalizeToISODate(pm.paymentDate || '');
 
+      const cleanV = normalizePayEngineKey(pm.voucherNo);
+      let gdAmtUnmatched = 0;
+      if (cleanV && gdByVoucher.has(cleanV) && !consumedGdVouchers.has(cleanV)) {
+        consumedGdVouchers.add(cleanV);
+        if (pm.cleanMr) consumedGdMrs.add(pm.cleanMr);
+        gdAmtUnmatched = Number((gdByVoucher.get(cleanV) || 0).toFixed(2));
+      } else if (pm.cleanMr && !consumedGdMrs.has(pm.cleanMr) && gdByCleanMr.has(pm.cleanMr)) {
+        consumedGdMrs.add(pm.cleanMr);
+        gdAmtUnmatched = Number((gdByCleanMr.get(pm.cleanMr) || 0).toFixed(2));
+      }
+
       paymentOperations.push({
         id: `PAY_PREM_${pm.cleanMr || idx}`,
         voucherNo: pm.voucherNo || '-',
@@ -2503,16 +2882,60 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         advancePaidAmt: 0,
         paidAmount: 0,
         deductionAmount: 0,
-        gradeDownDeductionAmt: !consumedGdMrs.has(pm.cleanMr) && gdByMr.has(pm.cleanMr)
-          ? (() => {
-              consumedGdMrs.add(pm.cleanMr);
-              return Number((gdByMr.get(pm.cleanMr) || 0).toFixed(2));
-            })()
-          : 0,
+        gradeDownDeductionAmt: gdAmtUnmatched,
         premiumAmount: pm.totalPremiumAmount,
         premiumRatePerQtl: pm.avgPremiumRatePerQtl,
         quantityQtl: pm.totalQuantityQtl,
         status: 'Premium'
+      });
+    });
+
+    // Include any Grade Down MR/voucher from payment_details not already represented in paymentOperations
+    gdEvaluatedGroups.forEach((grp, idx) => {
+      if (grp.gdAmt <= 0) return;
+      if (grp.cleanVoucher && consumedGdVouchers.has(grp.cleanVoucher)) return;
+      if (grp.cleanPayId && consumedGdPayIds.has(grp.cleanPayId)) return;
+      if (grp.cleanMr && consumedGdMrs.has(grp.cleanMr)) return;
+
+      if (grp.cleanVoucher) consumedGdVouchers.add(grp.cleanVoucher);
+      if (grp.cleanPayId) consumedGdPayIds.add(grp.cleanPayId);
+      if (grp.cleanMr) consumedGdMrs.add(grp.cleanMr);
+
+      const poKey = normKey(grp.poNo);
+      const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
+      const inspMeta = (grp.mrNo ? mrQualityMetaMap.get(normKey(grp.mrNo)) : undefined) || (grp.canonMr ? mrQualityMetaMap.get(grp.canonMr) : undefined);
+
+      const rawSup = String(grp.supplier || inspMeta?.supplier || scpMeta?.supplier || '').trim();
+      const supplier = supplyMap.get(rawSup.toUpperCase()) || rawSup || 'Direct Supplier';
+      const rawBrkInd = String(grp.broker || inspMeta?.individualBroker || scpMeta?.individualBroker || (poKey ? poToIndBrokerMap.get(poKey) : '') || '').trim();
+      const rawBrk = String(grp.broker || inspMeta?.broker || scpMeta?.broker || (poKey ? poToBrokerMap.get(poKey) : '') || '').trim();
+      const broker = resolveGroupedBroker(rawBrk, supplier, 'Direct');
+      const individualBroker = resolveIndividualBroker(rawBrkInd, 'Direct');
+      const date = grp.date || '';
+
+      paymentOperations.push({
+        id: `PAY_GD_${grp.groupKey}_${idx}`,
+        voucherNo: grp.voucherNo || '-',
+        mrNo: grp.mrNo || '-',
+        poNo: grp.poNo || '-',
+        date,
+        month: getYearMonth(date),
+        financialYear: getFinancialYear(date),
+        broker,
+        individualBroker,
+        supplier,
+        agency: inspMeta?.agency || scpMeta?.agency || 'Direct Purchase / Head Office',
+        area: inspMeta?.area || scpMeta?.area || 'Unassigned Area',
+        grade: grp.gradeSummary !== '-' ? grp.gradeSummary : (inspMeta?.grade || scpMeta?.grade || '-'),
+        payableAmount: 0,
+        advancePaidAmt: 0,
+        paidAmount: 0,
+        deductionAmount: 0,
+        gradeDownDeductionAmt: grp.gdAmt,
+        premiumAmount: 0,
+        premiumRatePerQtl: 0,
+        quantityQtl: grp.totalQtl,
+        status: 'Active'
       });
     });
 
