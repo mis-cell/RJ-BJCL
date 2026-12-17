@@ -63,6 +63,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
   const advanceMrs = dataset.filteredAdvanceEligibleMrs || [];
   const settlements = dataset.filteredSettlementRegister || [];
   const shortExcess = dataset.filteredShortExcessItems || [];
+  const deliveryClaims = dataset.filteredDeliveryClaims || [];
   const exceptions = dataset.filteredAuditExceptions || [];
 
   // Row 1 & Row 2 authoritative metrics
@@ -183,11 +184,25 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
   const deductionBreakdown = useMemo(() => {
     const weight = shortExcess.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0);
     const excess = shortExcess.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0);
+    const gradeDown = millInsp.reduce((s, r) => s + Number(r.gradeDownAmt || 0), 0);
+    const ctHabijabiChattaRope = millInsp.reduce(
+      (s, r) =>
+        s +
+        Number(r.habijabiDeductionAmt || 0) +
+        Number(r.chattaDeductionAmt || 0) +
+        Number(r.ropeDeductionAmt || 0) +
+        Number(r.ctDeductionAmt || 0),
+      0
+    );
+    const deliveryClaim = deliveryClaims.reduce((s, r) => s + Number(r.claimAmt || 0), 0);
     return [
       { name: 'Short Weight Deduction', value: weight, color: '#F5B942' },
-      { name: 'Excess Deduction', value: excess, color: '#DC2626' }
+      { name: 'Excess Deduction', value: excess, color: '#DC2626' },
+      { name: 'Grade Down Deduction', value: gradeDown, color: '#D94B5A' },
+      { name: 'CT for Habijabi / Chatta / Rope Deduction', value: ctHabijabiChattaRope, color: '#0D9488' },
+      { name: 'Delivery Claim', value: deliveryClaim, color: '#6366F1' }
     ];
-  }, [shortExcess]);
+  }, [shortExcess, millInsp, deliveryClaims]);
 
   const totalDeductionCategoryAmt = useMemo(
     () => deductionBreakdown.reduce((s, item) => s + item.value, 0),
@@ -694,15 +709,51 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           centerLabel="Total Deductions"
           valueFormatter={(v) => formatCurrencyINR(v, financialUnit)}
           onSliceClick={(slice) => {
-            const isShortWeight = slice.name === 'Short Weight Deduction';
-            onOpenDrillDown({
-              type: 'short_excess',
-              title: `${slice.name.toUpperCase()} — PO DETAILS`,
-              reportingPeriod: reportingPeriodLabel,
-              records: shortExcess.filter(s =>
-                isShortWeight ? Number(s.weightDeductionAmt || 0) > 0 : Number(s.rateDeductionAmt || 0) > 0
-              )
-            });
+            if (slice.name === 'Short Weight Deduction') {
+              onOpenDrillDown({
+                type: 'short_excess',
+                title: 'SHORT WEIGHT DEDUCTION — PO DETAILS',
+                reportingPeriod: reportingPeriodLabel,
+                records: shortExcess.filter(s => Number(s.weightDeductionAmt || 0) > 0)
+              });
+            } else if (slice.name === 'Excess Deduction') {
+              onOpenDrillDown({
+                type: 'short_excess',
+                title: 'EXCESS DEDUCTION — PO DETAILS',
+                reportingPeriod: reportingPeriodLabel,
+                records: shortExcess.filter(s => Number(s.rateDeductionAmt || 0) > 0)
+              });
+            } else if (slice.name === 'Grade Down Deduction') {
+              onOpenDrillDown({
+                type: 'grade_down_detail',
+                title: 'GRADE DOWN DEDUCTION — MR DETAILS',
+                reportingPeriod: reportingPeriodLabel,
+                records: millInsp,
+                initialMode: 'affected'
+              });
+            } else if (slice.name === 'CT for Habijabi / Chatta / Rope Deduction') {
+              onOpenDrillDown({
+                type: 'quality_param_detail',
+                title: 'CT FOR HABIJABI / CHATTA / ROPE DEDUCTION — MR DETAILS',
+                reportingPeriod: reportingPeriodLabel,
+                param: 'consolidated',
+                records: millInsp.filter(
+                  m =>
+                    Number(m.habijabiDeductionAmt || 0) +
+                      Number(m.chattaDeductionAmt || 0) +
+                      Number(m.ropeDeductionAmt || 0) +
+                      Number(m.ctDeductionAmt || 0) >
+                      0 || Number(m.habijabiChattaRopeKg || 0) > 0
+                )
+              });
+            } else if (slice.name === 'Delivery Claim') {
+              onOpenDrillDown({
+                type: 'delivery_claims',
+                title: 'DELIVERY CLAIM — MR DETAILS',
+                reportingPeriod: reportingPeriodLabel,
+                records: deliveryClaims.filter(d => Number(d.claimAmt || 0) > 0 || d.isDelayed)
+              });
+            }
           }}
         />
       </div>
