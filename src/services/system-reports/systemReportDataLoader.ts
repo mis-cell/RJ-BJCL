@@ -1,5 +1,5 @@
 import { dbModule } from "../dbModule";
-import { aggregatePremiumsFromTables } from "../paymentCalculationEngine";
+import { aggregatePremiumsFromTables, extractWeightInQuintals, normalizeKey as normalizePayEngineKey } from "../paymentCalculationEngine";
 import { computeDashboardMetrics, computeInspectionMetrics } from "../dashboardCalculationService";
 import {
   ReportTransactionLine,
@@ -2346,7 +2346,32 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       });
     });
 
+    const gdByVoucher = new Map<string, number>();
+    const gdByMr = new Map<string, number>();
+    const seenGdDetailKeys = new Set<string>();
+    const addPaymentDetailGd = (det: any, fallbackVoucher?: string, fallbackMr?: string) => {
+      if (!det || typeof det !== 'object') return;
+      const vNo = normalizePayEngineKey(det.voucher_no || fallbackVoucher);
+      const mrNoKey = normalizePayEngineKey(det.mr_no || fallbackMr);
+      const dedRate = Number(det.deduction_rate ?? 0);
+      if (!Number.isFinite(dedRate) || dedRate <= 0) return;
+      const qtl = extractWeightInQuintals(det);
+      if (qtl <= 0) return;
+      const colIdx = String(det.col_index ?? det.id ?? det.detail_id ?? '').trim();
+      const dedKey = det.detail_id
+        ? `ID_${det.detail_id}`
+        : `${vNo || mrNoKey}_${colIdx}_${String(det.grade || '').trim().toUpperCase()}_${qtl}_${dedRate}`;
+      if (seenGdDetailKeys.has(dedKey)) return;
+      seenGdDetailKeys.add(dedKey);
+      const gdAmt = Number((dedRate * qtl).toFixed(2));
+      if (vNo) gdByVoucher.set(vNo, (gdByVoucher.get(vNo) || 0) + gdAmt);
+      if (mrNoKey) gdByMr.set(mrNoKey, (gdByMr.get(mrNoKey) || 0) + gdAmt);
+    };
+    (paymentDetails || []).forEach((det: any) => addPaymentDetailGd(det));
+
     const consumedPremCleanMrs = new Set<string>();
+    const consumedGdVouchers = new Set<string>();
+    const consumedGdMrs = new Set<string>();
     const paymentOperations: PaymentOperationsVoucher[] = [];
 
     (payments || []).forEach((p: any, idx: number) => {
@@ -2392,9 +2417,34 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         if (pm.qtyQtl > 0) quantityQtl = pm.qtyQtl;
       }
 
+      const voucherNoStr = String(p.voucher_no || p.payment_voucher_no || `VCH-${idx + 1}`).trim();
+      const cleanVoucher = normalizePayEngineKey(voucherNoStr);
+      if (
+        (!cleanVoucher || !gdByVoucher.has(cleanVoucher)) &&
+        (!cleanMr || !gdByMr.has(cleanMr))
+      ) {
+        const embedded = p.details || p.payment_details || p.grid_details;
+        let embeddedArr: any[] = [];
+        if (Array.isArray(embedded)) embeddedArr = embedded;
+        else if (typeof embedded === 'string' && embedded.trim().startsWith('[')) {
+          try { embeddedArr = JSON.parse(embedded); } catch (_) {}
+        }
+        embeddedArr.forEach(det => addPaymentDetailGd(det, voucherNoStr, mrNo));
+      }
+
+      let gradeDownDeductionAmt = 0;
+      if (cleanVoucher && gdByVoucher.has(cleanVoucher) && !consumedGdVouchers.has(cleanVoucher)) {
+        consumedGdVouchers.add(cleanVoucher);
+        if (cleanMr) consumedGdMrs.add(cleanMr);
+        gradeDownDeductionAmt = Number((gdByVoucher.get(cleanVoucher) || 0).toFixed(2));
+      } else if (cleanMr && gdByMr.has(cleanMr) && !consumedGdMrs.has(cleanMr)) {
+        consumedGdMrs.add(cleanMr);
+        gradeDownDeductionAmt = Number((gdByMr.get(cleanMr) || 0).toFixed(2));
+      }
+
       paymentOperations.push({
         id: String(p.id || p.voucher_no || `PAY_${idx}`),
-        voucherNo: String(p.voucher_no || p.payment_voucher_no || `VCH-${idx + 1}`).trim(),
+        voucherNo: voucherNoStr,
         mrNo: mrNo || '-',
         poNo: poNo || '-',
         date,
@@ -2410,6 +2460,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         advancePaidAmt,
         paidAmount,
         deductionAmount,
+        gradeDownDeductionAmt,
         premiumAmount,
         premiumRatePerQtl,
         quantityQtl,
@@ -2452,6 +2503,12 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         advancePaidAmt: 0,
         paidAmount: 0,
         deductionAmount: 0,
+        gradeDownDeductionAmt: !consumedGdMrs.has(pm.cleanMr) && gdByMr.has(pm.cleanMr)
+          ? (() => {
+              consumedGdMrs.add(pm.cleanMr);
+              return Number((gdByMr.get(pm.cleanMr) || 0).toFixed(2));
+            })()
+          : 0,
         premiumAmount: pm.totalPremiumAmount,
         premiumRatePerQtl: pm.avgPremiumRatePerQtl,
         quantityQtl: pm.totalQuantityQtl,
@@ -2734,6 +2791,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const dustSett = mrDetList.length > 0
         ? mrDetList.reduce((acc, d) => acc + Number(d.dust_sett || d.dust_claim || 0), 0)
         : Number(s.dust_sett || s.dust_claim || 0);
+      const rawDelClaim = Number(s.summary_delivery_claim ?? s.delivery_claim ?? 0);
+      const deliveryClaimAmt =
+        Number.isFinite(rawDelClaim) && rawDelClaim > 0 && rawDelClaim !== 5550 ? rawDelClaim : 0;
       const shortExcessAmt = Number(s.val_ex_short || s.short_excess || 0);
       const totalDeductionAmt =
         Number(s.val_less_amt || s.val_less_amount || s.summary_deduction_amount || s.summary_less_amount || s.claim_settlement || s.deductions || 0) +
@@ -2762,6 +2822,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         moistureSett,
         gdSett,
         dustSett,
+        deliveryClaimAmt,
         shortExcessAmt,
         totalDeductionAmt,
         netPayableAmt,

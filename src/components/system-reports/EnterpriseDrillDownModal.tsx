@@ -875,6 +875,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
       const totalPaid = base.reduce((s, v) => s + v.paidAmount, 0);
       const totalAdv = base.reduce((s, v) => s + Number(v.advancePaidAmt || 0), 0);
       const totalPrem = base.reduce((s, v) => s + v.premiumAmount, 0);
+      const totalGradeDown = base.reduce((s, v) => s + Number(v.gradeDownDeductionAmt || 0), 0);
       const outstanding = Math.max(0, totalPayable - totalPaid);
 
       const columns: EnterpriseTableColumn<PaymentOperationsVoucher>[] = [
@@ -891,6 +892,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         { key: 'paidAmount', label: 'Paid Amount', type: 'currency', totalMode: 'sum', getValue: v => v.paidAmount },
         { key: 'outstanding', label: 'Outstanding Amt', type: 'currency', totalMode: 'sum', getValue: v => Math.max(0, v.payableAmount - v.paidAmount) },
         { key: 'premiumAmount', label: 'Premium', type: 'currency', totalMode: 'sum', getValue: v => v.premiumAmount },
+        { key: 'gradeDownDeductionAmt', label: 'Grade Down Ded.', type: 'currency', totalMode: 'sum', getValue: v => Number(v.gradeDownDeductionAmt || 0) },
         { key: 'status', label: 'Status', align: 'center', getValue: v => v.status }
       ];
 
@@ -901,7 +903,8 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           { label: 'Advance Paid', value: formatCurrencyINR(totalAdv, financialUnit) },
           { label: 'Payment Made', value: formatCurrencyINR(totalPaid, financialUnit) },
           { label: 'Outstanding', value: formatCurrencyINR(outstanding, financialUnit) },
-          { label: 'Total Premium', value: formatCurrencyINR(totalPrem, financialUnit) }
+          { label: 'Total Premium', value: formatCurrencyINR(totalPrem, financialUnit) },
+          ...(totalGradeDown > 0 ? [{ label: 'Grade Down Ded.', value: formatCurrencyINR(totalGradeDown, financialUnit) }] : [])
         ],
         columns,
         rows: base,
@@ -961,15 +964,18 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         { key: 'materialValue', label: 'Material Value', type: 'currency', totalMode: 'sum', getValue: r => r.materialValue },
         { key: 'moistureSett', label: 'Moisture Ded.', type: 'currency', totalMode: 'sum', getValue: r => r.moistureSett },
         { key: 'gdSett', label: 'GD Ded.', type: 'currency', totalMode: 'sum', getValue: r => r.gdSett },
+        { key: 'deliveryClaimAmt', label: 'Delivery Claim', type: 'currency', totalMode: 'sum', getValue: r => Number(r.deliveryClaimAmt || 0) },
         { key: 'shortExcessAmt', label: 'Short/Excess', type: 'currency', totalMode: 'sum', getValue: r => r.shortExcessAmt },
         { key: 'totalDeductionAmt', label: 'Total Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.totalDeductionAmt },
         { key: 'netPayableAmt', label: 'Net Payable', type: 'currency', totalMode: 'sum', getValue: r => r.netPayableAmt },
         { key: 'status', label: 'Status', align: 'center', getValue: r => r.status }
       ];
+      const totalDeliveryClaim = base.reduce((s, r) => s + Number(r.deliveryClaimAmt || 0), 0);
       return {
         summaryCards: [
           { label: 'Settled MRs', value: formatCount(base.length) },
           { label: 'Settled Weight MT', value: `${formatQuantityMT(base.reduce((s, r) => s + r.weightMt, 0))} MT` },
+          ...(totalDeliveryClaim > 0 ? [{ label: 'Delivery Claim', value: formatCurrencyINR(totalDeliveryClaim, financialUnit) }] : []),
           { label: 'Total Deductions', value: formatCurrencyINR(base.reduce((s, r) => s + r.totalDeductionAmt, 0), financialUnit) },
           { label: 'Net Settlement', value: formatCurrencyINR(base.reduce((s, r) => s + r.netPayableAmt, 0), financialUnit) }
         ],

@@ -202,6 +202,7 @@ export interface PaymentOperationsVoucher {
   advancePaidAmt?: number;
   paidAmount: number;
   deductionAmount: number;
+  gradeDownDeductionAmt?: number;
   premiumAmount: number;
   premiumRatePerQtl: number;
   quantityQtl: number;
@@ -412,6 +413,7 @@ export interface SettlementRegisterRecord {
   moistureSett: number;
   gdSett: number;
   dustSett: number;
+  deliveryClaimAmt?: number;
   shortExcessAmt: number;
   totalDeductionAmt: number;
   netPayableAmt: number;

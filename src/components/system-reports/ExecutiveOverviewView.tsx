@@ -63,7 +63,6 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
   const advanceMrs = dataset.filteredAdvanceEligibleMrs || [];
   const settlements = dataset.filteredSettlementRegister || [];
   const shortExcess = dataset.filteredShortExcessItems || [];
-  const deliveryClaims = dataset.filteredDeliveryClaims || [];
   const exceptions = dataset.filteredAuditExceptions || [];
 
   // Row 1 & Row 2 authoritative metrics
@@ -184,25 +183,15 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
   const deductionBreakdown = useMemo(() => {
     const weight = shortExcess.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0);
     const excess = shortExcess.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0);
-    const gradeDown = millInsp.reduce((s, r) => s + Number(r.gradeDownAmt || 0), 0);
-    const ctHabijabiChattaRope = millInsp.reduce(
-      (s, r) =>
-        s +
-        Number(r.habijabiDeductionAmt || 0) +
-        Number(r.chattaDeductionAmt || 0) +
-        Number(r.ropeDeductionAmt || 0) +
-        Number(r.ctDeductionAmt || 0),
-      0
-    );
-    const deliveryClaim = deliveryClaims.reduce((s, r) => s + Number(r.claimAmt || 0), 0);
+    const gradeDown = payOps.reduce((s, p) => s + Number(p.gradeDownDeductionAmt || 0), 0);
+    const deliveryClaim = settlements.reduce((s, st) => s + Number(st.deliveryClaimAmt || 0), 0);
     return [
       { name: 'Short Weight Deduction', value: weight, color: '#F5B942' },
       { name: 'Excess Deduction', value: excess, color: '#DC2626' },
       { name: 'Grade Down Deduction', value: gradeDown, color: '#D94B5A' },
-      { name: 'CT for Habijabi / Chatta / Rope Deduction', value: ctHabijabiChattaRope, color: '#0D9488' },
       { name: 'Delivery Claim', value: deliveryClaim, color: '#6366F1' }
     ];
-  }, [shortExcess, millInsp, deliveryClaims]);
+  }, [shortExcess, payOps, settlements]);
 
   const totalDeductionCategoryAmt = useMemo(
     () => deductionBreakdown.reduce((s, item) => s + item.value, 0),
@@ -725,33 +714,17 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
               });
             } else if (slice.name === 'Grade Down Deduction') {
               onOpenDrillDown({
-                type: 'grade_down_detail',
-                title: 'GRADE DOWN DEDUCTION — MR DETAILS',
+                type: 'payment_vouchers',
+                title: 'GRADE DOWN DEDUCTION — PAYMENT OPERATIONS',
                 reportingPeriod: reportingPeriodLabel,
-                records: millInsp,
-                initialMode: 'affected'
-              });
-            } else if (slice.name === 'CT for Habijabi / Chatta / Rope Deduction') {
-              onOpenDrillDown({
-                type: 'quality_param_detail',
-                title: 'CT FOR HABIJABI / CHATTA / ROPE DEDUCTION — MR DETAILS',
-                reportingPeriod: reportingPeriodLabel,
-                param: 'consolidated',
-                records: millInsp.filter(
-                  m =>
-                    Number(m.habijabiDeductionAmt || 0) +
-                      Number(m.chattaDeductionAmt || 0) +
-                      Number(m.ropeDeductionAmt || 0) +
-                      Number(m.ctDeductionAmt || 0) >
-                      0 || Number(m.habijabiChattaRopeKg || 0) > 0
-                )
+                vouchers: payOps.filter(p => Number(p.gradeDownDeductionAmt || 0) > 0)
               });
             } else if (slice.name === 'Delivery Claim') {
               onOpenDrillDown({
-                type: 'delivery_claims',
-                title: 'DELIVERY CLAIM — MR DETAILS',
+                type: 'settlement_mrs',
+                title: 'DELIVERY CLAIM — SETTLEMENT DETAILS',
                 reportingPeriod: reportingPeriodLabel,
-                records: deliveryClaims.filter(d => Number(d.claimAmt || 0) > 0 || d.isDelayed)
+                records: settlements.filter(st => Number(st.deliveryClaimAmt || 0) > 0)
               });
             }
           }}
