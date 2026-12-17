@@ -3,6 +3,7 @@ import {
   Award,
   BarChart3,
   Briefcase,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   DollarSign,
@@ -51,6 +52,7 @@ import { ExceptionAuditWorkspace } from '../components/system-reports/ExceptionA
 import { CustomReportBuilderView } from '../components/system-reports/CustomReportBuilderView';
 import { ArrivalReportView, CustomExportHandlers } from '../components/system-reports/ArrivalReportView';
 import { MoistureReportView } from '../components/system-reports/MoistureReportView';
+import { ArrCumInspReportView } from '../components/system-reports/ArrCumInspReportView';
 import { DrillDownNode, EnterpriseDrillDownModal } from '../components/system-reports/EnterpriseDrillDownModal';
 
 interface ReportsProps {
@@ -87,6 +89,7 @@ const EMPTY_LOADED: LoadedSystemReportData = {
   auditExceptions: [],
   arrivalReportMrs: [],
   moistureReportMrs: [],
+  arrCumInspRows: [],
   brokerGroupMap: {},
   dataStatus: { status: 'complete', failedTables: [], loadedAt: '' },
   dashboardPipeline: {
@@ -198,8 +201,10 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
         'temporary_material_received',
         'final_arrival',
         'material_inspection',
+        'material_inspection_deductions',
         'mill_inspection_master',
         'mill_inspection_detail',
+        'mill_inspection_deduction',
         'moisture_logic',
         'payment_master',
         'mr_settlement_master',
@@ -321,6 +326,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       executiveOverview,
       arrivalReportMrs: loaded.arrivalReportMrs,
       moistureReportMrs: loaded.moistureReportMrs,
+      arrCumInspRows: loaded.arrCumInspRows,
       brokerSettlementMap: loaded.brokerSettlementMap,
       masterLists: loaded.masterLists,
       metrics
@@ -455,7 +461,8 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       { id: 'business_dimensions', label: 'Business & Dimensions', icon: BarChart3 },
       { id: 'broker_ranking', label: 'Broker Ranking', icon: Award },
       { id: 'premium_analysis', label: 'Premium', icon: Percent },
-      { id: 'procurement_pipeline', label: 'Checkpoints Pipeline', icon: Truck }
+      { id: 'procurement_pipeline', label: 'Checkpoints Pipeline', icon: Truck },
+      { id: 'arr_cum_insp', label: 'ARR Cum INSP', icon: ClipboardCheck }
     ].filter(tab => ANALYTICS_REPORT_IDS.includes(tab.id)),
     [filteredTransactions.length]
   );
@@ -511,7 +518,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               ANALYTICS
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 flex-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 flex-1">
               {analyticsTabs.map(tab => {
                 const isActive = activeReport.id === tab.id;
                 const Icon = tab.icon;
@@ -699,6 +706,19 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
 
             {activeReport.workspace === 'moisture_skeleton' && (
               <MoistureReportView
+                dataset={dataset}
+                globalFilters={filters}
+                showFilters={showFilters}
+                loading={loading}
+                onSyncGlobalFilters={setFilters}
+                onRefresh={() => loadData(true)}
+                onOpenDrillDown={pushDrillDown}
+                onRegisterCustomExport={handleRegisterCustomExport}
+              />
+            )}
+
+            {activeReport.workspace === 'arr_cum_insp' && (
+              <ArrCumInspReportView
                 dataset={dataset}
                 globalFilters={filters}
                 showFilters={showFilters}

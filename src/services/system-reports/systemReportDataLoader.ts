@@ -22,7 +22,8 @@ import {
   PoItemLine,
   DashboardPipelineSummary,
   ArrivalReportMrGroup,
-  MoistureReportMrGroup
+  MoistureReportMrGroup,
+  ArrCumInspReportRow
 } from "../../types/systemReport.types";
 import {
   normalizeToISODate,
@@ -39,6 +40,7 @@ import {
 import { createBrokerGroupResolver } from "./brokerGroupResolver";
 import { buildArrivalReportMrGroups } from "./arrivalReportService";
 import { buildMoistureReportMrGroups } from "./moistureReportService";
+import { buildArrCumInspReportRows } from "./arrCumInspReportService";
 
 export interface LoadedSystemReportData {
   allTransactions: ReportTransactionLine[];
@@ -55,6 +57,7 @@ export interface LoadedSystemReportData {
   auditExceptions: AuditExceptionItem[];
   arrivalReportMrs: ArrivalReportMrGroup[];
   moistureReportMrs: MoistureReportMrGroup[];
+  arrCumInspRows: ArrCumInspReportRow[];
   brokerGroupMap: Record<string, BrokerGroupAssociation>;
   dataStatus: DataCompletenessStatus;
   dashboardPipeline: DashboardPipelineSummary;
@@ -109,6 +112,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         rawMatInspectionDetails,
         rawMillInspMasters,
         rawMillInspDetails,
+        rawMatInspectionDeductions,
+        rawMillInspDeductions,
         payments,
         paymentDetails,
         sattaRates,
@@ -144,6 +149,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         safeFetch('material_inspection_details'),
         safeFetch('mill_inspection_master'),
         safeFetch('mill_inspection_detail'),
+        safeFetch('material_inspection_deductions'),
+        safeFetch('mill_inspection_deduction'),
         safeFetch('payment_master'),
         safeFetch('payment_details'),
         safeFetch('satta_base_rates'),
@@ -3909,6 +3916,53 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       grades: grades || []
     });
 
+    // Deduplicate mirrored deduction tables per canonical MR:
+    // Mill Inspection writes identical deduction rows to both material_inspection_deductions and mill_inspection_deduction.
+    const mergedInspDeductionsForReports = (() => {
+      const matByMr = new Map<string, any[]>();
+      const matKeys = new Set<string>();
+      const getMrDedKey = (d: any) =>
+        canonicalMrKey(d?.mr_no || d?.arrival_no) || normKey(d?.mr_no || d?.arrival_no);
+
+      (rawMatInspectionDeductions || []).forEach((d: any) => {
+        const mk = getMrDedKey(d);
+        if (!mk) return;
+        matKeys.add(mk);
+        const list = matByMr.get(mk) || [];
+        list.push(d);
+        matByMr.set(mk, list);
+      });
+
+      const millByMr = new Map<string, any[]>();
+      (rawMillInspDeductions || []).forEach((d: any) => {
+        const mk = getMrDedKey(d);
+        if (!mk || matKeys.has(mk)) return;
+        const list = millByMr.get(mk) || [];
+        list.push(d);
+        millByMr.set(mk, list);
+      });
+
+      return [
+        ...Array.from(matByMr.values()).flat(),
+        ...Array.from(millByMr.values()).flat()
+      ];
+    })();
+
+    const arrCumInspRows = buildArrCumInspReportRows({
+      inspections: inspections || [],
+      inspectionDetails: mergedInspDetailsForReports,
+      inspectionDeductions: mergedInspDeductionsForReports,
+      amad: amad || [],
+      finals: finals || [],
+      scps: scps || [],
+      pos: pos || [],
+      brokerGroupRows: brokerGroupRows || [],
+      brokers: brokers || [],
+      suppliers: suppliers || [],
+      areas: areas || [],
+      grades: grades || []
+    });
+
     const result: LoadedSystemReportData = {
       allTransactions: transactionLines,
       allPoSummary,
@@ -3924,6 +3978,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       auditExceptions,
       arrivalReportMrs,
       moistureReportMrs,
+      arrCumInspRows,
       brokerGroupMap,
       dataStatus,
       dashboardPipeline,
@@ -3971,6 +4026,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       auditExceptions: [],
       arrivalReportMrs: [],
       moistureReportMrs: [],
+      arrCumInspRows: [],
       brokerGroupMap: {},
       dataStatus: {
         status: 'unavailable',

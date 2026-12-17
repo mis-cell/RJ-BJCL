@@ -9,7 +9,8 @@ export type ReportWorkspaceType =
   | 'exception_audit'
   | 'custom_builder'
   | 'arrival_report'
-  | 'moisture_skeleton';
+  | 'moisture_skeleton'
+  | 'arr_cum_insp';
 
 export type FilterFieldKey =
   | 'financialYear'
@@ -216,7 +217,8 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'purchase_value_analysis', categoryId: 'purchase', title: 'Purchase Value Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_value', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'purchase_rate_analysis', categoryId: 'purchase', title: 'Purchase Rate Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_rate', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'grade', filterKeys: CORE_FILTERS },
       { id: 'contract_completion', categoryId: 'purchase', title: 'Contract Completion', workspace: 'subject_analytics', subjectKey: 'contract_completion', allowedGroupBy: ['broker', 'supplier', 'area', 'grade', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
-      { id: 'procurement_pipeline', categoryId: 'purchase', title: 'Checkpoints Pipeline', workspace: 'subject_analytics', subjectKey: 'procurement_pipeline', allowedGroupBy: ['broker', 'supplier', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS }
+      { id: 'procurement_pipeline', categoryId: 'purchase', title: 'Checkpoints Pipeline', workspace: 'subject_analytics', subjectKey: 'procurement_pipeline', allowedGroupBy: ['broker', 'supplier', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
+      { id: 'arr_cum_insp', categoryId: 'purchase', title: 'ARR Cum INSP', workspace: 'arr_cum_insp', subjectKey: 'arr_cum_insp', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: [] }
     ]
   },
   {
@@ -431,7 +433,8 @@ export const ANALYTICS_REPORT_IDS: string[] = [
   'business_dimensions',
   'broker_ranking',
   'premium_analysis',
-  'procurement_pipeline'
+  'procurement_pipeline',
+  'arr_cum_insp'
 ];
 
 export const OPERATIONS_REPORT_IDS: string[] = [

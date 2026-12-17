@@ -29,7 +29,9 @@ export type {
   ArrivalReportFilterCriteria,
   MoistureReportDetailLine,
   MoistureReportMrGroup,
-  MoistureReportFilterCriteria
+  MoistureReportFilterCriteria,
+  ArrCumInspReportRow,
+  ArrCumInspFilterCriteria
 } from '../types/systemReport.types';
 
 export type {
@@ -161,4 +163,27 @@ export {
   exportMoistureReportToExcel
 } from './system-reports/moistureReportExportService';
 
+export type {
+  ArrCumInspBuildInput,
+  ArrCumInspSummaryTotals,
+  ArrCumInspFilterOptions
+} from './system-reports/arrCumInspReportService';
+
+export {
+  buildArrCumInspReportRows,
+  extractArrCumInspFilterOptions,
+  filterAndSortArrCumInspRows,
+  calculateArrCumInspTotals
+} from './system-reports/arrCumInspReportService';
+
+export type { ArrCumInspPdfOptions } from './system-reports/arrCumInspReportExportService';
+
+export {
+  formatArrCumInspPeriodHeading,
+  buildArrCumInspAppliedFiltersLabel,
+  buildArrCumInspReportPdfDocument,
+  downloadArrCumInspReportPDF,
+  createArrCumInspReportPdfBlobUrl,
+  exportArrCumInspReportToExcel
+} from './system-reports/arrCumInspReportExportService';
 

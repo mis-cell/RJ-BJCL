@@ -516,6 +516,7 @@ export interface SystemReportDataset {
   executiveOverview?: ExecutiveOverviewMetrics;
   arrivalReportMrs?: ArrivalReportMrGroup[];
   moistureReportMrs?: MoistureReportMrGroup[];
+  arrCumInspRows?: ArrCumInspReportRow[];
   brokerSettlementMap: Record<string, {
     moistureClaim: number;
     moistureSett: number;
@@ -715,6 +716,49 @@ export interface MoistureReportFilterCriteria {
   area?: string;
   grade?: string;
   sortBy?: 'date_desc' | 'date_asc' | 'mr_asc' | 'mr_desc' | 'lorry_desc' | 'insp_desc' | 'wt_desc';
+}
+
+export interface ArrCumInspReportRow {
+  mrKey: string;
+  mrNoRaw: string;
+  mrNoDisplay: string;
+  mrNumericSort: number;
+  arrivalDate: string;
+  arrivalDateDisplay: string;
+  mrDate: string;
+  mrDateDisplay: string;
+  lorryNo: string;
+  areaDisplay: string;
+  uniqueAreas: string[];
+  gradeDisplay: string;
+  uniqueGrades: string[];
+  sellerName: string;
+  masterBroker: string;
+  poNo: string;
+  reportBreakdown: string;
+  inspReading: number | null;
+  spikeReading: number | null;
+  claimMoisture: number | null;
+  habiJabiQtl: number | null;
+  wtTons: number;
+  month: string;
+  financialYear: string;
+  searchBlob: string;
+}
+
+export interface ArrCumInspFilterCriteria {
+  searchQuery?: string;
+  financialYear?: string;
+  dateBy?: 'arrival' | 'mr';
+  dateFrom?: string;
+  dateTo?: string;
+  mrNo?: string;
+  lorryNo?: string;
+  supplier?: string;
+  broker?: string;
+  area?: string;
+  grade?: string;
+  sortBy?: 'date_desc' | 'date_asc' | 'mr_asc' | 'mr_desc' | 'insp_desc' | 'spike_desc' | 'wt_desc';
 }
 
 
