@@ -333,7 +333,29 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
       });
     };
 
-    // 1. Untagged Final Arrivals: records in final_arrival where po_no is blank/empty/NO/N/A
+    const parseDateSortMs = (raw: any): number => {
+      if (!raw) return Number.MAX_SAFE_INTEGER;
+      const s = String(raw).trim();
+      if (!s) return Number.MAX_SAFE_INTEGER;
+      const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+      const normalized = dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : s;
+      const ts = new Date(normalized).getTime();
+      return Number.isFinite(ts) ? ts : Number.MAX_SAFE_INTEGER;
+    };
+
+    const sortArrivalsOldestFirst = (a: any, b: any): number => {
+      const ta = parseDateSortMs(a?.date || a?.final_arrival_date || a?.mr_date || a?.created_at);
+      const tb = parseDateSortMs(b?.date || b?.final_arrival_date || b?.mr_date || b?.created_at);
+      if (ta !== tb) return ta - tb;
+      const ca = a?.created_at ? new Date(a.created_at).getTime() : 0;
+      const cb = b?.created_at ? new Date(b.created_at).getTime() : 0;
+      if (ca !== cb && Number.isFinite(ca) && Number.isFinite(cb)) return ca - cb;
+      const mrA = String(a?.final_arrival_no || a?.mr_no || '').trim();
+      const mrB = String(b?.final_arrival_no || b?.mr_no || '').trim();
+      return mrA.localeCompare(mrB, undefined, { numeric: true, sensitivity: 'base' });
+    };
+
+    // 1. Untagged Final Arrivals: records in final_arrival where po_no is blank/empty/NO/N/A (Oldest to Latest)
     const filteredFinalArrivals = dedupeByFaNo(
       (allFinalArrivals || [])
         .filter((fa: any) => {
@@ -350,9 +372,9 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
           return matchesSupplier;
         })
         .map(enrichFinalArrival)
-    );
+    ).sort(sortArrivalsOldestFirst);
 
-    // 1b. Already Tagged / Merged Final Arrivals (for Edit / Re-Merge Mode)
+    // 1b. Already Tagged / Merged Final Arrivals (for Edit / Re-Merge Mode, Oldest to Latest)
     const filteredTaggedArrivals = dedupeByFaNo(
       (allFinalArrivals || [])
         .filter((fa: any) => {
@@ -369,7 +391,7 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
           return matchesSupplier;
         })
         .map(enrichFinalArrival)
-    );
+    ).sort(sortArrivalsOldestFirst);
 
     // 2. Build fast lookup indices for Final Arrivals & Temp Arrivals by PO keys (same logic as Sauda Check Point)
     const buildPoRecordIndex = (records: any[], getCands: (r: any) => any[]) => {
