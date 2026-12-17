@@ -81,7 +81,7 @@ export type DrillDownNode =
       title: string;
       reportingPeriod?: string;
       vouchers: PaymentOperationsVoucher[];
-      filterMode?: 'all' | 'paid' | 'outstanding' | 'premium' | 'advance';
+      filterMode?: 'all' | 'paid' | 'outstanding' | 'premium' | 'advance' | 'grade_down';
     }
   | {
       type: 'advance_mrs';
@@ -94,6 +94,7 @@ export type DrillDownNode =
       title: string;
       reportingPeriod?: string;
       records: SettlementRegisterRecord[];
+      filterMode?: 'all' | 'delivery_claim';
     }
   | {
       type: 'delivery_claims';
@@ -106,6 +107,7 @@ export type DrillDownNode =
       title: string;
       reportingPeriod?: string;
       records: ShortExcessSummaryItem[];
+      filterMode?: 'all' | 'weight' | 'excess';
     }
   | {
       type: 'apmc_details';
@@ -871,11 +873,41 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     if (current.type === 'payment_vouchers') {
       const base = filterBySubSelects(current.vouchers);
       const { supps, grades } = collectOptions(current.vouchers);
+      const totalGradeDown = base.reduce((s, v) => s + Number(v.gradeDownDeductionAmt || 0), 0);
+
+      if (current.filterMode === 'grade_down') {
+        const totalQtl = base.reduce((s, v) => s + Number(v.quantityQtl || 0), 0);
+        const gdColumns: EnterpriseTableColumn<PaymentOperationsVoucher>[] = [
+          { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+          { key: 'voucherNo', label: 'Voucher No', getValue: v => v.voucherNo },
+          { key: 'date', label: 'Payment Date', type: 'date', getValue: v => v.date },
+          { key: 'mrNo', label: 'MR No', clickable: true, onClick: v => pushMr(v.mrNo, v.poNo), getValue: v => v.mrNo },
+          { key: 'poNo', label: 'PO No', clickable: true, onClick: v => pushPo(v.poNo), getValue: v => v.poNo },
+          { key: 'broker', label: 'Master Broker', getValue: v => v.broker },
+          { key: 'individualBroker', label: 'Individual Broker', getValue: v => v.individualBroker || v.broker },
+          { key: 'supplier', label: 'Supplier', getValue: v => v.supplier },
+          { key: 'grade', label: 'Grade', getValue: v => v.grade },
+          { key: 'quantityQtl', label: 'Weight (Qtl)', type: 'qtl', totalMode: 'sum', getValue: v => Number(v.quantityQtl || 0) },
+          { key: 'gradeDownDeductionAmt', label: 'Grade Down Ded.', type: 'currency', totalMode: 'sum', getValue: v => Number(v.gradeDownDeductionAmt || 0) }
+        ];
+        return {
+          summaryCards: [
+            { label: 'Vouchers', value: formatCount(base.length) },
+            { label: 'Weight (Qtl)', value: `${formatQuantityMT(totalQtl, 2)} Qtl` },
+            { label: 'Grade Down Ded.', value: formatCurrencyINR(totalGradeDown, financialUnit) }
+          ],
+          columns: gdColumns,
+          rows: base,
+          supplierOptions: supps,
+          gradeOptions: grades,
+          exportFileName: 'grade_down_deductions'
+        };
+      }
+
       const totalPayable = base.reduce((s, v) => s + v.payableAmount, 0);
       const totalPaid = base.reduce((s, v) => s + v.paidAmount, 0);
       const totalAdv = base.reduce((s, v) => s + Number(v.advancePaidAmt || 0), 0);
       const totalPrem = base.reduce((s, v) => s + v.premiumAmount, 0);
-      const totalGradeDown = base.reduce((s, v) => s + Number(v.gradeDownDeductionAmt || 0), 0);
       const outstanding = Math.max(0, totalPayable - totalPaid);
 
       const columns: EnterpriseTableColumn<PaymentOperationsVoucher>[] = [
@@ -953,6 +985,34 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     if (current.type === 'settlement_mrs') {
       const base = filterBySubSelects(current.records);
       const { supps, grades } = collectOptions(current.records);
+      const totalDeliveryClaim = base.reduce((s, r) => s + Number(r.deliveryClaimAmt || 0), 0);
+
+      if (current.filterMode === 'delivery_claim') {
+        const dcColumns: EnterpriseTableColumn<SettlementRegisterRecord>[] = [
+          { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+          { key: 'mrNo', label: 'MR No', clickable: true, onClick: r => pushMr(r.mrNo, r.poNo), getValue: r => r.mrNo },
+          { key: 'date', label: 'Settlement Date', type: 'date', getValue: r => r.date },
+          { key: 'poNo', label: 'PO No', clickable: true, onClick: r => pushPo(r.poNo), getValue: r => r.poNo },
+          { key: 'broker', label: 'Master Broker', getValue: r => r.broker },
+          { key: 'supplier', label: 'Supplier', getValue: r => r.supplier },
+          { key: 'weightMt', label: 'Weight MT', type: 'mt', totalMode: 'sum', getValue: r => r.weightMt },
+          { key: 'deliveryClaimAmt', label: 'Delivery Claim', type: 'currency', totalMode: 'sum', getValue: r => Number(r.deliveryClaimAmt || 0) },
+          { key: 'status', label: 'Status', align: 'center', getValue: r => r.status }
+        ];
+        return {
+          summaryCards: [
+            { label: 'Settled MRs', value: formatCount(base.length) },
+            { label: 'Settled Weight MT', value: `${formatQuantityMT(base.reduce((s, r) => s + r.weightMt, 0))} MT` },
+            { label: 'Delivery Claim', value: formatCurrencyINR(totalDeliveryClaim, financialUnit) }
+          ],
+          columns: dcColumns,
+          rows: base,
+          supplierOptions: supps,
+          gradeOptions: grades,
+          exportFileName: 'delivery_claim_settlements'
+        };
+      }
+
       const columns: EnterpriseTableColumn<SettlementRegisterRecord>[] = [
         { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
         { key: 'mrNo', label: 'MR No', clickable: true, onClick: r => pushMr(r.mrNo, r.poNo), getValue: r => r.mrNo },
@@ -970,7 +1030,6 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         { key: 'netPayableAmt', label: 'Net Payable', type: 'currency', totalMode: 'sum', getValue: r => r.netPayableAmt },
         { key: 'status', label: 'Status', align: 'center', getValue: r => r.status }
       ];
-      const totalDeliveryClaim = base.reduce((s, r) => s + Number(r.deliveryClaimAmt || 0), 0);
       return {
         summaryCards: [
           { label: 'Settled MRs', value: formatCount(base.length) },
@@ -1026,6 +1085,64 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     if (current.type === 'short_excess') {
       const base = current.records.filter(r => !subSupplierFilter || norm(r.supplier) === norm(subSupplierFilter));
       const supps = Array.from(new Set(current.records.map(r => r.supplier).filter(Boolean))).sort();
+
+      if (current.filterMode === 'weight') {
+        const weightColumns: EnterpriseTableColumn<ShortExcessSummaryItem>[] = [
+          { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+          { key: 'poNo', label: 'PO No', clickable: true, onClick: r => pushPo(r.poNo), getValue: r => r.poNo },
+          { key: 'saudaNo', label: 'Sauda No', getValue: r => r.saudaNo || '-' },
+          { key: 'broker', label: 'Master Broker', getValue: r => r.broker },
+          { key: 'supplier', label: 'Supplier', getValue: r => r.supplier },
+          { key: 'contractMt', label: 'Contract MT', type: 'mt', totalMode: 'sum', getValue: r => r.contractMt },
+          { key: 'totalReceivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.totalReceivedMt },
+          { key: 'deductionQtyMt', label: 'Short Weight MT', type: 'mt', totalMode: 'sum', getValue: r => r.deductionQtyMt },
+          { key: 'saudaRate', label: 'Contract Rate', type: 'rate', getValue: r => Number(r.saudaRate || 0) },
+          { key: 'weightDeductionAmt', label: 'Short Weight Ded.', type: 'currency', totalMode: 'sum', getValue: r => Number(r.weightDeductionAmt || 0) },
+          { key: 'policyLabel', label: 'Policy Status', getValue: r => r.policyLabel }
+        ];
+        return {
+          summaryCards: [
+            { label: 'Applicable POs', value: formatCount(base.length) },
+            { label: 'Short Weight MT', value: `${formatQuantityMT(base.reduce((s, r) => s + Number(r.deductionQtyMt || 0), 0))} MT` },
+            { label: 'Short Weight Deduction', value: formatCurrencyINR(base.reduce((s, r) => s + Number(r.weightDeductionAmt || 0), 0), financialUnit) }
+          ],
+          columns: weightColumns,
+          rows: base,
+          supplierOptions: supps,
+          gradeOptions: [],
+          exportFileName: 'short_weight_deductions'
+        };
+      }
+
+      if (current.filterMode === 'excess') {
+        const excessColumns: EnterpriseTableColumn<ShortExcessSummaryItem>[] = [
+          { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+          { key: 'poNo', label: 'PO No', clickable: true, onClick: r => pushPo(r.poNo), getValue: r => r.poNo },
+          { key: 'saudaNo', label: 'Sauda No', getValue: r => r.saudaNo || '-' },
+          { key: 'broker', label: 'Master Broker', getValue: r => r.broker },
+          { key: 'supplier', label: 'Supplier', getValue: r => r.supplier },
+          { key: 'contractMt', label: 'Contract MT', type: 'mt', totalMode: 'sum', getValue: r => r.contractMt },
+          { key: 'totalReceivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.totalReceivedMt },
+          { key: 'deductionQtyMt', label: 'Excess MT', type: 'mt', totalMode: 'sum', getValue: r => r.deductionQtyMt },
+          { key: 'saudaRate', label: 'Contract Rate', type: 'rate', getValue: r => Number(r.saudaRate || 0) },
+          { key: 'lastMrRate', label: 'Last MR Rate', type: 'rate', getValue: r => Number(r.lastMrRate || 0) },
+          { key: 'rateDeductionAmt', label: 'Excess Deduction', type: 'currency', totalMode: 'sum', getValue: r => Number(r.rateDeductionAmt || 0) },
+          { key: 'policyLabel', label: 'Policy Status', getValue: r => r.policyLabel }
+        ];
+        return {
+          summaryCards: [
+            { label: 'Applicable POs', value: formatCount(base.length) },
+            { label: 'Excess MT', value: `${formatQuantityMT(base.reduce((s, r) => s + Number(r.deductionQtyMt || 0), 0))} MT` },
+            { label: 'Excess Deduction', value: formatCurrencyINR(base.reduce((s, r) => s + Number(r.rateDeductionAmt || 0), 0), financialUnit) }
+          ],
+          columns: excessColumns,
+          rows: base,
+          supplierOptions: supps,
+          gradeOptions: [],
+          exportFileName: 'excess_deductions'
+        };
+      }
+
       const columns: EnterpriseTableColumn<ShortExcessSummaryItem>[] = [
         { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
         { key: 'poNo', label: 'PO No', clickable: true, onClick: r => pushPo(r.poNo), getValue: r => r.poNo },
@@ -1488,6 +1605,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           {viewModel.extraContent}
 
           <EnterpriseDataTable
+            key={`${current.type}-${(current as any).filterMode || 'default'}-${stack.length}`}
             columns={viewModel.columns}
             rows={viewModel.rows}
             financialUnit={financialUnit}

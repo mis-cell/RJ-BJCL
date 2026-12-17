@@ -701,6 +701,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             if (slice.name === 'Short Weight Deduction') {
               onOpenDrillDown({
                 type: 'short_excess',
+                filterMode: 'weight',
                 title: 'SHORT WEIGHT DEDUCTION — PO DETAILS',
                 reportingPeriod: reportingPeriodLabel,
                 records: shortExcess.filter(s => Number(s.weightDeductionAmt || 0) > 0)
@@ -708,6 +709,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             } else if (slice.name === 'Excess Deduction') {
               onOpenDrillDown({
                 type: 'short_excess',
+                filterMode: 'excess',
                 title: 'EXCESS DEDUCTION — PO DETAILS',
                 reportingPeriod: reportingPeriodLabel,
                 records: shortExcess.filter(s => Number(s.rateDeductionAmt || 0) > 0)
@@ -715,6 +717,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             } else if (slice.name === 'Grade Down Deduction') {
               onOpenDrillDown({
                 type: 'payment_vouchers',
+                filterMode: 'grade_down',
                 title: 'GRADE DOWN DEDUCTION — PAYMENT OPERATIONS',
                 reportingPeriod: reportingPeriodLabel,
                 vouchers: payOps.filter(p => Number(p.gradeDownDeductionAmt || 0) > 0)
@@ -722,6 +725,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             } else if (slice.name === 'Delivery Claim') {
               onOpenDrillDown({
                 type: 'settlement_mrs',
+                filterMode: 'delivery_claim',
                 title: 'DELIVERY CLAIM — SETTLEMENT DETAILS',
                 reportingPeriod: reportingPeriodLabel,
                 records: settlements.filter(st => Number(st.deliveryClaimAmt || 0) > 0)
