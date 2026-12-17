@@ -135,11 +135,11 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
       }));
   }, [txns]);
 
-  // Row 4: Associated Broker Purchase Contribution (Direct / NO BROKER split Supplier Name wise) + Area Treemap
+  // Row 4: Master Broker Purchase Contribution (matches Business & Dimensions Master Broker Summary) + Area Treemap
   const brokerContribution = useMemo(() => {
     return calculateMasterBrokerPurchaseContribution(txns, millInsp, {
       brokerGroupMap: dataset.brokerGroupMap,
-      groupMode: 'associated'
+      groupMode: 'master'
     });
   }, [txns, millInsp, dataset.brokerGroupMap]);
 
@@ -218,11 +218,11 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
     };
   }, [txns, finalMrs, advanceMrs, payOps, millInsp, exceptions]);
 
-  // Register clean Associated Broker export when on Executive Overview
+  // Register clean Master Broker export when on Executive Overview
   useEffect(() => {
     const cols: ReportExportColumn<typeof brokerContribution[number]>[] = [
       { key: 'rank', label: 'Rank', align: 'center', getValue: r => r.rank },
-      { key: 'brokerName', label: 'Associated Broker', getValue: r => r.brokerName },
+      { key: 'brokerName', label: 'Master Broker', getValue: r => r.brokerName },
       { key: 'poCount', label: 'PO Count', type: 'count', totalMode: 'sum', getValue: r => r.poCount },
       { key: 'purchaseQtyMt', label: 'Purchase MT', type: 'mt', totalMode: 'sum', getValue: r => r.purchaseQtyMt },
       { key: 'receivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.receivedMt },
@@ -233,7 +233,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
     ];
     onExportReady({
       filenameBase: 'executive_overview_summary',
-      reportName: 'Executive Overview — Associated Broker Purchase Summary',
+      reportName: 'Executive Overview — Master Broker Purchase Summary',
       columns: cols,
       rows: brokerContribution
     });
@@ -588,7 +588,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           <MasterBrokerRankingChart
             data={brokerContribution}
             financialUnit={financialUnit}
-            mode="associated"
+            mode="master"
             onBrokerSelect={(row, metric) =>
               onOpenDrillDown({
                 type: 'broker_contribution',
