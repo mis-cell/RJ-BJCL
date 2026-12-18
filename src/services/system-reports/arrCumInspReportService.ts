@@ -6,6 +6,7 @@ import {
   formatDisplayDate,
   getFinancialYear,
   getYearMonth,
+  isInvalidAgency,
   isInvalidArea,
   normalizeToISODate
 } from './systemReportSanitizers';
@@ -24,6 +25,7 @@ export interface ArrCumInspBuildInput {
   brokers: any[];
   suppliers: any[];
   areas: any[];
+  agencies?: any[];
   grades: any[];
   markas?: any[];
 }
@@ -138,6 +140,7 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     brokers = [],
     suppliers = [],
     areas = [],
+    agencies = [],
     grades = [],
     markas = []
   } = input;
@@ -164,6 +167,14 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     const name = cleanString(a.area_name || a.name);
     if (code && name && !isInvalidArea(name)) areaMap.set(code, name.toUpperCase());
     if (name && !isInvalidArea(name)) areaMap.set(name.toUpperCase(), name.toUpperCase());
+  });
+
+  const agencyMap = new Map<string, string>();
+  agencies.forEach((a: any) => {
+    const code = normKey(a.agency_code || a.code);
+    const name = cleanString(a.agency_name || a.name);
+    if (code && name && !isInvalidAgency(name)) agencyMap.set(code, name.toUpperCase());
+    if (name && !isInvalidAgency(name)) agencyMap.set(name.toUpperCase(), name.toUpperCase());
   });
 
   const gradeMap = new Map<string, string>();
@@ -304,6 +315,12 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     return areaMap.get(c.toUpperCase()) || c.toUpperCase();
   };
 
+  const resolveAgencyLabel = (raw: any): string => {
+    const c = cleanString(raw);
+    if (!c || isInvalidAgency(c)) return '';
+    return agencyMap.get(c.toUpperCase()) || c.toUpperCase();
+  };
+
   const resolveStockGrade = (raw: any): string => {
     const c = cleanString(raw);
     if (!c) return '';
@@ -423,8 +440,12 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     const defaultHeaderArea = resolveAreaLabel(
       insp.arrival_area_name || insp.arrival_area || insp.area || matchedFa?.area || matchedAmad?.area || poMeta?.area
     );
+    const defaultHeaderAgency = resolveAgencyLabel(
+      insp.agency || insp.agency_name || insp.agency_code
+    );
 
     const areaSet = new Set<string>();
+    const agencySet = new Set<string>();
     const marksSet = new Set<string>();
     const unitSet = new Set<string>();
     const gradeSet = new Set<string>();
@@ -450,6 +471,12 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
           resolveAreaLabel(gridSibling?.area || gridSibling?.arrival_area) ||
           defaultHeaderArea;
         if (rowArea) areaSet.add(rowArea);
+
+        const rowAgency =
+          resolveAgencyLabel(row.agency || row.agency_name || row.agency_code) ||
+          resolveAgencyLabel(gridSibling?.agency || gridSibling?.agency_name || gridSibling?.agency_code) ||
+          defaultHeaderAgency;
+        if (rowAgency) agencySet.add(rowAgency);
 
         const rowMarks =
           resolveMarksLabel(row.marks || row.marka || row.challan_marka_name || row.marka_name) ||
@@ -572,6 +599,7 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     }
 
     if (areaSet.size === 0 && defaultHeaderArea) areaSet.add(defaultHeaderArea);
+    if (agencySet.size === 0 && defaultHeaderAgency) agencySet.add(defaultHeaderAgency);
 
     if (inspReadings.length === 0) {
       const headerInsp = toPositiveNum(insp.insp_read_avg ?? insp.insp_moisture_avg);
@@ -626,10 +654,12 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     const habiJabiQtl = habiJabiSum > 0 ? Number(habiJabiSum.toFixed(2)) : null;
 
     const uniqueAreas = Array.from(areaSet);
+    const uniqueAgencies = Array.from(agencySet);
     const uniqueMarks = Array.from(marksSet);
     const uniqueUnits = Array.from(unitSet);
     const uniqueGrades = Array.from(gradeSet);
     const areaDisplay = uniqueAreas.length > 0 ? uniqueAreas.join(', ') : '—';
+    const agencyDisplay = uniqueAgencies.length > 0 ? uniqueAgencies.join(', ') : '—';
     const marksDisplay = uniqueMarks.length > 0 ? uniqueMarks.join(', ') : '—';
     const unitDisplay = uniqueUnits.length > 0 ? uniqueUnits.join(', ') : '—';
     const quantity = totalQuantitySum > 0 ? Number(totalQuantitySum.toFixed(2)) : null;
@@ -645,6 +675,7 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
       mrDateDisplay,
       lorryNo,
       areaDisplay,
+      agencyDisplay,
       marksDisplay,
       unitDisplay,
       gradeDisplay,
@@ -669,6 +700,8 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
       lorryNo,
       areaDisplay,
       uniqueAreas,
+      agencyDisplay,
+      uniqueAgencies,
       marksDisplay,
       uniqueMarks,
       quantity,

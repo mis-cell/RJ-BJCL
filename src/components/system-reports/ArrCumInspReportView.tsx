@@ -713,6 +713,7 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">MR NO.</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">LORRY NO.</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">AREA</th>
+                <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">Agency</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">MARKS</th>
                 <th className="py-2.5 px-2.5 text-right font-bold whitespace-nowrap">Quantity</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">Unit</th>
@@ -730,7 +731,7 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
             <tbody className="divide-y divide-[#E5E7EB]">
               {paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-12 px-4 text-center text-sm text-[#64748B]">
+                  <td colSpan={16} className="py-12 px-4 text-center text-sm text-[#64748B]">
                     No Mill Inspection records match the applied filters.
                   </td>
                 </tr>
@@ -766,6 +767,9 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
                       </td>
                       <td className="py-2.5 px-2.5 text-[#334155] break-words">
                         {row.areaDisplay}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-[#334155] break-words">
+                        {row.agencyDisplay}
                       </td>
                       <td className="py-2.5 px-2.5 text-[#334155] break-words">
                         {row.marksDisplay}
@@ -810,7 +814,7 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
             {filteredRows.length > 0 && (
               <tfoot>
                 <tr className="bg-[#FDE7E6] border-t-2 border-[#D94B5A] text-[#102A43]">
-                  <td colSpan={5} className="py-2.5 px-2.5 font-extrabold text-xs uppercase tracking-wide whitespace-nowrap">
+                  <td colSpan={6} className="py-2.5 px-2.5 font-extrabold text-xs uppercase tracking-wide whitespace-nowrap">
                     GRAND TOTAL ({formatCount(totals.totalMrs)} Unique MRs)
                   </td>
                   <td className="py-2.5 px-2.5 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">

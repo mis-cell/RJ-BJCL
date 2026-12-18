@@ -3960,6 +3960,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       brokers: brokers || [],
       suppliers: suppliers || [],
       areas: areas || [],
+      agencies: agencies || [],
       grades: grades || [],
       markas: markas || []
     });

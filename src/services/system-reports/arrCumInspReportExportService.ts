@@ -77,6 +77,7 @@ const COLS: Record<
   | 'mrNo'
   | 'lorryNo'
   | 'area'
+  | 'agency'
   | 'marks'
   | 'quantity'
   | 'unit'
@@ -90,21 +91,22 @@ const COLS: Record<
   | 'wtTons',
   PdfColSpec
 > = {
-  date: { x: 6, w: 17 },
-  mrNo: { x: 23, w: 16 },
-  lorryNo: { x: 39, w: 19 },
-  area: { x: 58, w: 20 },
-  marks: { x: 78, w: 18 },
-  quantity: { x: 96, w: 13 },
-  unit: { x: 109, w: 12 },
-  grade: { x: 121, w: 16 },
-  seller: { x: 137, w: 38 },
-  report: { x: 175, w: 34 },
-  inspReading: { x: 209, w: 16 },
-  spikeReading: { x: 225, w: 16 },
-  claim: { x: 241, w: 12 },
-  habiJabi: { x: 253, w: 17 },
-  wtTons: { x: 270, w: 21 } // ends cleanly at 291mm
+  date: { x: 6, w: 16 },
+  mrNo: { x: 22, w: 15 },
+  lorryNo: { x: 37, w: 18 },
+  area: { x: 55, w: 18 },
+  agency: { x: 73, w: 18 },
+  marks: { x: 91, w: 16 },
+  quantity: { x: 107, w: 12 },
+  unit: { x: 119, w: 12 },
+  grade: { x: 131, w: 15 },
+  seller: { x: 146, w: 35 },
+  report: { x: 181, w: 32 },
+  inspReading: { x: 213, w: 15 },
+  spikeReading: { x: 228, w: 15 },
+  claim: { x: 243, w: 11 },
+  habiJabi: { x: 254, w: 17 },
+  wtTons: { x: 271, w: 20 } // ends cleanly at 291mm
 };
 
 const TABLE_HEADER_Y = 25;
@@ -181,6 +183,7 @@ export function buildArrCumInspReportPdfDocument(
     doc.text('MR NO.', COLS.mrNo.x + 1, hMidY);
     doc.text('LORRY NO.', COLS.lorryNo.x + 1, hMidY);
     doc.text('AREA', COLS.area.x + 1, hMidY);
+    doc.text('Agency', COLS.agency.x + 1, hMidY);
     doc.text('MARKS', COLS.marks.x + 1, hMidY);
     doc.text('Quantity', COLS.quantity.x + COLS.quantity.w - 1, hMidY, { align: 'right' });
     doc.text('Unit', COLS.unit.x + 1, hMidY);
@@ -216,6 +219,7 @@ export function buildArrCumInspReportPdfDocument(
       doc.setFontSize(6.2);
 
       const areaLines = doc.splitTextToSize(row.areaDisplay || '—', COLS.area.w - 1.5);
+      const agencyLines = doc.splitTextToSize(row.agencyDisplay || '—', COLS.agency.w - 1.5);
       const marksLines = doc.splitTextToSize(row.marksDisplay || '—', COLS.marks.w - 1.5);
       const unitLines = doc.splitTextToSize(row.unitDisplay || '—', COLS.unit.w - 1.5);
       const gradeLines = doc.splitTextToSize(row.gradeDisplay || '—', COLS.grade.w - 1.5);
@@ -225,6 +229,7 @@ export function buildArrCumInspReportPdfDocument(
       const maxLines = Math.max(
         1,
         areaLines.length,
+        agencyLines.length,
         marksLines.length,
         unitLines.length,
         gradeLines.length,
@@ -269,6 +274,7 @@ export function buildArrCumInspReportPdfDocument(
       };
 
       drawLines(areaLines, COLS.area.x + 1);
+      drawLines(agencyLines, COLS.agency.x + 1);
       drawLines(marksLines, COLS.marks.x + 1);
 
       const qtyStr = formatQtyDisplay(row.quantity);
@@ -446,6 +452,7 @@ export async function exportArrCumInspReportToExcel(
     'MR NO.',
     'LORRY NO.',
     'AREA',
+    'Agency',
     'MARKS',
     'Quantity',
     'Unit',
@@ -459,7 +466,7 @@ export async function exportArrCumInspReportToExcel(
     'WT Tons.'
   ];
   const columnsCount = headers.length;
-  const colWidths = [74, 72, 84, 88, 86, 66, 60, 72, 165, 145, 76, 78, 66, 76, 80];
+  const colWidths = [74, 72, 84, 88, 88, 86, 66, 60, 72, 165, 145, 76, 78, 66, 76, 80];
   const colsXml = colWidths.map(w => `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`).join('');
 
   const metaRowsXml = [
@@ -487,6 +494,7 @@ export async function exportArrCumInspReportToExcel(
         `<Cell ss:StyleID="TextLeftBold"><Data ss:Type="String">${escapeXml(r.mrNoDisplay)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.lorryNo)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.areaDisplay)}</Data></Cell>` +
+        `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.agencyDisplay)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.marksDisplay)}</Data></Cell>` +
         numOrBlankCell(r.quantity, 'NumQty') +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.unitDisplay)}</Data></Cell>` +
@@ -505,7 +513,7 @@ export async function exportArrCumInspReportToExcel(
 
   const grandTotalRowXml =
     `<Row ss:Height="24">` +
-    `<Cell ss:StyleID="TotalLabel" ss:MergeAcross="4"><Data ss:Type="String">GRAND TOTAL (${totals.totalMrs} MRs)</Data></Cell>` +
+    `<Cell ss:StyleID="TotalLabel" ss:MergeAcross="5"><Data ss:Type="String">GRAND TOTAL (${totals.totalMrs} MRs)</Data></Cell>` +
     `<Cell ss:StyleID="TotalNumQty">${
       totals.totalQuantity > 0
         ? `<Data ss:Type="Number">${Number(totals.totalQuantity.toFixed(2))}</Data>`
