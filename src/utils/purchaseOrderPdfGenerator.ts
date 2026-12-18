@@ -16,6 +16,7 @@ interface SaudaSlipData {
   poDateDisplay: string;
   broker: string;
   supplier: string;
+  jcRegisNo: string;
   challanSupplier: string;
   area: string;
   totalLorriesDisplay: string;
@@ -111,6 +112,7 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
     poDateDisplay: formatSaudaDateDdMmYyyy(po?.date),
     broker: String(po?.broker || ''),
     supplier: String(po?.supplier || ''),
+    jcRegisNo: String(po?.jc_regis_no || '').trim(),
     challanSupplier: String(po?.challan_supplier || ''),
     area: String(po?.area || ''),
     totalLorriesDisplay: String(po?.total_no_of_lorries || 0),
@@ -216,7 +218,8 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
 
   drawDottedRow('BROKER :', s.broker, INNER_L, INNER_R, y, 42);
   y += 5.5;
-  drawDottedRow('SUPPLIER:', s.supplier, INNER_L, INNER_R, y, 42);
+  drawDottedRow('SUPPLIER:', s.supplier, INNER_L, INNER_L + 102, y, 42);
+  drawDottedRow('JCI Reg. No. :', s.jcRegisNo, INNER_L + 105, INNER_R, y, 29);
   y += 5.5;
   drawDottedRow('CHALLAN SUPPLIER:', s.challanSupplier, INNER_L, INNER_R, y, 42);
   y += 5.5;

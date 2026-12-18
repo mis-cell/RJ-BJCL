@@ -15,6 +15,7 @@ export interface PreparedSaudaSlipData {
   poDateDisplay: string;
   broker: string;
   supplier: string;
+  jcRegisNo: string;
   challanSupplier: string;
   area: string;
   totalLorriesDisplay: string;
@@ -110,6 +111,7 @@ export const prepareSaudaCheckPointSlipData = (po: any): PreparedSaudaSlipData =
     poDateDisplay: formatDateDdMmYyyy(po?.date),
     broker: String(po?.broker || ''),
     supplier: String(po?.supplier || ''),
+    jcRegisNo: String(po?.jc_regis_no || '').trim(),
     challanSupplier: String(po?.challan_supplier || ''),
     area: String(po?.area || ''),
     totalLorriesDisplay: String(po?.total_no_of_lorries || 0),
@@ -307,9 +309,19 @@ export const generatePoHtmlEmail = (po: any): string => {
         <tr>
           <td style="padding: 4px 0; white-space: nowrap;"><strong>SUPPLIER:</strong></td>
           <td style="padding: 4px 0;">
-            <span style="border-bottom: 1px dotted #000; display: block; width: 100%;">
-              &nbsp;${po.supplier || ''}
-            </span>
+            <table class="clean-print-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
+              <tr>
+                <td style="padding: 0; border-bottom: 1px dotted #000;">
+                  &nbsp;${po.supplier || ''}
+                </td>
+                <td style="padding: 0 6px 0 16px; white-space: nowrap; width: 1%;">
+                  <strong>JCI Reg. No. :</strong>
+                </td>
+                <td style="padding: 0; border-bottom: 1px dotted #000; width: 185px; white-space: nowrap;">
+                  &nbsp;${po.jc_regis_no || ''}
+                </td>
+              </tr>
+            </table>
           </td>
         </tr>
 

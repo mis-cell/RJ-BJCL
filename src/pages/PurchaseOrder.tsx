@@ -277,6 +277,7 @@ export default function PurchaseOrder({
     poList,
     setPoList,
     brokerList,
+    supplierList,
     gradeList,
     agencyList,
     markaList,

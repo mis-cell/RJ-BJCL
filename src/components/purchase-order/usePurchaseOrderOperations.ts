@@ -17,6 +17,7 @@ interface UsePurchaseOrderOperationsProps {
   poList: any[];
   setPoList: React.Dispatch<React.SetStateAction<any[]>>;
   brokerList: any[];
+  supplierList?: any[];
   gradeList: any[];
   agencyList: any[];
   markaList: any[];
@@ -51,6 +52,7 @@ export function usePurchaseOrderOperations({
   poList,
   setPoList,
   brokerList,
+  supplierList = [],
   gradeList,
   agencyList,
   markaList,
@@ -104,6 +106,60 @@ export function usePurchaseOrderOperations({
     confirmLabel: opts?.confirmLabel || 'Confirm',
     resolve,
   }));
+
+  const resolveSupplierJciRegNo = async (poHeader: any): Promise<string> => {
+    const rawSupplierName = String(poHeader?.supplier || '').trim();
+    const rawSupplierCode = String(poHeader?.supplier_code || poHeader?.supp_code || '').trim();
+    const upperName = rawSupplierName.toUpperCase();
+    const upperCode = rawSupplierCode.toUpperCase();
+    const normalizeName = (v: any) => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    const normSupplierName = normalizeName(rawSupplierName);
+
+    const findMatch = (list: any[]) => {
+      if (!Array.isArray(list) || list.length === 0) return null;
+      return (
+        list.find((s: any) => {
+          const code = String(s?.supp_code || '').trim().toUpperCase();
+          const name = String(s?.supp_name || '').trim().toUpperCase();
+          if (upperCode && code && code === upperCode) return true;
+          if (upperName && name && name === upperName) return true;
+          if (upperName && code && code === upperName) return true;
+          return false;
+        }) ||
+        list.find((s: any) => {
+          const normName = normalizeName(s?.supp_name);
+          return Boolean(normSupplierName && normName && normName === normSupplierName);
+        }) ||
+        null
+      );
+    };
+
+    if (supabase && (rawSupplierName || rawSupplierCode)) {
+      try {
+        const { data } = await supabase
+          .from('supply_master')
+          .select('supp_code, supp_name, jc_regis_no');
+        const liveMatch = findMatch(data || []);
+        if (liveMatch) {
+          return String(liveMatch.jc_regis_no || '').trim();
+        }
+      } catch (_e) {
+        // fallback to in-memory supplierList / dbModule
+      }
+    }
+
+    let matched = findMatch(supplierList);
+    if (!matched) {
+      try {
+        const fetchedSuppliers = await dbModule.fetchAll('supply_master');
+        matched = findMatch(fetchedSuppliers || []);
+      } catch (_e) {
+        // ignore fallback fetch error
+      }
+    }
+
+    return String(matched?.jc_regis_no || poHeader?.jc_regis_no || '').trim();
+  };
 
   const handleSendMailPo = async (poHeader: any) => {
     const poNo = poHeader.po_no;
@@ -224,6 +280,8 @@ export function usePurchaseOrderOperations({
               ? (lorriesNum * wtPerLorryNum).toFixed(3)
               : String(poHeader.total_contract_mt || '0');
 
+      const supplierJcRegisNo = await resolveSupplierJciRegNo(poHeader);
+
       const fullPo = {
         no: poHeader.po_no || '',
         ptf_no: poHeader.ptf_no || '',
@@ -232,6 +290,7 @@ export function usePurchaseOrderOperations({
         date: poHeader.po_date || poHeader.created_at || todayStr,
         broker: poHeader.broker || 'N/A',
         supplier: poHeader.supplier || 'N/A',
+        jc_regis_no: supplierJcRegisNo,
         challan_supplier: poHeader.challan_supplier || 'N/A',
         area: poHeader.area || 'N/A',
         trans_paid_by: poHeader.trans_paid_by || 'PARTY',
@@ -1102,6 +1161,8 @@ export function usePurchaseOrderOperations({
       const sumQty = mappedItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
       const sumWt = mappedItems.reduce((s, it) => s + (Number(it.weight) || 0), 0);
 
+      const supplierJcRegisNo = await resolveSupplierJciRegNo(poHeader);
+
       const fullPo = {
         no: poHeader.po_no || '',
         ptf_no: poHeader.ptf_no || '',
@@ -1110,6 +1171,7 @@ export function usePurchaseOrderOperations({
         date: poHeader.po_date || poHeader.created_at || todayStr,
         broker: poHeader.broker || 'N/A',
         supplier: poHeader.supplier || 'N/A',
+        jc_regis_no: supplierJcRegisNo,
         challan_supplier: poHeader.challan_supplier || 'N/A',
         area: poHeader.area || 'N/A',
         trans_paid_by: poHeader.trans_paid_by || 'PARTY',
@@ -1184,6 +1246,8 @@ export function usePurchaseOrderOperations({
       const sumQty = mappedItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
       const sumWt = mappedItems.reduce((s, it) => s + (Number(it.weight) || 0), 0);
 
+      const supplierJcRegisNo = await resolveSupplierJciRegNo(poHeader);
+
       const fullPo = {
         no: poHeader.po_no || '',
         ptf_no: poHeader.ptf_no || '',
@@ -1192,6 +1256,7 @@ export function usePurchaseOrderOperations({
         date: poHeader.po_date || poHeader.created_at || todayStr,
         broker: poHeader.broker || 'N/A',
         supplier: poHeader.supplier || 'N/A',
+        jc_regis_no: supplierJcRegisNo,
         challan_supplier: poHeader.challan_supplier || 'N/A',
         area: poHeader.area || 'N/A',
         trans_paid_by: poHeader.trans_paid_by || 'PARTY',
