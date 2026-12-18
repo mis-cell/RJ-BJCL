@@ -188,10 +188,10 @@ export function buildArrCumInspReportPdfDocument(
     doc.text('SELLER NAME', COLS.seller.x + 1, hMidY);
     doc.text('REPORT', COLS.report.x + 1, hMidY);
 
-    doc.text('INSP', COLS.inspReading.x + COLS.inspReading.w - 1, hLine1Y, { align: 'right' });
+    doc.text('SPIKE', COLS.inspReading.x + COLS.inspReading.w - 1, hLine1Y, { align: 'right' });
     doc.text('READING', COLS.inspReading.x + COLS.inspReading.w - 1, hLine2Y, { align: 'right' });
 
-    doc.text('SPIKE', COLS.spikeReading.x + COLS.spikeReading.w - 1, hLine1Y, { align: 'right' });
+    doc.text('INSP', COLS.spikeReading.x + COLS.spikeReading.w - 1, hLine1Y, { align: 'right' });
     doc.text('READING', COLS.spikeReading.x + COLS.spikeReading.w - 1, hLine2Y, { align: 'right' });
 
     doc.text('Claim', COLS.claim.x + COLS.claim.w - 1, hMidY, { align: 'right' });
@@ -452,8 +452,8 @@ export async function exportArrCumInspReportToExcel(
     'GRADE',
     'SELLER NAME',
     'REPORT',
-    'INSP READING',
     'SPIKE READING',
+    'INSP READING',
     'Claim',
     'HABI JABI',
     'WT Tons.'
