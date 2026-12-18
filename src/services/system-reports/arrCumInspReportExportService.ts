@@ -61,11 +61,11 @@ export function buildArrCumInspAppliedFiltersLabel(filters: ArrCumInspFilterCrit
 }
 
 // A4 Landscape dimensions: 297mm x 210mm
-const PDF_MARGIN_L = 8;
-const PDF_MARGIN_R = 8;
+const PDF_MARGIN_L = 6;
+const PDF_MARGIN_R = 6;
 const PDF_PAGE_W = 297;
 const PDF_PAGE_H = 210;
-const PDF_PRINTABLE_W = PDF_PAGE_W - PDF_MARGIN_L - PDF_MARGIN_R; // 281mm
+const PDF_PRINTABLE_W = PDF_PAGE_W - PDF_MARGIN_L - PDF_MARGIN_R; // 285mm
 
 interface PdfColSpec {
   x: number;
@@ -77,6 +77,9 @@ const COLS: Record<
   | 'mrNo'
   | 'lorryNo'
   | 'area'
+  | 'marks'
+  | 'quantity'
+  | 'unit'
   | 'grade'
   | 'seller'
   | 'report'
@@ -87,18 +90,21 @@ const COLS: Record<
   | 'wtTons',
   PdfColSpec
 > = {
-  date: { x: 8, w: 19 },
-  mrNo: { x: 27, w: 19 },
-  lorryNo: { x: 46, w: 22 },
-  area: { x: 68, w: 22 },
-  grade: { x: 90, w: 19 },
-  seller: { x: 109, w: 46 },
-  report: { x: 155, w: 42 },
-  inspReading: { x: 197, w: 17 },
-  spikeReading: { x: 214, w: 17 },
-  claim: { x: 231, w: 15 },
-  habiJabi: { x: 246, w: 20 },
-  wtTons: { x: 266, w: 23 } // ends cleanly at 289mm
+  date: { x: 6, w: 17 },
+  mrNo: { x: 23, w: 16 },
+  lorryNo: { x: 39, w: 19 },
+  area: { x: 58, w: 20 },
+  marks: { x: 78, w: 18 },
+  quantity: { x: 96, w: 13 },
+  unit: { x: 109, w: 12 },
+  grade: { x: 121, w: 16 },
+  seller: { x: 137, w: 38 },
+  report: { x: 175, w: 34 },
+  inspReading: { x: 209, w: 16 },
+  spikeReading: { x: 225, w: 16 },
+  claim: { x: 241, w: 12 },
+  habiJabi: { x: 253, w: 17 },
+  wtTons: { x: 270, w: 21 } // ends cleanly at 291mm
 };
 
 const TABLE_HEADER_Y = 25;
@@ -109,6 +115,11 @@ const CONTENT_BOTTOM_Y = PDF_PAGE_H - 14; // 196mm
 const formatNum2 = (val: number | null): string => {
   if (val === null || val === undefined || !Number.isFinite(val) || val <= 0) return '';
   return val.toFixed(2);
+};
+
+const formatQtyDisplay = (val: number | null): string => {
+  if (val === null || val === undefined || !Number.isFinite(val) || val <= 0) return '';
+  return Number.isInteger(val) ? formatCount(val) : val.toFixed(2);
 };
 
 export function buildArrCumInspReportPdfDocument(
@@ -159,7 +170,7 @@ export function buildArrCumInspReportPdfDocument(
     );
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.3);
     doc.setTextColor(17, 24, 39);
 
     const hLine1Y = TABLE_HEADER_Y + 3.8;
@@ -170,6 +181,9 @@ export function buildArrCumInspReportPdfDocument(
     doc.text('MR NO.', COLS.mrNo.x + 1, hMidY);
     doc.text('LORRY NO.', COLS.lorryNo.x + 1, hMidY);
     doc.text('AREA', COLS.area.x + 1, hMidY);
+    doc.text('MARKS', COLS.marks.x + 1, hMidY);
+    doc.text('Quantity', COLS.quantity.x + COLS.quantity.w - 1, hMidY, { align: 'right' });
+    doc.text('Unit', COLS.unit.x + 1, hMidY);
     doc.text('GRADE', COLS.grade.x + 1, hMidY);
     doc.text('SELLER NAME', COLS.seller.x + 1, hMidY);
     doc.text('REPORT', COLS.report.x + 1, hMidY);
@@ -187,7 +201,7 @@ export function buildArrCumInspReportPdfDocument(
 
   drawPageChromeHeader();
   let cursorY = CONTENT_TOP_Y;
-  const lineH = 3.5;
+  const lineH = 3.3;
 
   if (rows.length === 0) {
     doc.setFont('helvetica', 'italic');
@@ -199,21 +213,25 @@ export function buildArrCumInspReportPdfDocument(
   } else {
     rows.forEach((row, idx) => {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.8);
+      doc.setFontSize(6.2);
 
-      const areaLines = doc.splitTextToSize(row.areaDisplay || '—', COLS.area.w - 2);
-      const gradeLines = doc.splitTextToSize(row.gradeDisplay || '—', COLS.grade.w - 2);
-      const sellerLines = doc.splitTextToSize(row.sellerName || '—', COLS.seller.w - 2);
-      const reportLines = doc.splitTextToSize(row.reportBreakdown || '—', COLS.report.w - 2);
+      const areaLines = doc.splitTextToSize(row.areaDisplay || '—', COLS.area.w - 1.5);
+      const marksLines = doc.splitTextToSize(row.marksDisplay || '—', COLS.marks.w - 1.5);
+      const unitLines = doc.splitTextToSize(row.unitDisplay || '—', COLS.unit.w - 1.5);
+      const gradeLines = doc.splitTextToSize(row.gradeDisplay || '—', COLS.grade.w - 1.5);
+      const sellerLines = doc.splitTextToSize(row.sellerName || '—', COLS.seller.w - 1.5);
+      const reportLines = doc.splitTextToSize(row.reportBreakdown || '—', COLS.report.w - 1.5);
 
       const maxLines = Math.max(
         1,
         areaLines.length,
+        marksLines.length,
+        unitLines.length,
         gradeLines.length,
         sellerLines.length,
         reportLines.length
       );
-      const rowH = Math.max(5.2, maxLines * lineH + 1.8);
+      const rowH = Math.max(5.0, maxLines * lineH + 1.7);
 
       if (cursorY + rowH > CONTENT_BOTTOM_Y && cursorY > CONTENT_TOP_Y + 1) {
         doc.addPage();
@@ -226,10 +244,10 @@ export function buildArrCumInspReportPdfDocument(
         doc.rect(PDF_MARGIN_L, cursorY, PDF_PRINTABLE_W, rowH, 'F');
       }
 
-      const textY = cursorY + 3.6;
+      const textY = cursorY + 3.4;
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.8);
+      doc.setFontSize(6.2);
       doc.setTextColor(55, 65, 81);
       doc.text(row.arrivalDateDisplay || '—', COLS.date.x + 1, textY);
 
@@ -239,7 +257,7 @@ export function buildArrCumInspReportPdfDocument(
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(55, 65, 81);
-      const lorryClipped = doc.splitTextToSize(row.lorryNo || '—', COLS.lorryNo.w - 2)[0] || '—';
+      const lorryClipped = doc.splitTextToSize(row.lorryNo || '—', COLS.lorryNo.w - 1.5)[0] || '—';
       doc.text(lorryClipped, COLS.lorryNo.x + 1, textY);
 
       const drawLines = (lines: string[], x: number) => {
@@ -251,6 +269,14 @@ export function buildArrCumInspReportPdfDocument(
       };
 
       drawLines(areaLines, COLS.area.x + 1);
+      drawLines(marksLines, COLS.marks.x + 1);
+
+      const qtyStr = formatQtyDisplay(row.quantity);
+      if (qtyStr) {
+        doc.text(qtyStr, COLS.quantity.x + COLS.quantity.w - 1, textY, { align: 'right' });
+      }
+
+      drawLines(unitLines, COLS.unit.x + 1);
       drawLines(gradeLines, COLS.grade.x + 1);
 
       doc.setTextColor(17, 24, 39);
@@ -300,9 +326,18 @@ export function buildArrCumInspReportPdfDocument(
     doc.line(PDF_MARGIN_L, cursorY + grandH, PDF_PAGE_W - PDF_MARGIN_R, cursorY + grandH);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
+    doc.setFontSize(6.7);
     doc.setTextColor(16, 42, 67);
     doc.text(`GRAND TOTAL (${formatCount(totals.totalMrs)} MRs)`, PDF_MARGIN_L + 1.5, cursorY + 5.3);
+
+    if (totals.totalQuantity > 0) {
+      doc.text(
+        formatQtyDisplay(totals.totalQuantity),
+        COLS.quantity.x + COLS.quantity.w - 1,
+        cursorY + 5.3,
+        { align: 'right' }
+      );
+    }
 
     if (totals.avgInspReading !== null) {
       doc.text(
@@ -411,6 +446,9 @@ export async function exportArrCumInspReportToExcel(
     'MR NO.',
     'LORRY NO.',
     'AREA',
+    'MARKS',
+    'Quantity',
+    'Unit',
     'GRADE',
     'SELLER NAME',
     'REPORT',
@@ -421,7 +459,7 @@ export async function exportArrCumInspReportToExcel(
     'WT Tons.'
   ];
   const columnsCount = headers.length;
-  const colWidths = [74, 72, 84, 88, 72, 165, 145, 76, 78, 66, 76, 80];
+  const colWidths = [74, 72, 84, 88, 86, 66, 60, 72, 165, 145, 76, 78, 66, 76, 80];
   const colsXml = colWidths.map(w => `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`).join('');
 
   const metaRowsXml = [
@@ -449,6 +487,9 @@ export async function exportArrCumInspReportToExcel(
         `<Cell ss:StyleID="TextLeftBold"><Data ss:Type="String">${escapeXml(r.mrNoDisplay)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.lorryNo)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.areaDisplay)}</Data></Cell>` +
+        `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.marksDisplay)}</Data></Cell>` +
+        numOrBlankCell(r.quantity, 'NumQty') +
+        `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.unitDisplay)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.gradeDisplay)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.sellerName)}</Data></Cell>` +
         `<Cell ss:StyleID="TextLeft"><Data ss:Type="String">${escapeXml(r.reportBreakdown)}</Data></Cell>` +
@@ -464,7 +505,13 @@ export async function exportArrCumInspReportToExcel(
 
   const grandTotalRowXml =
     `<Row ss:Height="24">` +
-    `<Cell ss:StyleID="TotalLabel" ss:MergeAcross="6"><Data ss:Type="String">GRAND TOTAL (${totals.totalMrs} MRs)</Data></Cell>` +
+    `<Cell ss:StyleID="TotalLabel" ss:MergeAcross="4"><Data ss:Type="String">GRAND TOTAL (${totals.totalMrs} MRs)</Data></Cell>` +
+    `<Cell ss:StyleID="TotalNumQty">${
+      totals.totalQuantity > 0
+        ? `<Data ss:Type="Number">${Number(totals.totalQuantity.toFixed(2))}</Data>`
+        : `<Data ss:Type="String"></Data>`
+    }</Cell>` +
+    `<Cell ss:StyleID="TotalLabel" ss:MergeAcross="3"><Data ss:Type="String"></Data></Cell>` +
     `<Cell ss:StyleID="TotalNum2">${
       totals.avgInspReading !== null
         ? `<Data ss:Type="Number">${Number(totals.avgInspReading.toFixed(2))}</Data>`
@@ -507,12 +554,20 @@ export async function exportArrCumInspReportToExcel(
     <Style ss:ID="TextLeft"><Alignment ss:Horizontal="Left" ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="9.5"/></Style>
     <Style ss:ID="TextLeftBold"><Alignment ss:Horizontal="Left" ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="9.5" ss:Bold="1"/></Style>
     <Style ss:ID="TextRight"><Alignment ss:Horizontal="Right" ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="9.5"/></Style>
+    <Style ss:ID="NumQty"><Alignment ss:Horizontal="Right" ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="9.5"/><NumberFormat ss:Format="#,##0.##"/></Style>
     <Style ss:ID="Num2"><Alignment ss:Horizontal="Right" ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="9.5"/><NumberFormat ss:Format="0.00"/></Style>
     <Style ss:ID="NumMt"><Alignment ss:Horizontal="Right" ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="9.5" ss:Bold="1"/><NumberFormat ss:Format="#,##0.000"/></Style>
     <Style ss:ID="TotalLabel">
       <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>
       <Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#102A43"/>
       <Interior ss:Color="#FDE7E6" ss:Pattern="Solid"/>
+      <Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#102A43"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#102A43"/></Borders>
+    </Style>
+    <Style ss:ID="TotalNumQty">
+      <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>
+      <Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#102A43"/>
+      <Interior ss:Color="#FDE7E6" ss:Pattern="Solid"/>
+      <NumberFormat ss:Format="#,##0.##"/>
       <Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#102A43"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#102A43"/></Borders>
     </Style>
     <Style ss:ID="TotalNum2">

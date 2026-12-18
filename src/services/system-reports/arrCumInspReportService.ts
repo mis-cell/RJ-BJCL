@@ -24,10 +24,12 @@ export interface ArrCumInspBuildInput {
   suppliers: any[];
   areas: any[];
   grades: any[];
+  markas?: any[];
 }
 
 export interface ArrCumInspSummaryTotals {
   totalMrs: number;
+  totalQuantity: number;
   totalFinalWtMt: number;
   avgInspReading: number | null;
   avgSpikeReading: number | null;
@@ -135,7 +137,8 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     brokers = [],
     suppliers = [],
     areas = [],
-    grades = []
+    grades = [],
+    markas = []
   } = input;
 
   const brokerMap = new Map<string, string>();
@@ -168,6 +171,14 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     const name = cleanString(g.grade_name || g.name);
     if (code && name) gradeMap.set(code, name.toUpperCase());
     if (name) gradeMap.set(name.toUpperCase(), name.toUpperCase());
+  });
+
+  const markaMap = new Map<string, string>();
+  markas.forEach((m: any) => {
+    const code = normKey(m.marka_code || m.code);
+    const name = cleanString(m.marka_name || m.name);
+    if (code && name) markaMap.set(code, name.toUpperCase());
+    if (name) markaMap.set(name.toUpperCase(), name.toUpperCase());
   });
 
   const brokerGroupResolver = createBrokerGroupResolver(brokerGroupRows);
@@ -298,6 +309,12 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     return gradeMap.get(c.toUpperCase()) || c.toUpperCase();
   };
 
+  const resolveMarksLabel = (raw: any): string => {
+    const c = cleanString(raw);
+    if (!c) return '';
+    return markaMap.get(c.toUpperCase()) || c.toUpperCase();
+  };
+
   const rows: ArrCumInspReportRow[] = [];
 
   dedupedMasters.forEach((insp: any, mk: string) => {
@@ -407,12 +424,20 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     );
 
     const areaSet = new Set<string>();
+    const marksSet = new Set<string>();
+    const unitSet = new Set<string>();
     const gradeSet = new Set<string>();
     const wtByGrade = new Map<string, number>();
     const inspReadings: number[] = [];
     const spikeReadings: number[] = [];
     const claimMoistures: number[] = [];
+    let totalQuantitySum = 0;
     let totalFinalWtMt = 0;
+
+    const defaultHeaderUnit = cleanString(
+      insp.unit || insp.unit_name || matchedFa?.unit_name || matchedAmad?.unit_name
+    ).toUpperCase();
+    const defaultHeaderMarks = resolveMarksLabel(insp.marks || insp.marka);
 
     if (sourceRows.length > 0) {
       sourceRows.forEach((row: any, idx: number) => {
@@ -424,6 +449,33 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
           resolveAreaLabel(gridSibling?.area || gridSibling?.arrival_area) ||
           defaultHeaderArea;
         if (rowArea) areaSet.add(rowArea);
+
+        const rowMarks =
+          resolveMarksLabel(row.marks || row.marka || row.challan_marka_name || row.marka_name) ||
+          resolveMarksLabel(gridSibling?.marks || gridSibling?.marka || gridSibling?.challan_marka_name || gridSibling?.marka_name) ||
+          defaultHeaderMarks;
+        if (rowMarks) marksSet.add(rowMarks);
+
+        const rawQty =
+          row.quantity ??
+          row.quantity_rcpt ??
+          row.bales ??
+          row.packets ??
+          gridSibling?.quantity ??
+          gridSibling?.quantity_rcpt;
+        const parsedQty =
+          rawQty !== null && rawQty !== undefined && String(rawQty).trim() !== ''
+            ? Number(rawQty)
+            : 0;
+        if (Number.isFinite(parsedQty) && parsedQty > 0) {
+          totalQuantitySum += parsedQty;
+        }
+
+        const rowUnit =
+          cleanString(
+            row.unit || row.unit_name || gridSibling?.unit || gridSibling?.unit_name || defaultHeaderUnit
+          ).toUpperCase();
+        if (rowUnit) unitSet.add(rowUnit);
 
         const rowGrade =
           resolveStockGrade(
@@ -574,8 +626,13 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     const habiJabiQtl = habiJabiSum > 0 ? Number(habiJabiSum.toFixed(2)) : null;
 
     const uniqueAreas = Array.from(areaSet);
+    const uniqueMarks = Array.from(marksSet);
+    const uniqueUnits = Array.from(unitSet);
     const uniqueGrades = Array.from(gradeSet);
     const areaDisplay = uniqueAreas.length > 0 ? uniqueAreas.join(', ') : '—';
+    const marksDisplay = uniqueMarks.length > 0 ? uniqueMarks.join(', ') : '—';
+    const unitDisplay = uniqueUnits.length > 0 ? uniqueUnits.join(', ') : '—';
+    const quantity = totalQuantitySum > 0 ? Number(totalQuantitySum.toFixed(2)) : null;
     const gradeDisplay = uniqueGrades.length > 0 ? uniqueGrades.join(', ') : '—';
 
     const effectiveDate = arrivalDate || mrDate;
@@ -588,6 +645,8 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
       mrDateDisplay,
       lorryNo,
       areaDisplay,
+      marksDisplay,
+      unitDisplay,
       gradeDisplay,
       sellerName,
       masterBroker,
@@ -610,6 +669,10 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
       lorryNo,
       areaDisplay,
       uniqueAreas,
+      marksDisplay,
+      uniqueMarks,
+      quantity,
+      unitDisplay,
       gradeDisplay,
       uniqueGrades,
       sellerName,
@@ -738,6 +801,7 @@ export function filterAndSortArrCumInspRows(
 }
 
 export function calculateArrCumInspTotals(rows: ArrCumInspReportRow[]): ArrCumInspSummaryTotals {
+  let totalQuantity = 0;
   let totalFinalWtMt = 0;
   let inspSum = 0;
   let inspCount = 0;
@@ -748,6 +812,9 @@ export function calculateArrCumInspTotals(rows: ArrCumInspReportRow[]): ArrCumIn
   let totalHabiJabiQtl = 0;
 
   rows.forEach(r => {
+    if (r.quantity !== null && r.quantity > 0) {
+      totalQuantity += r.quantity;
+    }
     totalFinalWtMt += Number(r.wtTons) || 0;
     if (r.inspReading !== null && r.inspReading > 0) {
       inspSum += r.inspReading;
@@ -768,6 +835,7 @@ export function calculateArrCumInspTotals(rows: ArrCumInspReportRow[]): ArrCumIn
 
   return {
     totalMrs: rows.length,
+    totalQuantity: Number(totalQuantity.toFixed(2)),
     totalFinalWtMt: Number(totalFinalWtMt.toFixed(3)),
     avgInspReading: inspCount > 0 ? Number((inspSum / inspCount).toFixed(2)) : null,
     avgSpikeReading: spikeCount > 0 ? Number((spikeSum / spikeCount).toFixed(2)) : null,

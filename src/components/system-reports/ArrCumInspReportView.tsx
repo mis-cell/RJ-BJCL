@@ -382,7 +382,7 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
                   value={draftFilters.searchQuery || ''}
                   onChange={e => setDraftFilters(p => ({ ...p, searchQuery: e.target.value }))}
                   onKeyDown={handleFilterKeyDown}
-                  placeholder="MR, Lorry, Seller, Area, Grade..."
+                  placeholder="MR, Lorry, Seller, Area, Marks, Grade..."
                   className="w-full pl-8 pr-7 py-1.5 text-xs border border-[#CBD5E1] rounded-lg bg-white text-[#111111]"
                 />
                 {draftFilters.searchQuery && (
@@ -713,6 +713,9 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">MR NO.</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">LORRY NO.</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">AREA</th>
+                <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">MARKS</th>
+                <th className="py-2.5 px-2.5 text-right font-bold whitespace-nowrap">Quantity</th>
+                <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">Unit</th>
                 <th className="py-2.5 px-2.5 text-left font-bold whitespace-nowrap">GRADE</th>
                 <th className="py-2.5 px-2.5 text-left font-bold min-w-[175px]">SELLER NAME</th>
                 <th className="py-2.5 px-2.5 text-left font-bold min-w-[165px]">REPORT</th>
@@ -727,13 +730,19 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
             <tbody className="divide-y divide-[#E5E7EB]">
               {paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 px-4 text-center text-sm text-[#64748B]">
+                  <td colSpan={15} className="py-12 px-4 text-center text-sm text-[#64748B]">
                     No Mill Inspection records match the applied filters.
                   </td>
                 </tr>
               ) : (
                 paginatedRows.map((row, rowIdx) => {
                   const bgClass = rowIdx % 2 === 1 ? 'bg-[#FFFDFC]' : 'bg-white';
+                  const qtyText =
+                    row.quantity !== null && row.quantity > 0
+                      ? Number.isInteger(row.quantity)
+                        ? formatCount(row.quantity)
+                        : row.quantity.toFixed(2)
+                      : '';
                   return (
                     <tr
                       key={row.mrKey}
@@ -757,6 +766,15 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
                       </td>
                       <td className="py-2.5 px-2.5 text-[#334155] break-words">
                         {row.areaDisplay}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-[#334155] break-words">
+                        {row.marksDisplay}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-semibold text-[#102A43] tabular-nums whitespace-nowrap">
+                        {qtyText}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-[#334155] whitespace-nowrap">
+                        {row.unitDisplay}
                       </td>
                       <td className="py-2.5 px-2.5 font-semibold text-[#102A43] break-words">
                         {row.gradeDisplay}
@@ -792,9 +810,17 @@ export const ArrCumInspReportView: React.FC<ArrCumInspReportViewProps> = ({
             {filteredRows.length > 0 && (
               <tfoot>
                 <tr className="bg-[#FDE7E6] border-t-2 border-[#D94B5A] text-[#102A43]">
-                  <td colSpan={7} className="py-2.5 px-2.5 font-extrabold text-xs uppercase tracking-wide whitespace-nowrap">
+                  <td colSpan={5} className="py-2.5 px-2.5 font-extrabold text-xs uppercase tracking-wide whitespace-nowrap">
                     GRAND TOTAL ({formatCount(totals.totalMrs)} Unique MRs)
                   </td>
+                  <td className="py-2.5 px-2.5 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
+                    {totals.totalQuantity > 0
+                      ? Number.isInteger(totals.totalQuantity)
+                        ? formatCount(totals.totalQuantity)
+                        : totals.totalQuantity.toFixed(2)
+                      : '—'}
+                  </td>
+                  <td colSpan={4} className="py-2.5 px-2.5" />
                   <td className="py-2.5 px-2.5 text-right font-extrabold text-xs tabular-nums whitespace-nowrap">
                     {totals.avgInspReading !== null ? totals.avgInspReading.toFixed(2) : '—'}
                   </td>

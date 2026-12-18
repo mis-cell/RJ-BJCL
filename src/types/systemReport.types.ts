@@ -730,6 +730,10 @@ export interface ArrCumInspReportRow {
   lorryNo: string;
   areaDisplay: string;
   uniqueAreas: string[];
+  marksDisplay: string;
+  uniqueMarks: string[];
+  quantity: number | null;
+  unitDisplay: string;
   gradeDisplay: string;
   uniqueGrades: string[];
   sellerName: string;
