@@ -9,7 +9,8 @@ import {
   formatPercent,
   formatQuantityMT,
   formatRateINR,
-  groupTransactionsByDimension
+  groupTransactionsByDimension,
+  roundGradeItemsToTen
 } from '../../services/systemReportEngine';
 import { FullDatasetVerticalColumnChart } from './EnterpriseCharts';
 import { EnterpriseDataTable, EnterpriseTableColumn } from './EnterpriseDataTable';
@@ -108,6 +109,16 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
     [dataset.filtered, dimension]
   );
 
+  const roundedGradeShareMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (dimension === 'grade') {
+      roundGradeItemsToTen(grouped, g => g.purchaseValue).forEach(entry => {
+        map.set(entry.item.key, entry.roundedPct);
+      });
+    }
+    return map;
+  }, [grouped, dimension]);
+
   const toggleMetric = (m: CustomMetricKey) => {
     setSelectedMetrics(prev => (prev.includes(m) ? (prev.length > 1 ? prev.filter(x => x !== m) : prev) : [...prev, m]));
   };
@@ -151,10 +162,25 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
       else if (m === 'deductionAmount') base.push({ key: m, label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount });
       else if (m === 'effectiveCost') base.push({ key: m, label: 'Effective Cost', type: 'currency', totalMode: 'sum', getValue: r => r.effectiveCost });
       else if (m === 'paidAmount') base.push({ key: m, label: 'Paid Amount', type: 'currency', totalMode: 'sum', getValue: r => r.paidAmount });
-      else if (m === 'businessSharePct') base.push({ key: m, label: 'Share %', type: 'percent', grandTotalValue: 100, getValue: r => r.businessSharePct });
+      else if (m === 'businessSharePct') {
+        if (dimension === 'grade') {
+          const totalShare = Array.from(roundedGradeShareMap.values()).reduce((s, v) => s + v, 0);
+          base.push({
+            key: m,
+            label: 'Share %',
+            type: 'text',
+            align: 'right',
+            sortValue: r => roundedGradeShareMap.get(r.key) ?? 0,
+            grandTotalValue: totalShare > 0 ? '100%' : '0%',
+            getValue: r => `${roundedGradeShareMap.get(r.key) ?? 0}%`
+          });
+        } else {
+          base.push({ key: m, label: 'Share %', type: 'percent', grandTotalValue: 100, getValue: r => r.businessSharePct });
+        }
+      }
     });
     return base;
-  }, [dimension, selectedMetrics, reportingPeriodLabel, onOpenDrillDown]);
+  }, [dimension, selectedMetrics, reportingPeriodLabel, onOpenDrillDown, roundedGradeShareMap]);
 
   useEffect(() => {
     onExportReady({
@@ -262,7 +288,9 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
   const fmtVal = (v: number) => {
     if (['quantityMT', 'arrivedMT', 'pendingMT'].includes(chartMetric)) return `${formatQuantityMT(v)} MT`;
     if (chartMetric === 'avgPurchaseRate') return formatRateINR(v);
-    if (chartMetric === 'businessSharePct') return formatPercent(v);
+    if (chartMetric === 'businessSharePct') {
+      return dimension === 'grade' ? `${Math.round(v)}%` : formatPercent(v);
+    }
     return formatCurrencyINR(v, financialUnit);
   };
 
@@ -352,7 +380,13 @@ export const CustomReportBuilderView: React.FC<CustomReportBuilderViewProps> = (
 
       <FullDatasetVerticalColumnChart
         title={`${reportName} — ${GROUP_DIMENSION_LABELS[dimension]}`}
-        data={grouped.map(g => ({ name: g.key, value: Number((g[chartMetric] || 0).toFixed(2)), payload: g }))}
+        data={grouped.map(g => {
+          const rawVal =
+            dimension === 'grade' && chartMetric === 'businessSharePct'
+              ? (roundedGradeShareMap.get(g.key) ?? 0)
+              : (g[chartMetric] || 0);
+          return { name: g.key, value: Number(rawVal.toFixed(2)), payload: g };
+        })}
         valueFormatter={fmtVal}
         primaryColor="#D94B5A"
         onBarClick={item =>

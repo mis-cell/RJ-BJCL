@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { dbModule } from '../../services/dbModule';
 import { calculateWeightTolerance, calculateExcessPenalty } from '../../lib/weightTolerance';
+import { roundGradeItemsToTen } from '../../utils/gradePercentageRounding';
 import { PurchaseMaster, GroupedSupplier, ReportOutput, MONTH_LABELS, PO_REPORTS } from './types';
 
 export function usePurchaseOrderSummaryData(refreshTrigger?: number) {
@@ -409,26 +410,25 @@ export function usePurchaseOrderSummaryData(refreshTrigger?: number) {
         }
       });
 
-      const totalWeightSum = Object.values(gradeMap).reduce((acc, curr) => acc + curr.weight, 0);
+      const roundedGrades = roundGradeItemsToTen(Object.values(gradeMap), g => g.weight);
 
       result.headers = ['GRADE KEY', 'FINE/RAW GRADE NAME', 'CHALLAN PIECES SOURCED', 'WEIGHT VOLUME (MT)', 'WEIGHED AVG RATE/QL (INR)', 'DISTRIBUTION %'];
-      result.chartData = Object.values(gradeMap).map(g => ({
+      result.chartData = roundedGrades.map(({ item: g, roundedPct }) => ({
         name: g.code,
         weight: parseFloat(g.weight.toFixed(3)),
         value: parseFloat(g.weight.toFixed(3)),
-        percentage: totalWeightSum > 0 ? parseFloat(((g.weight / totalWeightSum) * 100).toFixed(1)) : 0
+        percentage: roundedPct
       })).sort((a, b) => b.value - a.value);
 
-      result.rows = Object.values(gradeMap).map(g => {
+      result.rows = roundedGrades.map(({ item: g, roundedPct }) => {
         const avg = g.count > 0 ? Math.round(g.sumRate / g.count) : 17100;
-        const share = totalWeightSum > 0 ? ((g.weight / totalWeightSum) * 100).toFixed(1) : '0';
         return [
           g.code,
           g.name,
           g.quantity.toLocaleString(),
           g.weight.toFixed(3),
           `Rs. ${avg.toLocaleString('en-IN')}`,
-          `${share}%`
+          `${roundedPct}%`
         ];
       });
       result.chartType = 'pie';

@@ -187,3 +187,16 @@ export {
   exportArrCumInspReportToExcel
 } from './system-reports/arrCumInspReportExportService';
 
+export type {
+  RoundedGradeItem,
+  GradeCompositionEntry,
+  FormatGradeCompositionOptions
+} from '../utils/gradePercentageRounding';
+
+export {
+  roundPercentagesToTen,
+  roundGradeItemsToTen,
+  formatRoundedGradeComposition
+} from '../utils/gradePercentageRounding';
+
+

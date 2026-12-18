@@ -28,7 +28,8 @@ import {
   formatRateINR,
   formatScore,
   groupTransactionsByDimension,
-  isInvalidAgency
+  isInvalidAgency,
+  roundGradeItemsToTen
 } from '../../services/systemReportEngine';
 import {
   AreaTreemapChart,
@@ -405,9 +406,15 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
         };
       });
       const grandDed = grouped.reduce((s, r) => s + r.dedAmt, 0);
-      grouped.forEach(r => {
-        r.dedContribPct = grandDed > 0 ? (r.dedAmt / grandDed) * 100 : 0;
-      });
+      if (groupBy === 'grade') {
+        roundGradeItemsToTen(grouped, r => r.dedAmt).forEach(entry => {
+          entry.item.dedContribPct = entry.roundedPct;
+        });
+      } else {
+        grouped.forEach(r => {
+          r.dedContribPct = grandDed > 0 ? (r.dedAmt / grandDed) * 100 : 0;
+        });
+      }
 
       const totalW = millInsp.reduce((s, r) => s + (r.receivedMt > 0 ? r.receivedMt : 1), 0);
       const overallAvg = totalW > 0 ? millInsp.reduce((s, r) => s + r.actualMoisture * (r.receivedMt > 0 ? r.receivedMt : 1), 0) / totalW : 0;
@@ -435,7 +442,9 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
         { key: 'avgExcess', label: 'Avg Excess %', type: 'percent', getValue: r => r.avgExcess },
         { key: 'incidencePct', label: 'Excess Incidence %', type: 'percent', grandTotalValue: overallIncidence, getValue: r => r.incidencePct },
         { key: 'dedAmt', label: 'Moisture Ded. Amt', type: 'currency', totalMode: 'sum', clickable: true, onClick: r => openMoistPopup(r, 'deduction'), getValue: r => r.dedAmt },
-        { key: 'dedContribPct', label: 'Ded. Share %', type: 'percent', grandTotalValue: grandDed > 0 ? 100 : 0, getValue: r => r.dedContribPct }
+        groupBy === 'grade'
+          ? { key: 'dedContribPct', label: 'Ded. Share %', type: 'text', align: 'right', sortValue: r => r.dedContribPct, grandTotalValue: grandDed > 0 ? '100%' : '0%', getValue: r => `${Math.round(r.dedContribPct)}%` }
+          : { key: 'dedContribPct', label: 'Ded. Share %', type: 'percent', grandTotalValue: grandDed > 0 ? 100 : 0, getValue: r => r.dedContribPct }
       ];
 
       return {
@@ -486,13 +495,13 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 return {
                   name: g.key,
                   value: Number(val.toFixed(2)),
-                  label: moistureMetric === 'ded_amt' ? formatCurrencyINR(val, financialUnit) : moistureMetric === 'excess_mrs' ? formatCount(val) : `${val.toFixed(2)}%`,
+                  label: moistureMetric === 'ded_amt' ? formatCurrencyINR(val, financialUnit) : moistureMetric === 'excess_mrs' ? formatCount(val) : (groupBy === 'grade' && moistureMetric === 'ded_pct') ? `${Math.round(val)}%` : `${val.toFixed(2)}%`,
                   color: moistureMetric === 'ded_amt' || moistureMetric === 'excess_mrs' ? '#DC2626' : '#D94B5A',
                   payload: g,
                   meta: { 'Insp MRs': formatCount(g.mrCount), 'Excess MRs': formatCount(g.excessMrs), 'Deduction': formatCurrencyINR(g.dedAmt, financialUnit) }
                 };
               })}
-              valueFormatter={v => (moistureMetric === 'ded_amt' ? formatCurrencyINR(v, financialUnit) : moistureMetric === 'excess_mrs' ? formatCount(v) : formatPercent(v))}
+              valueFormatter={v => (moistureMetric === 'ded_amt' ? formatCurrencyINR(v, financialUnit) : moistureMetric === 'excess_mrs' ? formatCount(v) : (groupBy === 'grade' && moistureMetric === 'ded_pct') ? `${Math.round(v)}%` : formatPercent(v))}
               onBarClick={item => item.payload && openMoistPopup(item.payload)}
             />
           </div>
@@ -1857,6 +1866,15 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
     }
 
     type DimRow = typeof grouped[number];
+    const roundedGradeShareMap = new Map<string, number>();
+    if (groupBy === 'grade') {
+      roundGradeItemsToTen(grouped, g => g.purchaseValue).forEach(entry => {
+        roundedGradeShareMap.set(entry.item.key, entry.roundedPct);
+      });
+    }
+    const getSharePct = (g: DimRow) =>
+      groupBy === 'grade' ? (roundedGradeShareMap.get(g.key) ?? 0) : g.businessSharePct;
+
     const openDimPopup = (r: DimRow) =>
       onOpenDrillDown({
         type: 'transactions',
@@ -1979,7 +1997,7 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
                 meta: {
                   'Purchase MT': `${formatQuantityMT(g.quantityMT)} MT`,
                   'Purchase Value': formatCurrencyINR(g.purchaseValue, financialUnit),
-                  'Share %': formatPercent(g.businessSharePct)
+                  'Share %': groupBy === 'grade' ? `${getSharePct(g)}%` : formatPercent(g.businessSharePct)
                 }
               };
             })}
@@ -2023,7 +2041,9 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             { key: 'pendingMT', label: 'Pending MT', type: 'mt', totalMode: 'sum', getValue: r => r.pendingMT },
             { key: 'purchaseValue', label: 'Purchase Value', type: 'currency', totalMode: 'sum', getValue: r => r.purchaseValue },
             { key: 'deductionAmount', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount },
-            { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
+            groupBy === 'grade'
+              ? { key: 'businessSharePct', label: 'Value Share %', type: 'text', align: 'right', sortValue: r => getSharePct(r), grandTotalValue: totalVal > 0 ? '100%' : '0%', getValue: r => `${getSharePct(r)}%` }
+              : { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
           ]
         : [
             { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
@@ -2037,7 +2057,9 @@ export const SubjectAnalyticsWorkspace: React.FC<SubjectAnalyticsWorkspaceProps>
             { key: 'premiumAmount', label: 'Premium', type: 'currency', totalMode: 'sum', getValue: r => r.premiumAmount },
             { key: 'deductionAmount', label: 'Deduction', type: 'currency', totalMode: 'sum', getValue: r => r.deductionAmount },
             { key: 'effectiveCost', label: 'Effective Cost', type: 'currency', totalMode: 'sum', getValue: r => r.effectiveCost },
-            { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
+            groupBy === 'grade'
+              ? { key: 'businessSharePct', label: 'Value Share %', type: 'text', align: 'right', sortValue: r => getSharePct(r), grandTotalValue: totalVal > 0 ? '100%' : '0%', getValue: r => `${getSharePct(r)}%` }
+              : { key: 'businessSharePct', label: 'Value Share %', type: 'percent', grandTotalValue: totalVal > 0 ? 100 : 0, getValue: r => r.businessSharePct }
           ],
       rows: grouped,
       defaultSortKey: sk === 'purchase_qty' ? 'quantityMT' : sk === 'purchase_rate' ? 'avgPurchaseRate' : 'purchaseValue',

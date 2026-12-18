@@ -166,13 +166,22 @@ export const PurchaseOrderSummaryCharts: React.FC<PurchaseOrderSummaryChartsProp
                   fill="#8884d8"
                   dataKey="value"
                   nameKey="name"
-                  label={({ name, percent }: any) => `${name} (${((percent || 0) * 100).toFixed(0)}%)`}
+                  label={({ name, percent, payload }: any) => {
+                    const pct = payload?.percentage !== undefined ? payload.percentage : ((percent || 0) * 100).toFixed(0);
+                    return `${name} (${pct}%)`;
+                  }}
                 >
                   {chartData.map((_, index) => (
                     <Cell key={`cell-${index}`} fill={BAR_COLORS[index % BAR_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip
+                  formatter={(val: any, _name: any, item: any) =>
+                    item?.payload?.percentage !== undefined
+                      ? [`${val} MT (${item.payload.percentage}%)`, item.name]
+                      : [val, item?.name || '']
+                  }
+                />
               </PieChart>
             )}
 
@@ -189,7 +198,10 @@ export const PurchaseOrderSummaryCharts: React.FC<PurchaseOrderSummaryChartsProp
                   paddingAngle={2}
                   dataKey="value"
                   nameKey="name"
-                  label={({ name, percent }: any) => `${name} (${((percent || 0) * 100).toFixed(0)}%)`}
+                  label={({ name, percent, payload }: any) => {
+                    const pct = payload?.percentage !== undefined ? payload.percentage : ((percent || 0) * 100).toFixed(0);
+                    return `${name} (${pct}%)`;
+                  }}
                 >
                   {chartData.map((_, index) => (
                     <Cell key={`cell-${index}`} fill={BAR_COLORS[index % BAR_COLORS.length]} />

@@ -10,6 +10,7 @@ import {
   normalizeToISODate
 } from './systemReportSanitizers';
 import { BrokerGroupRow, createBrokerGroupResolver } from './brokerGroupResolver';
+import { formatRoundedGradeComposition } from '../../utils/gradePercentageRounding';
 
 export interface ArrCumInspBuildInput {
   inspections: any[];
@@ -598,15 +599,14 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
         ? Number((claimMoistures.reduce((s, v) => s + v, 0) / claimMoistures.length).toFixed(2))
         : null;
 
-    // REPORT column: Final Receipt Wt. (Claim) percentage per Stock Grade Name (e.g. "TD5 60%, TD6 40%")
+    // REPORT column: Final Receipt Wt. (Claim) percentage per Stock Grade Name rounded to nearest 10% (e.g. "TD6 40%, TD7 60%")
     let reportBreakdown = '—';
     if (totalFinalWtMt > 0 && wtByGrade.size > 0) {
-      const parts = Array.from(wtByGrade.entries()).map(([gr, wt]) => {
-        const pct = (wt / totalFinalWtMt) * 100;
-        const pctStr = Number(pct.toFixed(1)).toString();
-        return `${gr} ${pctStr}%`;
-      });
-      reportBreakdown = parts.join(', ');
+      const gradeEntries = Array.from(wtByGrade.entries()).map(([grade, value]) => ({
+        grade,
+        value
+      }));
+      reportBreakdown = formatRoundedGradeComposition(gradeEntries, { omitZero: true });
     }
 
     // HABI JABI column: CT FOR HABIJABI / CHATTA / ROPE (QTL) from DEDUCTION DETAILS & PENALTIES

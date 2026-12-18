@@ -25,6 +25,7 @@ import {
   Cell
 } from 'recharts';
 import { exportToCSV } from '../../utils/exportHelpers';
+import { roundGradeItemsToTen } from '../../utils/gradePercentageRounding';
 import { DivergingBarChart, DivergingBarItem } from './charts/DivergingBarChart';
 import { HistogramChart, HistogramBin } from './charts/HistogramChart';
 import { ScatterPlotChart, ScatterPoint } from './charts/ScatterPlotChart';
@@ -49,19 +50,27 @@ export const GradeItemPercentageReport: React.FC<GradeItemPercentageReportProps>
     );
   }, [gradeItemSummary, searchTerm]);
 
-  // 1. Grade-Wise Mix % (Donut / Treemap)
-  const totalVolume = useMemo(() => {
-    return gradeItemSummary.reduce((sum, g) => sum + g.contractedWeightMT, 0);
+  // 1. Grade-Wise Mix % (nearest 10% summing to 100%)
+  const roundedGradeMix = useMemo(() => {
+    return roundGradeItemsToTen(gradeItemSummary, g => g.contractedWeightMT);
   }, [gradeItemSummary]);
 
+  const mixPctByItem = useMemo(() => {
+    const map = new Map<GradeItemSummary, number>();
+    roundedGradeMix.forEach(entry => {
+      map.set(entry.item, entry.roundedPct);
+    });
+    return map;
+  }, [roundedGradeMix]);
+
   const gradeMixData = useMemo(() => {
-    return gradeItemSummary.map((g, idx) => ({
-      name: g.grade,
-      value: g.contractedWeightMT,
-      pct: totalVolume > 0 ? Number(((g.contractedWeightMT / totalVolume) * 100).toFixed(1)) : 0,
+    return roundedGradeMix.map((entry, idx) => ({
+      name: entry.item.grade,
+      value: entry.item.contractedWeightMT,
+      pct: entry.roundedPct,
       color: GRADE_PIE_COLORS[idx % GRADE_PIE_COLORS.length]
     }));
-  }, [gradeItemSummary, totalVolume]);
+  }, [roundedGradeMix]);
 
   // 2. Moisture: Actual vs 8.5% Standard Reference Line Column Chart
   const moistureActualVsStandard = useMemo(() => {
@@ -315,7 +324,7 @@ export const GradeItemPercentageReport: React.FC<GradeItemPercentageReportProps>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredGrades.map((g, idx) => {
-                  const mixPct = totalVolume > 0 ? Number(((g.contractedWeightMT / totalVolume) * 100).toFixed(1)) : 0;
+                  const mixPct = mixPctByItem.get(g) ?? 0;
                   const fulfillmentPct = g.contractedWeightMT > 0 ? Number(((g.deliveredWeightMT / g.contractedWeightMT) * 100).toFixed(1)) : 0;
 
                   return (

@@ -19,6 +19,7 @@ import {
   Cell
 } from 'recharts';
 import { cn } from '../../lib/utils';
+import { roundGradeItemsToTen } from '../../utils/gradePercentageRounding';
 import { SAUDA_REPORTS, MONTH_LABELS } from './types';
 
 interface SaudaAdvancedReportsViewProps {
@@ -282,14 +283,14 @@ export const SaudaAdvancedReportsView: React.FC<SaudaAdvancedReportsViewProps> =
         }
       });
 
-      const totalWtSum = Object.values(qualMap).reduce((acc, curr) => acc + curr.sumWt, 0);
+      const roundedQualities = roundGradeItemsToTen(Object.values(qualMap), q => q.sumWt);
 
       result.headers = ['JUTE OUTGOING QUALITY', 'MARKA BRAND STAMP', 'TRANSACTION RECORDS', 'PCS COMMITTED', 'TOTAL WEIGHT (MT)', 'AVG SELLING PRICE (INR)'];
-      result.chartData = Object.values(qualMap).map(q => ({
+      result.chartData = roundedQualities.map(({ item: q, roundedPct }) => ({
         name: q.name,
         weight: parseFloat(q.sumWt.toFixed(3)),
         value: parseFloat(q.sumWt.toFixed(3)),
-        percentage: totalWtSum > 0 ? parseFloat(((q.sumWt / totalWtSum) * 100).toFixed(1)) : 0
+        percentage: roundedPct
       })).sort((a,b) => b.value - a.value);
 
       result.rows = Object.values(qualMap).map(q => {
@@ -776,9 +777,10 @@ export const SaudaAdvancedReportsView: React.FC<SaudaAdvancedReportsViewProps> =
                         outerRadius={70}
                         paddingAngle={2}
                         dataKey="value"
-                        label={({ name, percent }: any) =>
-                          `${name} (${((percent || 0) * 100).toFixed(0)}%)`
-                        }
+                        label={({ name, percent, payload }: any) => {
+                          const pct = payload?.percentage !== undefined ? payload.percentage : ((percent || 0) * 100).toFixed(0);
+                          return `${name} (${pct}%)`;
+                        }}
                       >
                         {saudaReportOutput.chartData.map((_entry, index) => (
                           <Cell
