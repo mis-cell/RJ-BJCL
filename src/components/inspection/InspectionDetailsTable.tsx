@@ -19,6 +19,7 @@ export interface InspectionDetailsTableProps {
   onAddRow: () => void;
   onPrintRecord: () => void;
   onSaveForm: () => void;
+  isSettledMrLocked?: boolean;
 }
 
 export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
@@ -32,6 +33,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
   onAddRow,
   onPrintRecord,
   onSaveForm,
+  isSettledMrLocked,
 }) => {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTableElement>) => {
     if (e.key === "Enter") {
@@ -442,9 +444,9 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
           <button
             type="button"
             onClick={onSaveForm}
-            disabled={isSaving}
+            disabled={isSaving || Boolean(isSettledMrLocked)}
             className={`px-5 py-2 font-black text-xs rounded-lg flex items-center gap-1.5 shadow-md transition-all ${
-              isSaving
+              isSaving || isSettledMrLocked
                 ? "bg-slate-300 text-slate-500 cursor-not-allowed"
                 : "bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-95 cursor-pointer"
             }`}
@@ -457,7 +459,7 @@ export const InspectionDetailsTable: React.FC<InspectionDetailsTableProps> = ({
             ) : (
               <>
                 <Save className="w-4 h-4" />
-                <span>Save Inspection</span>
+                <span>{isSettledMrLocked ? "Locked (Settled M.R.)" : "Save Inspection"}</span>
               </>
             )}
           </button>

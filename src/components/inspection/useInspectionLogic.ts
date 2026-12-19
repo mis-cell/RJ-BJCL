@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLiveAutoRefresh } from "../../hooks/useLiveAutoRefresh";
 import { supabase } from "../../lib/supabase";
 import { dbModule } from "../../services/dbModule";
-import { getCurrentUserContext } from "../../lib/permissions";
+import { getCurrentUserContext, canEditSettledMr } from "../../lib/permissions";
+import {
+  SettledMrRegistry,
+  fetchSettledMrRegistry,
+  enforceSettledMrEditPermission,
+} from "../../lib/settledMrLock";
 import { logChange } from "../../services/auditLogService";
 import {
   DeductionRow,
@@ -46,6 +51,11 @@ export function useInspectionLogic() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const editingOriginalMrNoRef = useRef<string>("");
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: "" }),
+  }));
 
   // Sorting state for arrival date, arrival no, status
   const [sortField, setSortField] = useState<"arrival_date" | "arrival_no" | "status">("arrival_date");
@@ -746,6 +756,8 @@ export function useInspectionLogic() {
       } catch (e) {}
 
       setRecords(displayList);
+      const settledReg = await fetchSettledMrRegistry().catch(() => null);
+      if (settledReg) setSettledMrRegistry(settledReg);
       if (isManual) {
         showToast("Inspection register data refreshed successfully.");
       }
@@ -1641,6 +1653,17 @@ export function useInspectionLogic() {
   const handleCreateNewInspection = handleOpenNewForm;
 
   const handleEditRecord = async (record: InspectionMasterRecord) => {
+    const allowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: record.mr_no,
+        finalArrivalNo: (record as any).final_arrival_no,
+        arrivalNo: record.arrival_no,
+        temporaryArrivalNo: (record as any).temporary_arrival_no,
+      },
+      "edit"
+    );
+    if (!allowed) return;
+
     editingOriginalMrNoRef.current = String(record.mr_no || "").trim();
     const actMoist = Number(record.actual_moisture) || 0;
     const clmMoist = Number(record.claim_moisture) || 0;
@@ -2184,6 +2207,17 @@ export function useInspectionLogic() {
       return;
     }
 
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: editingOriginalMrNoRef.current || headerForm.mr_no,
+        finalArrivalNo: (headerForm as any).final_arrival_no,
+        arrivalNo: headerForm.arrival_no,
+        temporaryArrivalNo: (headerForm as any).temporary_arrival_no,
+      },
+      editingOriginalMrNoRef.current ? "edit" : "save"
+    );
+    if (!settledAllowed) return;
+
     setIsSaving(true);
     try {
       const res = await saveInspectionRecordToDb(
@@ -2215,6 +2249,18 @@ export function useInspectionLogic() {
   const handleDeleteRecord = async (mr_no: string, record?: InspectionMasterRecord) => {
     const cleanMr = String(mr_no || record?.mr_no || record?.arrival_no || "").trim();
     if (!cleanMr && !record?.id) return;
+
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: cleanMr || record?.mr_no,
+        finalArrivalNo: (record as any)?.final_arrival_no,
+        arrivalNo: record?.arrival_no,
+        temporaryArrivalNo: (record as any)?.temporary_arrival_no,
+      },
+      "delete"
+    );
+    if (!settledAllowed) return;
+
     const displayLabel = cleanMr || String(record?.id || "");
     if (!confirm(`Are you sure you want to delete inspection record ${displayLabel}?`)) return;
     try {
@@ -2457,6 +2503,8 @@ export function useInspectionLogic() {
     handleRemoveDeductionRow,
     handleDeductionChange,
     handleDeductionTypeChange,
-    handleCreateNewInspection
+    handleCreateNewInspection,
+    settledMrRegistry,
+    canOverrideSettledLock: canEditSettledMr()
   };
 }

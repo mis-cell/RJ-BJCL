@@ -3,7 +3,12 @@ import Papa from 'papaparse';
 import { useLiveAutoRefresh } from '../../hooks/useLiveAutoRefresh';
 import { supabase } from '../../lib/supabase';
 import { dbModule } from '../../services/dbModule';
-import { enforceEditOrDeletePermission, canViewCompletedData, getCurrentUserContext } from '../../lib/permissions';
+import { enforceEditOrDeletePermission, canViewCompletedData, getCurrentUserContext, canEditSettledMr } from '../../lib/permissions';
+import {
+  SettledMrRegistry,
+  fetchSettledMrRegistry,
+  enforceSettledMrEditPermission
+} from '../../lib/settledMrLock';
 import { sanitizeCsvData } from '../../lib/utils';
 import { 
   FinalArrivalRecord, 
@@ -29,6 +34,11 @@ export function useFinalArrivalRegisterLogic({ isArchiveView = false }: UseFinal
   const [selectedMonthFilter, setSelectedMonthFilter] = useState<string | null>(null);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [selectedRecord, setSelectedRecord] = useState<FinalArrivalRecord | null>(null);
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: '' })
+  }));
 
   // Pagination (100 rows per page)
   const [currentPage, setCurrentPage] = useState(1);
@@ -216,6 +226,9 @@ export function useFinalArrivalRegisterLogic({ isArchiveView = false }: UseFinal
         totalPackets: packetsSum,
         totalVehicles: uniqueVehicles.size
       });
+
+      const settledReg = await fetchSettledMrRegistry().catch(() => null);
+      if (settledReg) setSettledMrRegistry(settledReg);
     } catch (e) {
       console.error('Failed to load final arrival registries:', e);
     } finally {
@@ -539,6 +552,20 @@ export function useFinalArrivalRegisterLogic({ isArchiveView = false }: UseFinal
 
   const handleDelete = async (id: string, code: string) => {
     if (!enforceEditOrDeletePermission("Delete")) {
+      return;
+    }
+
+    const targetRec = records.find(r => r.final_arrival_id === id);
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        finalArrivalNo: targetRec?.final_arrival_no || code,
+        mrNo: targetRec?.mr_no || code,
+        arrivalNo: (targetRec as any)?.arrival_no,
+        temporaryArrivalNo: targetRec?.temporary_arrival_no,
+      },
+      "delete"
+    );
+    if (!settledAllowed) {
       return;
     }
 
@@ -870,6 +897,8 @@ export function useFinalArrivalRegisterLogic({ isArchiveView = false }: UseFinal
     showConflictsAlert,
     setShowConflictsAlert,
     runBackgroundStatusSync,
-    runReconcileFix
+    runReconcileFix,
+    settledMrRegistry,
+    canOverrideSettledLock: canEditSettledMr()
   };
 }

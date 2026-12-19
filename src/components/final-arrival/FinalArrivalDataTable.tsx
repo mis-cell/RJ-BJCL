@@ -5,10 +5,12 @@ import {
   Calculator, 
   Trash2, 
   Printer, 
-  Edit 
+  Edit,
+  Lock
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { canEditOrDelete, enforceEditOrDeletePermission } from '../../lib/permissions';
+import { SettledMrRegistry } from '../../lib/settledMrLock';
 import { PaginationControls } from '../PaginationControls';
 import { 
   FinalArrivalRecord, 
@@ -36,6 +38,8 @@ interface FinalArrivalDataTableProps {
   onViewSlip: (record: FinalArrivalRecord) => void;
   onPrintSlip: (record: FinalArrivalRecord) => void;
   onDeleteRecord: (id: string, code: string) => void;
+  settledMrRegistry?: SettledMrRegistry;
+  canOverrideSettledLock?: boolean;
 }
 
 export function FinalArrivalDataTable({
@@ -55,7 +59,9 @@ export function FinalArrivalDataTable({
   onEditRecord,
   onViewSlip,
   onPrintSlip,
-  onDeleteRecord
+  onDeleteRecord,
+  settledMrRegistry,
+  canOverrideSettledLock
 }: FinalArrivalDataTableProps) {
   return (
     <div className="space-y-2">
@@ -132,6 +138,14 @@ export function FinalArrivalDataTable({
                 const canonicalMrNo = extractFinalArrivalMrNo(r);
                 const isPending = !canonicalMrNo;
                 const isVoid = r.status === 'cancelled';
+                const settledMatch = settledMrRegistry?.isSettled({
+                  finalArrivalNo: r.final_arrival_no,
+                  mrNo: canonicalMrNo || r.mr_no,
+                  arrivalNo: (r as any).arrival_no,
+                  temporaryArrivalNo: r.temporary_arrival_no,
+                });
+                const isRowSettled = Boolean(settledMatch?.isSettled);
+                const isRowLocked = isRowSettled && !canOverrideSettledLock;
                 
                 return (
                   <tr 
@@ -142,16 +156,19 @@ export function FinalArrivalDataTable({
                       setSelectedRecordId(r.final_arrival_id || null);
                       onEditRecord(r);
                     }}
+                    title={isRowLocked ? "Settled in MR Settlement — Locked (Admin or authorized users only)" : undefined}
                     className={cn(
                       "h-9.5 cursor-pointer group hover:bg-[#ffffd0]/65 text-xs", 
                       isSelected 
                         ? "bg-indigo-50 text-indigo-950 font-bold border-y border-indigo-200 shadow-sm" 
                         : isVoid 
                             ? "bg-red-50/40 text-gray-400 line-through decoration-red-500/50"
-                            : (isPending 
-                                ? "bg-amber-100/40 hover:bg-amber-100/60 text-amber-950" 
-                                : (idx % 2 === 0 ? "bg-white text-gray-900" : "bg-gray-50/40 text-gray-900")
-                              )
+                            : isRowLocked
+                                ? "bg-slate-50/80 hover:bg-amber-50/60 text-gray-900"
+                                : (isPending 
+                                    ? "bg-amber-100/40 hover:bg-amber-100/60 text-amber-950" 
+                                    : (idx % 2 === 0 ? "bg-white text-gray-900" : "bg-gray-50/40 text-gray-900")
+                                  )
                     )}
                   >
                     {/* Voucher Date */}
@@ -173,7 +190,23 @@ export function FinalArrivalDataTable({
 
                     {/* M.R. No. (from final_arrival.final_arrival_no) */}
                     <td className={cn("text-center font-black font-mono px-2 border-r border-gray-200 whitespace-nowrap", isSelected ? "text-indigo-950" : isPending ? "text-amber-700" : "text-emerald-800")}>
-                      {canonicalMrNo || '--'}
+                      <div className="flex flex-col items-center justify-center gap-0.5 py-0.5">
+                        <span>{canonicalMrNo || '--'}</span>
+                        {isRowSettled && (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase tracking-wider border",
+                              isRowLocked
+                                ? "bg-amber-50 text-amber-900 border-amber-300"
+                                : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                            )}
+                            title={isRowLocked ? "Completed in Settlement — Edit Locked" : "Completed in Settlement — Edit Allowed (Authorized)"}
+                          >
+                            <Lock className="w-2.5 h-2.5" />
+                            {isRowLocked ? "Settled · Locked" : "Settled (Unlocked)"}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     {/* PO No */}
@@ -362,18 +395,28 @@ export function FinalArrivalDataTable({
                                   if (!enforceEditOrDeletePermission("Edit")) return;
                                   onEditRecord(r);
                                 }}
-                                className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-blue-200 bg-blue-50/80 text-blue-600 hover:bg-blue-600 hover:text-white hover:border-blue-600 hover:shadow-xs transition-all cursor-pointer"
-                                title="Edit Record"
+                                className={cn(
+                                  "w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border transition-all",
+                                  isRowLocked
+                                    ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
+                                    : "border-blue-200 bg-blue-50/80 text-blue-600 hover:bg-blue-600 hover:text-white hover:border-blue-600 hover:shadow-xs cursor-pointer"
+                                )}
+                                title={isRowLocked ? "Locked: Settled MR cannot be edited" : "Edit Record"}
                               >
-                                <Edit className="w-[17px] h-[17px]" />
+                                {isRowLocked ? <Lock className="w-[15px] h-[15px]" /> : <Edit className="w-[17px] h-[17px]" />}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onDeleteRecord(r.final_arrival_id, r.final_arrival_no)}
-                                className="w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50/80 text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 hover:shadow-xs transition-all cursor-pointer"
-                                title="Cancel Record"
+                                className={cn(
+                                  "w-[30px] h-[30px] shrink-0 inline-flex items-center justify-center rounded-md border transition-all",
+                                  isRowLocked
+                                    ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
+                                    : "border-red-200 bg-red-50/80 text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 hover:shadow-xs cursor-pointer"
+                                )}
+                                title={isRowLocked ? "Locked: Settled MR cannot be deleted" : "Cancel Record"}
                               >
-                                <Trash2 className="w-[17px] h-[17px]" />
+                                {isRowLocked ? <Lock className="w-[15px] h-[15px]" /> : <Trash2 className="w-[17px] h-[17px]" />}
                               </button>
                             </>
                           )}

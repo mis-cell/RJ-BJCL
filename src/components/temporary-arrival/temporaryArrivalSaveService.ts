@@ -2,6 +2,7 @@ import { sanitizeDate } from '../../lib/utils';
 import { dbModule } from '../../services/dbModule';
 import { supabase } from '../../lib/supabase';
 import { getCurrentUserContext } from '../../lib/permissions';
+import { checkSettledMrEditAccess } from '../../lib/settledMrLock';
 import { validateAreaAgencyCombination } from '../../services/areaLogicService';
 import { ArrivalDetailRow } from '../../types';
 
@@ -22,6 +23,22 @@ export async function saveTemporaryArrivalRecord({
   closedSaudaMap,
   markas
 }: TemporaryArrivalSaveParams): Promise<{ success: boolean; payload?: any; error?: string }> {
+  const settledCheck = await checkSettledMrEditAccess(
+    {
+      temporaryArrivalNo: initialData?.temporary_arrival_no || initialData?.amad_no || formData?.arrival_no,
+      amadNo: initialData?.amad_no || formData?.arrival_no,
+      arrivalNo: initialData?.arrival_no || formData?.arrival_no,
+      mrNo: initialData?.mr_no,
+    },
+    initialData ? 'edit' : 'save'
+  );
+  if (settledCheck.isSettled && !settledCheck.canEdit) {
+    return {
+      success: false,
+      error: settledCheck.message,
+    };
+  }
+
   const activeRows = details.filter(row => 
     row.receipt_grade_code || 
     row.receipt_grade_name ||

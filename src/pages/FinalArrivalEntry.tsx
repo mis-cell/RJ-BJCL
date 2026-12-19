@@ -4,7 +4,8 @@ import {
   X, 
   RefreshCw, 
   ClipboardCheck, 
-  ArrowLeft 
+  ArrowLeft,
+  Lock
 } from 'lucide-react';
 import LegacyLayout from '../components/LegacyLayout';
 import { useFinalArrivalEntryLogic } from '../components/final-arrival/useFinalArrivalEntryLogic';
@@ -49,8 +50,18 @@ export default function FinalArrivalEntry({ onSave, onCancel, initialData }: Fin
     finalWeightDisplayValue,
     totalReceiptQuantity,
     totalChallanQuantity,
-    totalNettoWeight
+    totalNettoWeight,
+    settledMrRegistry,
+    canOverrideSettledLock
   } = useFinalArrivalEntryLogic({ initialData, onSave, onCancel });
+
+  const settledCheck = settledMrRegistry?.isSettled({
+    finalArrivalNo: initialData?.final_arrival_no || (formData as any).final_arrival_no || formData.arrival_no,
+    mrNo: initialData?.mr_no || (formData as any).mr_no || formData.arrival_no,
+    arrivalNo: initialData?.arrival_no || formData.arrival_no,
+    temporaryArrivalNo: initialData?.temporary_arrival_no || formData.temporary_arrival_no,
+  });
+  const isSettledMrLocked = Boolean(settledCheck?.isSettled && !canOverrideSettledLock);
 
   return (
     <LegacyLayout title="FINAL ARRIVAL" subtitle="MATERIAL RECEIVED WORKSTATION" onClose={onCancel} activeNavTab="final_mr">
@@ -90,6 +101,15 @@ export default function FinalArrivalEntry({ onSave, onCancel, initialData }: Fin
             </div>
           </div>
         </div>
+
+        {isSettledMrLocked && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-3 flex items-center gap-2.5 text-amber-950 text-xs font-bold shadow-xs">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              M.R. {settledCheck?.settledMrNo || formData.arrival_no} is already completed in Settlement. Editing is locked — only Admin or users with &ldquo;Edit Settled MR&rdquo; permission can modify this record.
+            </span>
+          </div>
+        )}
 
         {/* 2. MASTER FORM FIELDS CARD */}
         <FinalArrivalEntryHeader
@@ -152,8 +172,8 @@ export default function FinalArrivalEntry({ onSave, onCancel, initialData }: Fin
             <button
               type="button"
               onClick={handleSave}
-              disabled={loading}
-              className="px-5 py-2 bg-[#D94B5A] hover:bg-[#D94B5A] disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              disabled={loading || isSettledMrLocked}
+              className="px-5 py-2 bg-[#D94B5A] hover:bg-[#D94B5A] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               {loading ? (
                 <>
@@ -163,7 +183,7 @@ export default function FinalArrivalEntry({ onSave, onCancel, initialData }: Fin
               ) : (
                 <>
                   <Save className="w-4 h-4 text-emerald-300" />
-                  <span>Save Final M.R Voucher</span>
+                  <span>{isSettledMrLocked ? 'Locked (Settled M.R.)' : 'Save Final M.R Voucher'}</span>
                 </>
               )}
             </button>

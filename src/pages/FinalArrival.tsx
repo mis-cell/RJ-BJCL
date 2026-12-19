@@ -14,6 +14,7 @@ import { FinalArrivalFilterToolbar } from '../components/final-arrival/FinalArri
 import { FinalArrivalDataTable } from '../components/final-arrival/FinalArrivalDataTable';
 import { FinalArrivalDetailSlipModal } from '../components/final-arrival/FinalArrivalDetailSlipModal';
 import { FinalArrivalPrintModal } from '../components/final-arrival/FinalArrivalPrintModal';
+import { enforceSettledMrEditPermission } from '../lib/settledMrLock';
 
 export { calculateNetWeightVal, getRcptQty, getLowestNetWeight };
 
@@ -82,7 +83,9 @@ export default function FinalArrival({ onClose, isArchiveView = false, initialDa
     detectedConflicts,
     showConflictsAlert,
     setShowConflictsAlert,
-    runReconcileFix
+    runReconcileFix,
+    settledMrRegistry,
+    canOverrideSettledLock
   } = useFinalArrivalRegisterLogic({ isArchiveView });
 
   if (viewState === 'reconciliation') {
@@ -184,13 +187,25 @@ export default function FinalArrival({ onClose, isArchiveView = false, initialDa
           sortField={sortField}
           sortDirection={sortDirection}
           onSort={handleSort}
-          onEditRecord={(record) => {
+          onEditRecord={async (record) => {
+            const allowed = await enforceSettledMrEditPermission(
+              {
+                finalArrivalNo: record.final_arrival_no,
+                mrNo: record.mr_no,
+                arrivalNo: (record as any).arrival_no,
+                temporaryArrivalNo: record.temporary_arrival_no,
+              },
+              'edit'
+            );
+            if (!allowed) return;
             setEditingRecord(record);
             setViewState('entry');
           }}
           onViewSlip={(record) => setSelectedRecord(record)}
           onPrintSlip={(record) => handlePreparePrint(record)}
           onDeleteRecord={(id, code) => handleDelete(id, code)}
+          settledMrRegistry={settledMrRegistry}
+          canOverrideSettledLock={canOverrideSettledLock}
         />
       </div>
 

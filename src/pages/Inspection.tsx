@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Lock } from "lucide-react";
 import LegacyLayout from "../components/LegacyLayout";
 import PrintModal from "../components/PrintModal";
 import InspectionPrintSlip from "../components/InspectionPrintSlip";
@@ -116,8 +116,18 @@ export default function Inspection({ onNavigate, onClose }: InspectionProps) {
     handleAddDeductionRow,
     handleRemoveDeductionRow,
     handleDeductionChange,
-    handleDeductionTypeChange
+    handleDeductionTypeChange,
+    settledMrRegistry,
+    canOverrideSettledLock
   } = useInspectionLogic();
+
+  const settledCheck = settledMrRegistry?.isSettled({
+    mrNo: headerForm.mr_no,
+    finalArrivalNo: (headerForm as any).final_arrival_no,
+    arrivalNo: headerForm.arrival_no,
+    temporaryArrivalNo: (headerForm as any).temporary_arrival_no,
+  });
+  const isSettledMrLocked = Boolean(settledCheck?.isSettled && !canOverrideSettledLock);
 
   return (
     <LegacyLayout 
@@ -189,9 +199,19 @@ export default function Inspection({ onNavigate, onClose }: InspectionProps) {
             onDeleteRecord={handleDeleteRecord}
             onOpenNewForm={handleOpenNewForm}
             onRefresh={() => fetchInspectionRecords(true)}
+            settledMrRegistry={settledMrRegistry}
+            canOverrideSettledLock={canOverrideSettledLock}
           />
         ) : (
           <div className="space-y-6">
+            {isSettledMrLocked && (
+              <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-3 flex items-center gap-2.5 text-amber-950 text-xs font-bold shadow-xs">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  M.R. {settledCheck?.settledMrNo || headerForm.mr_no} is already completed in Settlement. Editing is locked — only Admin or users with &ldquo;Edit Settled MR&rdquo; permission can modify this record.
+                </span>
+              </div>
+            )}
             {/* HEADER / MILL INFORMATION SECTION */}
             <InspectionHeaderCard
               headerForm={headerForm}
@@ -234,6 +254,7 @@ export default function Inspection({ onNavigate, onClose }: InspectionProps) {
               onAddRow={handleAddRow}
               onPrintRecord={() => handlePrintRecord(headerForm)}
               onSaveForm={handleSaveForm}
+              isSettledMrLocked={isSettledMrLocked}
             />
           </div>
         )}

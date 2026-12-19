@@ -26,13 +26,25 @@ import { dbModule } from '../services/dbModule';
 import LegacyLayout, { LegacyFieldset, LegacyButton } from '../components/LegacyLayout';
 import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation';
 import { supabase } from '../lib/supabase';
-import { enforceEditOrDeletePermission, getCurrentUserContext } from '../lib/permissions';
+import { enforceEditOrDeletePermission, getCurrentUserContext, canEditSettledMr } from '../lib/permissions';
+import { SettledMrRegistry, fetchSettledMrRegistry, enforceSettledMrEditPermission } from '../lib/settledMrLock';
 import { screenDraftService } from '../services/screenDraftService';
 
 export default function TemporaryArrival({ onSave, onCancel, initialData }: { onSave?: (d: any) => void; onCancel?: () => void; initialData?: Amad }) {
   const [loading, setLoading] = useState(false);
   const [showPoDropdown, setShowPoDropdown] = useState(false);
   const [closedSaudaMap, setClosedSaudaMap] = useState<Map<string, { po_no: string; sauda_no?: string; contractLorries: number; receivedLorries: number; isClosed: boolean }>>(new Map());
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: '' })
+  }));
+
+  useEffect(() => {
+    fetchSettledMrRegistry()
+      .then((reg) => setSettledMrRegistry(reg))
+      .catch(() => {});
+  }, []);
 
   const amadContainerRef = useRef<HTMLDivElement>(null);
   useKeyboardNavigation(amadContainerRef, () => {
@@ -75,8 +87,8 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
         challan_marka_code: '',
         challan_marka_name: '',
         netto_pnto: 0,
-        quantity_chln: '',
-        quantity_rcpt: '',
+        quantity_chln: 0,
+        quantity_rcpt: 0,
         phota: '',
         remarks: ''
       }
@@ -1174,8 +1186,29 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
     localStorage.removeItem('amad_draft_details');
   };
 
+  const settledCheck = settledMrRegistry.isSettled({
+    temporaryArrivalNo: initialData?.temporary_arrival_no || initialData?.amad_no || formData.arrival_no,
+    amadNo: initialData?.amad_no || formData.arrival_no,
+    arrivalNo: (initialData as any)?.arrival_no || formData.arrival_no,
+    mrNo: (initialData as any)?.mr_no,
+  });
+  const isSettledMrLocked = Boolean(settledCheck.isSettled && !canEditSettledMr());
+
   const handleSave = async () => {
     if (initialData && !enforceEditOrDeletePermission("Edit")) {
+      return;
+    }
+
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        temporaryArrivalNo: initialData?.temporary_arrival_no || initialData?.amad_no || formData.arrival_no,
+        amadNo: initialData?.amad_no || formData.arrival_no,
+        arrivalNo: (initialData as any)?.arrival_no || formData.arrival_no,
+        mrNo: (initialData as any)?.mr_no,
+      },
+      initialData ? 'edit' : 'save'
+    );
+    if (!settledAllowed) {
       return;
     }
     
@@ -1412,6 +1445,15 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
           </div>
         </div>
 
+        {isSettledMrLocked && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-3 flex items-center gap-2.5 text-amber-950 text-xs font-bold shadow-xs">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              M.R. {settledCheck.settledMrNo || formData.arrival_no} is already completed in Settlement. Editing is locked — only Admin or users with &ldquo;Edit Settled MR&rdquo; permission can modify this record.
+            </span>
+          </div>
+        )}
+
         {/* ================= Receipt Voucher Info ================= */}
         <ReceiptVoucherInfoCard
           formData={formData}
@@ -1507,15 +1549,15 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
 
             <button
               onClick={handleSave}
-              disabled={loading}
+              disabled={loading || isSettledMrLocked}
               className={`flex items-center gap-2 h-9 px-6 rounded-lg text-xs font-semibold shadow transition-all duration-200 active:scale-95 ${
-                loading
-                  ? "bg-gray-500 text-white cursor-not-allowed"
-                  : "bg-[#ffb900] hover:bg-[#e6a700] text-black"
+                loading || isSettledMrLocked
+                  ? "bg-gray-500 text-white cursor-not-allowed opacity-70"
+                  : "bg-[#ffb900] hover:bg-[#e6a700] text-black cursor-pointer"
               }`}
             >
               <Save className="w-3.5 h-3.5" />
-              {loading ? "SAVING..." : "SAVE ARRIVAL"}
+              {isSettledMrLocked ? "LOCKED (SETTLED M.R.)" : loading ? "SAVING..." : "SAVE ARRIVAL"}
             </button>
           </div>
         </div>

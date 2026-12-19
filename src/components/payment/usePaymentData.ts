@@ -2,7 +2,17 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { dbModule } from '../../services/dbModule';
 import { useLiveAutoRefresh } from '../../hooks/useLiveAutoRefresh';
-import { enforceEditOrDeletePermission } from '../../lib/permissions';
+import { enforceEditOrDeletePermission, canEditSettledMr } from '../../lib/permissions';
+import {
+  SettledMrRegistry,
+  fetchSettledMrRegistry,
+  enforceSettledMrEditPermission
+} from '../../lib/settledMrLock';
+import {
+  PremiumRemarksAckPayload,
+  normalizePoKeyForAck,
+  resolvePoPremiumRemarks
+} from '../common/PremiumRemarksAckModal';
 import { formatIndianCurrency, calculate93PctPaidAmount } from '../../lib/utils';
 import { setCachedSattaDiffs, setActivePoItemsGlobal } from '../../services/sattaCalculation';
 import jsPDF from 'jspdf';
@@ -83,6 +93,54 @@ export function usePaymentData(onSaveSuccess?: () => void) {
 
   // Async sequence guard to prevent stale API responses from overwriting newer PO/MR selections
   const selectionSeqRef = useRef<number>(0);
+
+  // Settled MR lock registry + Premium Remarks acknowledgment popup state
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: '' }),
+  }));
+  const [premiumAckInfo, setPremiumAckInfo] = useState<PremiumRemarksAckPayload | null>(null);
+  const acknowledgedPremiumPoKeysRef = useRef<Set<string>>(new Set());
+  const pendingSaveAfterAckRef = useRef<boolean>(false);
+
+  const resetPremiumAckSession = useCallback(() => {
+    acknowledgedPremiumPoKeysRef.current.clear();
+    pendingSaveAfterAckRef.current = false;
+    setPremiumAckInfo(null);
+  }, []);
+
+  const promptPremiumRemarksIfNeeded = useCallback(async (params: {
+    poNo?: string;
+    mrNo?: string;
+    poData?: any;
+    poItems?: any[];
+    fromSave?: boolean;
+  }): Promise<boolean> => {
+    const cleanPo = String(params.poNo || '').trim();
+    const poKey = normalizePoKeyForAck(cleanPo);
+    if (!poKey) return false;
+    if (acknowledgedPremiumPoKeysRef.current.has(poKey)) return false;
+
+    const payload = await resolvePoPremiumRemarks({
+      poNo: cleanPo,
+      mrNo: params.mrNo,
+      poData: params.poData,
+      poItems: params.poItems,
+      saudaCheckPoints,
+      purchaseOrders,
+    });
+    if (!payload) return false;
+
+    pendingSaveAfterAckRef.current = Boolean(params.fromSave);
+    setPremiumAckInfo(payload);
+    return true;
+  }, [saudaCheckPoints, purchaseOrders]);
+
+  const cancelPremiumAck = useCallback(() => {
+    pendingSaveAfterAckRef.current = false;
+    setPremiumAckInfo(null);
+  }, []);
 
   const [masterData, setMasterData] = useState<PaymentMaster>(initialMaster());
   const [detailCols, setDetailCols] = useState<PaymentDetailColumn[]>([
@@ -537,6 +595,7 @@ export function usePaymentData(onSaveSuccess?: () => void) {
             po_no: s.po_no || existing.po_no,
             ptf_no: s.ptf_no || existing.ptf_no,
             contract_po_no: s.contract_po_no || existing.contract_po_no || existing.po_no,
+            remarks: (s.remarks && String(s.remarks).trim()) ? s.remarks : (existing.remarks || ''),
             status: mergedStatus,
             source_table: 'sauda_check_point'
           });
@@ -594,6 +653,9 @@ export function usePaymentData(onSaveSuccess?: () => void) {
       setAgencyMasterList(agData);
       setMarkaMasterList(mDataList);
       setAreaMasterList(aData);
+
+      const settledReg = await fetchSettledMrRegistry().catch(() => null);
+      if (settledReg) setSettledMrRegistry(settledReg);
     } catch (e) {
       console.error("PaymentModule init error:", e);
     } finally {
@@ -977,6 +1039,15 @@ export function usePaymentData(onSaveSuccess?: () => void) {
         const nextMr = extractRecordMrNo(matchingArrival);
         if (nextMr) handleMrSelection(nextMr, po);
       }
+
+      if (!matchingArrival) {
+        await promptPremiumRemarksIfNeeded({
+          poNo: po.po_no || poNo,
+          mrNo: selectedMrNo,
+          poData: po,
+          poItems: [...poItems, ...cols],
+        });
+      }
     }
   };
 
@@ -1314,6 +1385,13 @@ export function usePaymentData(onSaveSuccess?: () => void) {
       }));
 
       setDetailCols(cols);
+
+      await promptPremiumRemarksIfNeeded({
+        poNo,
+        mrNo: resolvedMrNo,
+        poData: po,
+        poItems: [...poItems, ...cols],
+      });
     }
   };
 
@@ -1372,6 +1450,34 @@ export function usePaymentData(onSaveSuccess?: () => void) {
       setErrorMessage("Validation Error: Paid amount cannot be negative.");
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
+    }
+
+    // Settled MR Lock Check: Only Admin or Admin-granted users may edit/save a settled MR
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: checkMr || masterData.mr_no,
+        arrivalNo: masterData.arrival_no,
+      },
+      isEdit ? 'edit' : 'save'
+    );
+    if (!settledAllowed) {
+      setErrorMessage('Locked: This M.R. has already been completed in Settlement. Only Admin or authorized users can modify it.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    // Mandatory Sauda Check Point Premium > 0 Remarks Acknowledgment
+    if (checkPo) {
+      const blockedForAck = await promptPremiumRemarksIfNeeded({
+        poNo: checkPo,
+        mrNo: checkMr,
+        poData: selectedPoData,
+        poItems: [...activePoItems, ...detailCols],
+        fromSave: true,
+      });
+      if (blockedForAck) {
+        return;
+      }
     }
 
     setLoading(true);
@@ -1666,14 +1772,22 @@ export function usePaymentData(onSaveSuccess?: () => void) {
 
   const handleDeletePayment = async (voucherNo: string) => {
     if (!enforceEditOrDeletePermission('Delete')) return;
+
+    const targetVoucher = String(voucherNo || '').trim();
+    const targetPayment = paymentList.find(
+      (p) => String(p.voucher_no || '').trim().toUpperCase() === targetVoucher.toUpperCase()
+    );
+
+    const settledAllowed = await enforceSettledMrEditPermission(
+      { mrNo: targetPayment?.mr_no, arrivalNo: targetPayment?.arrival_no },
+      'delete'
+    );
+    if (!settledAllowed) return;
+
     if (!window.confirm(`Are you sure you want to delete Payment Voucher ${voucherNo}?`)) return;
 
     setLoading(true);
     try {
-      const targetVoucher = String(voucherNo || '').trim();
-      const targetPayment = paymentList.find(
-        (p) => String(p.voucher_no || '').trim().toUpperCase() === targetVoucher.toUpperCase()
-      );
       const paymentId = targetPayment?.payment_id;
       const linkedMrNo = String(targetPayment?.mr_no || '').trim();
       const linkedPoNo = String(targetPayment?.po_no || '').trim();
@@ -1787,7 +1901,14 @@ export function usePaymentData(onSaveSuccess?: () => void) {
     }
   };
 
-  const handleEditPayment = async (item: PaymentMaster) => {
+  const handleEditPayment = async (item: PaymentMaster): Promise<boolean> => {
+    const settledAllowed = await enforceSettledMrEditPermission(
+      { mrNo: item.mr_no, arrivalNo: item.arrival_no },
+      'edit'
+    );
+    if (!settledAllowed) return false;
+
+    resetPremiumAckSession();
     setMasterData(item);
     setOriginalVoucherNo(String(item.voucher_no || '').trim());
     setSelectedPoNo(item.po_no || '');
@@ -1900,6 +2021,28 @@ export function usePaymentData(onSaveSuccess?: () => void) {
         paid_amount: nextPaid
       };
     });
+
+    await promptPremiumRemarksIfNeeded({
+      poNo: item.po_no || matchedPo?.po_no,
+      mrNo: item.mr_no,
+      poData: matchedPo,
+      poItems: [...poItems, ...loadedCols],
+    });
+    return true;
+  };
+
+  const confirmPremiumAck = () => {
+    if (!premiumAckInfo) return;
+    const poKey = normalizePoKeyForAck(premiumAckInfo.poNo);
+    if (poKey) {
+      acknowledgedPremiumPoKeysRef.current.add(poKey);
+    }
+    const shouldResumeSave = pendingSaveAfterAckRef.current;
+    pendingSaveAfterAckRef.current = false;
+    setPremiumAckInfo(null);
+    if (shouldResumeSave) {
+      void handleSavePayment();
+    }
   };
 
   const handleExportPdf = (filteredPayments: PaymentMaster[]) => {
@@ -2025,6 +2168,12 @@ export function usePaymentData(onSaveSuccess?: () => void) {
     handleDeletePayment,
     handleEditPayment,
     handleExportPdf,
-    handleExportPartyLedgerPdf
+    handleExportPartyLedgerPdf,
+    settledMrRegistry,
+    canOverrideSettledLock: canEditSettledMr(),
+    premiumAckInfo,
+    confirmPremiumAck,
+    cancelPremiumAck,
+    resetPremiumAckSession
   };
 }

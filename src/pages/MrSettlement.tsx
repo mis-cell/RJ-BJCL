@@ -60,6 +60,7 @@ import SettlementAuditOverwriteModal from "../components/settlement/SettlementAu
 import SettlementDeleteModal from "../components/settlement/SettlementDeleteModal";
 import SettlementSuccessModal from "../components/settlement/SettlementSuccessModal";
 import TdsEligibilityModal from "../components/tds/TdsEligibilityModal";
+import { PremiumRemarksAckModal } from "../components/common/PremiumRemarksAckModal";
 
 export default function MrSettlement({ 
   onClose, 
@@ -137,6 +138,10 @@ export default function MrSettlement({
     setSuccessMessage,
     setIsEdit,
     resolveGradeName,
+    premiumAckInfo,
+    confirmPremiumAck,
+    cancelPremiumAck,
+    resetPremiumAckSession,
   } = useSettlementWorkflow({ onClose, onLogEvent });
 
   const handleClosePrintModal = React.useCallback(() => {
@@ -165,6 +170,7 @@ export default function MrSettlement({
             setErrorMessage("");
             setSuccessMessage("");
             setIsEdit(false);
+            resetPremiumAckSession();
             setViewMode("entry");
           }}
           onExportCsv={handleExportCsv}
@@ -172,6 +178,7 @@ export default function MrSettlement({
           onOpenView={(mrNo) => handleOpenViewSettlement(mrNo)}
           onEdit={async (mrNo) => {
             if (!enforceEditOrDeletePermission("Edit")) return;
+            resetPremiumAckSession();
             setViewMode("entry");
             await handleProceedWithMrNo(mrNo);
           }}
@@ -207,7 +214,10 @@ export default function MrSettlement({
                 type="button"
                 className="px-3.5 py-1.5 bg-[#D94B5A] hover:bg-[#F7AFA8] text-[#FDE7E6] border border-[#FBCFCB] rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold shadow-2xs"
                 title="Back to Sauda Desk (Esc)"
-                onClick={() => setViewMode("dashboard")}
+                onClick={() => {
+                  resetPremiumAckSession();
+                  setViewMode("dashboard");
+                }}
               >
                 <ArrowLeft className="h-4 w-4 text-amber-300" />
                 <span>Back</span>
@@ -456,6 +466,14 @@ export default function MrSettlement({
       <TdsEligibilityModal
         info={tdsPopupInfo}
         onClose={() => setTdsPopupInfo(null)}
+      />
+
+      {/* Mandatory Sauda Premium > 0 Remarks Acknowledgment Popup */}
+      <PremiumRemarksAckModal
+        info={premiumAckInfo}
+        sectionLabel="Settlement"
+        onAcknowledge={confirmPremiumAck}
+        onCancel={cancelPremiumAck}
       />
     </div>
   );

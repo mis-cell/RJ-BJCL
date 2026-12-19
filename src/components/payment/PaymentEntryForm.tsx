@@ -7,8 +7,10 @@ import {
   Save, 
   X,
   ExternalLink,
-  ShieldAlert
+  ShieldAlert,
+  Lock
 } from 'lucide-react';
+import { SettledMrRegistry } from '../../lib/settledMrLock';
 import { cn, formatIndianCurrency, calculate93PctPaidAmount } from '../../lib/utils';
 import { 
   PaymentMaster, 
@@ -61,6 +63,8 @@ export interface PaymentEntryFormProps {
   mrMismatchMap?: Map<string, MrMaterialMismatchEvaluation>;
   activeMrRelationship?: MrContractualRelationship | null;
   activeMrEligibility?: MrPaymentEligibilityResult | null;
+  settledMrRegistry?: SettledMrRegistry;
+  canOverrideSettledLock?: boolean;
 }
 
 export function PaymentEntryForm({
@@ -96,7 +100,9 @@ export function PaymentEntryForm({
   setErrorMessage,
   mrMismatchMap,
   activeMrRelationship,
-  activeMrEligibility
+  activeMrEligibility,
+  settledMrRegistry,
+  canOverrideSettledLock
 }: PaymentEntryFormProps) {
   const handleTenorChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const tenor = Number(e.target.value);
@@ -131,8 +137,22 @@ export function PaymentEntryForm({
   const matchedScpPo = (!matchedFinalPo && inspectionPoNo) ? findMatchingPo(inspectionPoNo, saudaCheckPoints) : null;
   const isPoNotInFinal = Boolean(selectedMrNo && inspectionPoNo && !matchedFinalPo);
 
+  const settledCheck = settledMrRegistry?.isSettled({
+    mrNo: masterData.mr_no || selectedMrNo,
+    arrivalNo: masterData.arrival_no,
+  });
+  const isSettledMrLocked = Boolean(settledCheck?.isSettled && !canOverrideSettledLock);
+
   return (
     <div className="space-y-4">
+      {isSettledMrLocked && (
+        <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-3 flex items-center gap-2.5 text-amber-950 text-xs font-bold shadow-xs">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            M.R. {settledCheck?.settledMrNo || masterData.mr_no} is already completed in Settlement. Editing is locked — only Admin or users with &ldquo;Edit Settled MR&rdquo; permission can modify this record.
+          </span>
+        </div>
+      )}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b pb-3">
           <h3 className="text-sm font-black uppercase text-slate-800 tracking-wider flex items-center gap-2">
@@ -781,17 +801,19 @@ export function PaymentEntryForm({
           </button>
           <button
             onClick={handleSavePayment}
-            disabled={loading || Boolean(activeMrEligibility?.isMismatchBlocked) || Boolean(activeMrRelationship?.hasDataIntegrityConflict)}
+            disabled={loading || isSettledMrLocked || Boolean(activeMrEligibility?.isMismatchBlocked) || Boolean(activeMrRelationship?.hasDataIntegrityConflict)}
             className="px-5 py-2 text-xs font-black text-white bg-purple-700 hover:bg-purple-800 rounded-lg shadow flex items-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <Save className="w-4 h-4" />
             {loading
               ? 'Saving...'
-              : activeMrEligibility?.isMismatchBlocked
-                ? 'Payment Blocked (Mismatch)'
-                : activeMrRelationship?.hasDataIntegrityConflict
-                  ? 'Payment Blocked (Conflict)'
-                  : 'Save Payment Record'}
+              : isSettledMrLocked
+                ? 'Locked (Settled M.R.)'
+                : activeMrEligibility?.isMismatchBlocked
+                  ? 'Payment Blocked (Mismatch)'
+                  : activeMrRelationship?.hasDataIntegrityConflict
+                    ? 'Payment Blocked (Conflict)'
+                    : 'Save Payment Record'}
           </button>
         </div>
       </div>

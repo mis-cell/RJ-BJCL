@@ -36,6 +36,7 @@ import { usePaymentData } from '../components/payment/usePaymentData';
 import { PaymentDashboardView } from '../components/payment/PaymentDashboardView';
 import { PartyLedgerView } from '../components/payment/PartyLedgerView';
 import { PaymentEntryForm } from '../components/payment/PaymentEntryForm';
+import { PremiumRemarksAckModal } from '../components/common/PremiumRemarksAckModal';
 
 export type { PaymentMaster, PaymentDetailColumn };
 export { 
@@ -111,7 +112,13 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
     handleDeletePayment,
     handleEditPayment,
     handleExportPdf,
-    handleExportPartyLedgerPdf
+    handleExportPartyLedgerPdf,
+    settledMrRegistry,
+    canOverrideSettledLock,
+    premiumAckInfo,
+    confirmPremiumAck,
+    cancelPremiumAck,
+    resetPremiumAckSession
   } = usePaymentData(() => {
     setViewMode('dashboard');
   });
@@ -148,6 +155,7 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
                 setSelectedMrNo('');
                 setActivePoItems([]);
                 setIsEdit(false);
+                resetPremiumAckSession();
               }}
               variant="secondary"
               icon={ArrowLeft}
@@ -165,6 +173,7 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
                 setActivePoItems([]);
                 setErrorMessage('');
                 setIsEdit(false);
+                resetPremiumAckSession();
                 setViewMode('entry');
               }}
               variant="primary"
@@ -216,9 +225,9 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
           setPageSize={setPageSize}
           loading={loading}
           onRefresh={initPage}
-          onEdit={p => {
-            handleEditPayment(p);
-            setViewMode('entry');
+          onEdit={async (p) => {
+            const ok = await handleEditPayment(p);
+            if (ok) setViewMode('entry');
           }}
           onViewLedger={partyName => {
             setSelectedLedgerParty(partyName);
@@ -226,6 +235,8 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
           }}
           onDelete={handleDeletePayment}
           onExportPdf={(customList) => handleExportPdf(customList || paymentList)}
+          settledMrRegistry={settledMrRegistry}
+          canOverrideSettledLock={canOverrideSettledLock}
         />
       )}
 
@@ -290,6 +301,7 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
             setSelectedMrNo('');
             setActivePoItems([]);
             setIsEdit(false);
+            resetPremiumAckSession();
           }}
           loading={loading}
           errorMessage={errorMessage}
@@ -297,8 +309,18 @@ export default function PaymentModule({ onClose }: { onClose?: () => void }) {
           mrMismatchMap={mrMismatchMap}
           activeMrRelationship={activeMrRelationship}
           activeMrEligibility={activeMrEligibility}
+          settledMrRegistry={settledMrRegistry}
+          canOverrideSettledLock={canOverrideSettledLock}
         />
       )}
+
+      {/* Mandatory Sauda Premium > 0 Remarks Acknowledgment Popup */}
+      <PremiumRemarksAckModal
+        info={premiumAckInfo}
+        sectionLabel="Payment Operation"
+        onAcknowledge={confirmPremiumAck}
+        onCancel={cancelPremiumAck}
+      />
 
       {/* Success Animation Modal */}
       <AnimatePresence>

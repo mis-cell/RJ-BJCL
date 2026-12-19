@@ -1,8 +1,9 @@
 import React from "react";
-import { Search, Printer, Edit, Trash2, FileSpreadsheet, ArrowUpDown, ChevronUp, ChevronDown, CheckCircle, Clock, Calendar, X, Filter, Plus, RefreshCw } from "lucide-react";
+import { Search, Printer, Edit, Trash2, FileSpreadsheet, ArrowUpDown, ChevronUp, ChevronDown, CheckCircle, Clock, Calendar, X, Filter, Plus, RefreshCw, Lock } from "lucide-react";
 import { PaginationControls } from "../PaginationControls";
 import { InspectionMasterRecord } from "../../types/inspection.types";
 import { formatIndianCurrency } from "../../lib/utils";
+import { SettledMrRegistry } from "../../lib/settledMrLock";
 
 export interface InspectionRegisterViewProps {
   records?: InspectionMasterRecord[];
@@ -37,6 +38,8 @@ export interface InspectionRegisterViewProps {
   onDeleteRecord: (mr_no: string, rec?: InspectionMasterRecord) => Promise<void>;
   onOpenNewForm?: () => void;
   onRefresh?: () => void;
+  settledMrRegistry?: SettledMrRegistry;
+  canOverrideSettledLock?: boolean;
 }
 
 export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
@@ -72,6 +75,8 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
   onDeleteRecord,
   onOpenNewForm,
   onRefresh,
+  settledMrRegistry,
+  canOverrideSettledLock,
 }) => {
   const paginatedRecords = filteredRecords.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const isDateFiltered = Boolean(startDate || endDate || (datePreset && datePreset !== "all"));
@@ -276,13 +281,24 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
                     recAny.return_po_no ||
                     (wtMt > 0 && wtMt < 5 && r.po_no)
                   );
+                  const settledMatch = settledMrRegistry?.isSettled({
+                    mrNo: r.mr_no,
+                    finalArrivalNo: recAny.final_arrival_no,
+                    arrivalNo: r.arrival_no,
+                    temporaryArrivalNo: recAny.temporary_arrival_no,
+                  });
+                  const isRowSettled = Boolean(settledMatch?.isSettled);
+                  const isRowLocked = isRowSettled && !canOverrideSettledLock;
+
                   return (
                   <tr
                     key={r.id || r.mr_no || idx}
                     className={
                       isReturnRow
                         ? "bg-red-100/90 hover:bg-red-200/80 border-l-4 border-l-red-600 text-red-950 transition-colors"
-                        : "hover:bg-slate-50 transition-colors"
+                        : isRowLocked
+                          ? "bg-slate-50/80 hover:bg-amber-50/50 transition-colors"
+                          : "hover:bg-slate-50 transition-colors"
                     }
                   >
                     <td className={`p-3 font-bold ${isReturnRow ? "text-red-900" : "text-blue-900"}`}>
@@ -291,6 +307,19 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
                         {recAny.godown_receipt_no && (
                           <span className="text-[10px] font-mono font-semibold text-indigo-700 leading-tight">
                             Godown Receipt No.: {recAny.godown_receipt_no}
+                          </span>
+                        )}
+                        {isRowSettled && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider w-fit border ${
+                              isRowLocked
+                                ? "bg-amber-50 text-amber-900 border-amber-300"
+                                : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                            }`}
+                            title={isRowLocked ? "Completed in Settlement — Edit Locked" : "Completed in Settlement — Edit Allowed (Authorized)"}
+                          >
+                            <Lock className="w-2.5 h-2.5" />
+                            {isRowLocked ? "Settled · Locked" : "Settled (Unlocked)"}
                           </span>
                         )}
                         {isReturnRow && (
@@ -340,10 +369,14 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => onEditRecord(r)}
-                          className="p-1 hover:bg-blue-100 text-blue-700 rounded transition-colors cursor-pointer"
-                          title="Edit"
+                          className={`p-1 rounded transition-colors ${
+                            isRowLocked
+                              ? "text-slate-400 hover:bg-slate-100 cursor-not-allowed"
+                              : "hover:bg-blue-100 text-blue-700 cursor-pointer"
+                          }`}
+                          title={isRowLocked ? "Locked: Settled MR cannot be edited" : "Edit"}
                         >
-                          <Edit className="w-3.5 h-3.5" />
+                          {isRowLocked ? <Lock className="w-3.5 h-3.5" /> : <Edit className="w-3.5 h-3.5" />}
                         </button>
                         <button
                           onClick={() => onPrintRecord(r)}
@@ -354,10 +387,14 @@ export const InspectionRegisterView: React.FC<InspectionRegisterViewProps> = ({
                         </button>
                         <button
                           onClick={() => onDeleteRecord(r.mr_no || r.arrival_no || "", r)}
-                          className="p-1 hover:bg-rose-100 text-rose-700 rounded transition-colors cursor-pointer"
-                          title="Delete"
+                          className={`p-1 rounded transition-colors ${
+                            isRowLocked
+                              ? "text-slate-400 hover:bg-slate-100 cursor-not-allowed"
+                              : "hover:bg-rose-100 text-rose-700 cursor-pointer"
+                          }`}
+                          title={isRowLocked ? "Locked: Settled MR cannot be deleted" : "Delete"}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          {isRowLocked ? <Lock className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </td>

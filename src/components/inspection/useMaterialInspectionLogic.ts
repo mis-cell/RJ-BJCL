@@ -3,7 +3,12 @@ import Papa from "papaparse";
 import { supabase } from "../../lib/supabase";
 import { useLiveAutoRefresh } from "../../hooks/useLiveAutoRefresh";
 import { dbModule } from "../../services/dbModule";
-import { enforceEditOrDeletePermission, canViewCompletedData, getCurrentUserContext } from "../../lib/permissions";
+import { enforceEditOrDeletePermission, canViewCompletedData, getCurrentUserContext, canEditSettledMr } from "../../lib/permissions";
+import {
+  SettledMrRegistry,
+  fetchSettledMrRegistry,
+  enforceSettledMrEditPermission,
+} from "../../lib/settledMrLock";
 import { comparePoInspection } from "../../lib/poMatch";
 import { sanitizeCsvData, calculate93PctPaidAmount } from "../../lib/utils";
 import {
@@ -45,6 +50,11 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
   const [isEditMode, setIsEditMode] = useState(true);
   const [loading, setLoading] = useState(false);
   const editingOriginalMrNoRef = useRef<string>("");
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: "" }),
+  }));
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [currentTab, setCurrentTab] = useState<"inspections" | "pending_mr">("inspections");
@@ -669,6 +679,9 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
       if (!poErr && poData) {
         setPurchaseOrders(poData.filter((po: any) => po.po_no && po.status !== 'cancelled'));
       }
+
+      const settledReg = await fetchSettledMrRegistry().catch(() => null);
+      if (settledReg) setSettledMrRegistry(settledReg);
     } catch (err: any) {
       setErrorMessage("Load failed: " + err.message);
     } finally {
@@ -1566,7 +1579,24 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
     setDetailsList(updated);
   };
 
-  const handleEditAction = () => {
+  const handleOpenEditInspection = async (insp: any): Promise<boolean> => {
+    const allowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: insp?.mr_no,
+        finalArrivalNo: insp?.final_arrival_no,
+        arrivalNo: insp?.arrival_no,
+        temporaryArrivalNo: insp?.temporary_arrival_no,
+      },
+      "edit"
+    );
+    if (!allowed) return false;
+    await loadInspectionIntoForm(insp);
+    setIsEditMode(true);
+    setViewMode("entry");
+    return true;
+  };
+
+  const handleEditAction = async () => {
     if (!enforceEditOrDeletePermission("Edit")) {
       return;
     }
@@ -1574,6 +1604,19 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
       setErrorMessage(
         "No active record loaded to edit. Use 'Add' or 'View' first.",
       );
+      return;
+    }
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: editingOriginalMrNoRef.current || masterData.mr_no,
+        finalArrivalNo: (masterData as any).final_arrival_no,
+        arrivalNo: masterData.arrival_no,
+        temporaryArrivalNo: (masterData as any).temporary_arrival_no,
+      },
+      "edit"
+    );
+    if (!settledAllowed) {
+      setErrorMessage("Locked: This M.R. is already completed in Settlement. Only Admin or Admin-granted users can edit it.");
       return;
     }
     setIsEditMode(true);
@@ -1589,6 +1632,19 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
 
     if (!mrNo && !recordId) {
       throw new Error("Cannot delete inspection without an explicit MR number or record ID.");
+    }
+
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: mrNo || target.mr_no,
+        finalArrivalNo: target.final_arrival_no,
+        arrivalNo: arrNo,
+        temporaryArrivalNo: target.temporary_arrival_no,
+      },
+      "delete"
+    );
+    if (!settledAllowed) {
+      throw new Error("Locked: Completed Settlement M.R. cannot be deleted by non-authorized users.");
     }
 
     const esc = (v: any) => `'${String(v ?? "").replace(/'/g, "''")}'`;
@@ -1657,6 +1713,21 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
     if (typeof e === 'object' && e && 'preventDefault' in e) {
       e.preventDefault();
     }
+
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        mrNo: editingOriginalMrNoRef.current || masterData.mr_no,
+        finalArrivalNo: (masterData as any).final_arrival_no,
+        arrivalNo: masterData.arrival_no,
+        temporaryArrivalNo: (masterData as any).temporary_arrival_no,
+      },
+      editingOriginalMrNoRef.current ? "edit" : "save"
+    );
+    if (!settledAllowed) {
+      setErrorMessage("Locked: This M.R. is already completed in Settlement. Only Admin or Admin-granted users can modify it.");
+      return;
+    }
+
     setLoading(true);
     setErrorMessage("");
     setSuccessMessage("");
@@ -1901,6 +1972,9 @@ export function useMaterialInspectionLogic(onLogEvent?: (event: string, details:
     handlePreparePrintInspection,
     handleExportToExcel,
     handleRefreshDatabase,
-    loadSavedInspectionsList
+    loadSavedInspectionsList,
+    settledMrRegistry,
+    canOverrideSettledLock: canEditSettledMr(),
+    handleOpenEditInspection
   };
 }

@@ -10,7 +10,8 @@ import {
   ArrowLeft,
   Edit,
   User,
-  Calendar
+  Calendar,
+  Lock
 } from "lucide-react";
 import LegacyLayout from "../components/LegacyLayout";
 import PrintModal from "../components/PrintModal";
@@ -115,8 +116,19 @@ export default function MaterialInspection({
     handlePreparePrintInspection,
     handleExportToExcel,
     handleRefreshDatabase,
-    loadSavedInspectionsList
+    loadSavedInspectionsList,
+    settledMrRegistry,
+    canOverrideSettledLock,
+    handleOpenEditInspection
   } = useMaterialInspectionLogic(onLogEvent);
+
+  const settledCheck = settledMrRegistry?.isSettled({
+    mrNo: masterData.mr_no,
+    finalArrivalNo: (masterData as any).final_arrival_no,
+    arrivalNo: masterData.arrival_no,
+    temporaryArrivalNo: (masterData as any).temporary_arrival_no,
+  });
+  const isSettledMrLocked = Boolean(settledCheck?.isSettled && !canOverrideSettledLock);
 
   if (viewMode === "dashboard") {
     return (
@@ -175,6 +187,9 @@ export default function MaterialInspection({
           setDetailsList={setDetailsList}
           setErrorMessage={setErrorMessage}
           handleAutoFillFromVoucher={handleAutoFillFromVoucher}
+          settledMrRegistry={settledMrRegistry}
+          canOverrideSettledLock={canOverrideSettledLock}
+          onEditInspection={handleOpenEditInspection}
         />
 
         <PrintModal
@@ -224,6 +239,14 @@ export default function MaterialInspection({
           <div className="bg-red-50 border border-red-300 p-2 text-red-800 font-extrabold rounded-sm flex items-center gap-2">
             <XCircle className="h-4 w-4 shrink-0 text-red-600 animate-pulse" />
             <span>{errorMessage}</span>
+          </div>
+        )}
+        {isSettledMrLocked && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-3 flex items-center gap-2.5 text-amber-950 text-xs font-bold shadow-xs">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              M.R. {settledCheck?.settledMrNo || masterData.mr_no} is already completed in Settlement. Editing is locked — only Admin or users with &ldquo;Edit Settled MR&rdquo; permission can modify this record.
+            </span>
           </div>
         )}
         {successMessage && (
@@ -380,18 +403,18 @@ export default function MaterialInspection({
               <button
                 type="button"
                 onClick={() => handleSaveAction(false)}
-                disabled={loading || !isEditMode}
-                className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-lg shadow flex items-center gap-2 cursor-pointer transition-all disabled:opacity-40 active:scale-95"
+                disabled={loading || !isEditMode || isSettledMrLocked}
+                className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-lg shadow flex items-center gap-2 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
               >
                 <Save className="w-4 h-4" />
-                <span>{loading ? "Saving..." : "Save"}</span>
+                <span>{isSettledMrLocked ? "Locked (Settled M.R.)" : loading ? "Saving..." : "Save"}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSaveAction(true)}
-                disabled={loading || !isEditMode}
-                className="px-6 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-lg shadow flex items-center gap-2 cursor-pointer transition-all disabled:opacity-40 active:scale-95"
+                disabled={loading || !isEditMode || isSettledMrLocked}
+                className="px-6 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-lg shadow flex items-center gap-2 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
               >
                 <FileText className="w-4 h-4" />
                 <span>Save as Draft</span>
@@ -411,8 +434,8 @@ export default function MaterialInspection({
                 <button
                   type="button"
                   onClick={handleEditAction}
-                  disabled={loading}
-                  className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg shadow flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+                  disabled={loading || isSettledMrLocked}
+                  className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg shadow flex items-center gap-2 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
                 >
                   <Edit className="w-4 h-4" />
                   <span>Edit Form</span>
@@ -446,6 +469,7 @@ export default function MaterialInspection({
           loadInspectionIntoForm={loadInspectionIntoForm}
           setIsEditMode={setIsEditMode}
           setViewMode={setViewMode}
+          onEditInspection={handleOpenEditInspection}
         />
 
         <PrintModal

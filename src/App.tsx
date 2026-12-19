@@ -311,6 +311,7 @@ export default function App() {
               userRole: verifiedRole,
               userLevel: verifiedLevel,
               allowedModules: finalMods,
+              rawAllowedModules: rawMods ?? "",
             });
 
             setAllowedModules(finalMods);
@@ -365,6 +366,7 @@ export default function App() {
         }
         setCurrentUserContext({
           allowedModules: newMods,
+          rawAllowedModules: detail.allowed_modules ?? "",
           userRole: detail.role ? detail.role.toUpperCase() : currentCtx.userRole,
           userLevel: detail.level ? detail.level.toUpperCase() : currentCtx.userLevel,
         }, false);
@@ -914,6 +916,7 @@ export default function App() {
             userRole: data.role?.toUpperCase() || "L1",
             userLevel: data.level?.toUpperCase() || "L1",
             allowedModules: finalMods,
+            rawAllowedModules: rawMods ?? "",
           });
 
           setAllowedModules(finalMods);
@@ -950,7 +953,7 @@ export default function App() {
               username: data.username,
               role: data.role?.toUpperCase() || "L1",
               level: data.level?.toUpperCase() || "L1",
-              allowed_modules: data.allowed_modules || "*",
+              allowed_modules: data.allowed_modules ?? "",
               year: year,
               token: issuedToken,
             }));

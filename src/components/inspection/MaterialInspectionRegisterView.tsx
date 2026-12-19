@@ -9,9 +9,11 @@ import {
   Edit,
   Trash2,
   ChevronDown,
+  Lock,
 } from "lucide-react";
 import { PaginationControls } from "../PaginationControls";
 import { enforceEditOrDeletePermission, canEditOrDelete } from "../../lib/permissions";
+import { SettledMrRegistry, enforceSettledMrEditPermission } from "../../lib/settledMrLock";
 import { safeRenderText } from "../../types/inspection.types";
 
 export interface MaterialInspectionRegisterViewProps {
@@ -64,6 +66,9 @@ export interface MaterialInspectionRegisterViewProps {
   setDetailsList: React.Dispatch<React.SetStateAction<any[]>>;
   setErrorMessage: (m: string) => void;
   handleAutoFillFromVoucher: (v: any) => void;
+  settledMrRegistry?: SettledMrRegistry;
+  canOverrideSettledLock?: boolean;
+  onEditInspection?: (row: any) => Promise<boolean>;
 }
 
 export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegisterViewProps> = ({
@@ -116,6 +121,9 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
   setDetailsList,
   setErrorMessage,
   handleAutoFillFromVoucher,
+  settledMrRegistry,
+  canOverrideSettledLock,
+  onEditInspection,
 }) => {
   const [isColumnMenuOpen, setIsColumnMenuOpen] = React.useState(false);
   const columnMenuRef = React.useRef<HTMLDivElement>(null);
@@ -543,6 +551,15 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
             {currentTab === "inspections" ? (
               filteredSavedInspections.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((row, idx) => {
                 const activeColSpanCount = Object.values(visibleColumns).filter(Boolean).length;
+                const settledMatch = settledMrRegistry?.isSettled({
+                  mrNo: row.mr_no,
+                  finalArrivalNo: (row as any).final_arrival_no,
+                  arrivalNo: row.arrival_no,
+                  temporaryArrivalNo: (row as any).temporary_arrival_no,
+                });
+                const isRowSettled = Boolean(settledMatch?.isSettled);
+                const isRowLocked = isRowSettled && !canOverrideSettledLock;
+
                 return (
                   <React.Fragment key={row.id || row.mr_no || `insp-${idx}`}>
                     <tr
@@ -550,19 +567,38 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
                         loadInspectionIntoForm(row);
                         handleToggleExpand(row);
                       }}
-                      onDoubleClick={() => {
-                        if (canEditOrDelete()) {
+                      onDoubleClick={async () => {
+                        if (!canEditOrDelete()) return;
+                        if (onEditInspection) {
+                          await onEditInspection(row);
+                        } else {
+                          const allowed = await enforceSettledMrEditPermission(
+                            {
+                              mrNo: row.mr_no,
+                              finalArrivalNo: (row as any).final_arrival_no,
+                              arrivalNo: row.arrival_no,
+                              temporaryArrivalNo: (row as any).temporary_arrival_no,
+                            },
+                            "edit"
+                          );
+                          if (!allowed) return;
                           loadInspectionIntoForm(row);
                           setIsEditMode(true);
                           setViewMode("entry");
                         }
                       }}
-                      title="Click to toggle expand / Double-click to instantly edit this report"
+                      title={
+                        isRowLocked
+                          ? "Settled in MR Settlement — Locked (Admin or authorized users only)"
+                          : "Click to toggle expand / Double-click to instantly edit this report"
+                      }
                       className={`h-9 cursor-pointer transition-colors ${
                         (row as any).is_return_lorry || (Number((row as any).received_weight_mt) > 0 && Number((row as any).received_weight_mt) < 5 && row.po_no)
                           ? "bg-red-100/90 hover:bg-red-200/80 border-l-4 border-l-red-600 text-red-950"
                           : expandedMrNo === row.mr_no
                           ? "bg-amber-50 hover:bg-amber-100/50"
+                          : isRowLocked
+                          ? "bg-slate-50/80 hover:bg-amber-50/50"
                           : idx % 2 === 0
                           ? "bg-white hover:bg-amber-100/50"
                           : "bg-slate-50/50 hover:bg-amber-100/50"
@@ -599,6 +635,19 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
                             {(row as any).godown_receipt_no && (
                               <span className="text-[9.5px] font-mono font-semibold text-indigo-700 leading-tight">
                                 Godown Receipt No.: {(row as any).godown_receipt_no}
+                              </span>
+                            )}
+                            {isRowSettled && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase tracking-wider w-fit border ${
+                                  isRowLocked
+                                    ? "bg-amber-50 text-amber-900 border-amber-300"
+                                    : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                }`}
+                                title={isRowLocked ? "Completed in Settlement — Edit Locked" : "Completed in Settlement — Edit Allowed (Authorized)"}
+                              >
+                                <Lock className="w-2.5 h-2.5" />
+                                {isRowLocked ? "Settled · Locked" : "Settled (Unlocked)"}
                               </span>
                             )}
                             {((row as any).is_return_lorry || (Number((row as any).received_weight_mt) > 0 && Number((row as any).received_weight_mt) < 5 && row.po_no)) && (
@@ -713,15 +762,37 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
                             {/* Edit Icon Button */}
                             {canEditOrDelete() && (
                               <button
-                                onClick={() => {
-                                  loadInspectionIntoForm(row);
-                                  setIsEditMode(true);
-                                  setViewMode("entry");
+                                onClick={async () => {
+                                  if (onEditInspection) {
+                                    await onEditInspection(row);
+                                  } else {
+                                    const allowed = await enforceSettledMrEditPermission(
+                                      {
+                                        mrNo: row.mr_no,
+                                        finalArrivalNo: (row as any).final_arrival_no,
+                                        arrivalNo: row.arrival_no,
+                                        temporaryArrivalNo: (row as any).temporary_arrival_no,
+                                      },
+                                      "edit"
+                                    );
+                                    if (!allowed) return;
+                                    loadInspectionIntoForm(row);
+                                    setIsEditMode(true);
+                                    setViewMode("entry");
+                                  }
                                 }}
-                                className="p-1 hover:bg-blue-100 text-blue-700 rounded transition-all active:scale-90 cursor-pointer"
-                                title="Edit Inspection (Double-click row to edit directly)"
+                                className={`p-1 rounded transition-all active:scale-90 ${
+                                  isRowLocked
+                                    ? "text-slate-400 hover:bg-slate-100 cursor-not-allowed"
+                                    : "hover:bg-blue-100 text-blue-700 cursor-pointer"
+                                }`}
+                                title={
+                                  isRowLocked
+                                    ? "Locked: Settled MR cannot be edited"
+                                    : "Edit Inspection (Double-click row to edit directly)"
+                                }
                               >
-                                <Edit className="h-4 w-4" />
+                                {isRowLocked ? <Lock className="h-4 w-4" /> : <Edit className="h-4 w-4" />}
                               </button>
                             )}
                             
@@ -739,6 +810,16 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
                               <button
                                 onClick={async () => {
                                   if (!enforceEditOrDeletePermission("Delete")) return;
+                                  const settledAllowed = await enforceSettledMrEditPermission(
+                                    {
+                                      mrNo: row.mr_no,
+                                      finalArrivalNo: (row as any).final_arrival_no,
+                                      arrivalNo: row.arrival_no,
+                                      temporaryArrivalNo: (row as any).temporary_arrival_no,
+                                    },
+                                    "delete"
+                                  );
+                                  if (!settledAllowed) return;
                                   const targetLabel = row.mr_no || row.po_no || 'this record';
                                   if (
                                     confirm(
@@ -757,10 +838,14 @@ export const MaterialInspectionRegisterView: React.FC<MaterialInspectionRegister
                                     }
                                   }
                                 }}
-                                className="p-1 hover:bg-rose-100 text-rose-700 rounded transition-all active:scale-90 cursor-pointer"
-                                title="Delete Record"
+                                className={`p-1 rounded transition-all active:scale-90 ${
+                                  isRowLocked
+                                    ? "text-slate-400 hover:bg-slate-100 cursor-not-allowed"
+                                    : "hover:bg-rose-100 text-rose-700 cursor-pointer"
+                                }`}
+                                title={isRowLocked ? "Locked: Settled MR cannot be deleted" : "Delete Record"}
                               >
-                                <Trash2 className="h-4 w-4" />
+                                {isRowLocked ? <Lock className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
                               </button>
                             )}
                           </div>

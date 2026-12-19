@@ -2,7 +2,12 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { ArrivalDetailRow, FinalArrivalEntryFormData, getLowestNetWeight } from './finalArrivalTypes';
 import { dbModule } from '../../services/dbModule';
 import { supabase } from '../../lib/supabase';
-import { enforceEditOrDeletePermission } from '../../lib/permissions';
+import { enforceEditOrDeletePermission, canEditSettledMr } from '../../lib/permissions';
+import {
+  SettledMrRegistry,
+  fetchSettledMrRegistry,
+  enforceSettledMrEditPermission
+} from '../../lib/settledMrLock';
 import { sanitizeDate } from '../../lib/utils';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import { screenDraftService } from '../../services/screenDraftService';
@@ -36,6 +41,17 @@ export function useFinalArrivalEntryLogic({ initialData, onSave }: UseFinalArriv
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
   const [temporaryArrivalList, setTemporaryArrivalList] = useState<any[]>([]);
   const [unitList, setUnitList] = useState<string[]>(['BALES', 'DRUMS', 'LOOSE', 'P.BALES', 'H.BALES']);
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: '' })
+  }));
+
+  useEffect(() => {
+    fetchSettledMrRegistry()
+      .then((reg) => setSettledMrRegistry(reg))
+      .catch(() => {});
+  }, []);
 
   const formatPhotaVal = (val: any): string => {
     if (val === undefined || val === null) return '';
@@ -1473,6 +1489,19 @@ export function useFinalArrivalEntryLogic({ initialData, onSave }: UseFinalArriv
     if (initialData && !enforceEditOrDeletePermission("Edit")) {
       return;
     }
+
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        finalArrivalNo: initialData?.final_arrival_no || (formData as any).final_arrival_no || formData.arrival_no,
+        mrNo: initialData?.mr_no || (formData as any).mr_no || formData.arrival_no,
+        arrivalNo: initialData?.arrival_no || formData.arrival_no,
+        temporaryArrivalNo: initialData?.temporary_arrival_no || formData.temporary_arrival_no,
+      },
+      initialData ? "edit" : "save"
+    );
+    if (!settledAllowed) {
+      return;
+    }
     if(formData.temporary_arrival_no==='' || formData.temporary_arrival_no===null){
         alert("Please Select Temporary Arrival No.");
       return
@@ -1749,6 +1778,8 @@ export function useFinalArrivalEntryLogic({ initialData, onSave }: UseFinalArriv
     calculatedLowestNetWeight,
     totalReceiptQuantity,
     totalChallanQuantity,
-    totalNettoWeight
+    totalNettoWeight,
+    settledMrRegistry,
+    canOverrideSettledLock: canEditSettledMr()
   };
 }

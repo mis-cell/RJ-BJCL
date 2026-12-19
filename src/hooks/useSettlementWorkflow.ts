@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useLiveAutoRefresh } from "../hooks/useLiveAutoRefresh";
 import { motion, AnimatePresence } from "motion/react";
 import Papa from "papaparse";
@@ -15,6 +15,11 @@ import {
   handleTdsAfterSettlementRemoved,
   TdsPostSettlementResult,
 } from "../services/tdsService";
+import {
+  PremiumRemarksAckPayload,
+  normalizePoKeyForAck,
+  resolvePoPremiumRemarks,
+} from "../components/common/PremiumRemarksAckModal";
 import { cn, sanitizeCsvData } from "../lib/utils";
 import {
   extractFinalArrivalMrNo,
@@ -193,6 +198,56 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
 
   // Post-settlement TDS deduction notification popup state
   const [tdsPopupInfo, setTdsPopupInfo] = useState<TdsPostSettlementResult | null>(null);
+
+  // Sauda Check Point Premium > 0 Remarks Acknowledgment state
+  const [premiumAckInfo, setPremiumAckInfo] = useState<PremiumRemarksAckPayload | null>(null);
+  const acknowledgedPremiumPoKeysRef = useRef<Set<string>>(new Set());
+  const pendingSaveBypassAuditRef = useRef<{ pending: boolean; bypassAudit: boolean }>({
+    pending: false,
+    bypassAudit: false,
+  });
+
+  const resetPremiumAckSession = useCallback(() => {
+    acknowledgedPremiumPoKeysRef.current.clear();
+    pendingSaveBypassAuditRef.current = { pending: false, bypassAudit: false };
+    setPremiumAckInfo(null);
+  }, []);
+
+  const cancelPremiumAck = useCallback(() => {
+    pendingSaveBypassAuditRef.current = { pending: false, bypassAudit: false };
+    setPremiumAckInfo(null);
+  }, []);
+
+  const promptPremiumRemarksIfNeeded = useCallback(async (params: {
+    poNo?: string;
+    mrNo?: string;
+    poData?: any;
+    poItems?: any[];
+    fromSave?: boolean;
+    bypassAudit?: boolean;
+  }): Promise<boolean> => {
+    const cleanPo = String(params.poNo || '').trim();
+    const poKey = normalizePoKeyForAck(cleanPo);
+    if (!poKey) return false;
+    if (acknowledgedPremiumPoKeysRef.current.has(poKey)) return false;
+
+    const payload = await resolvePoPremiumRemarks({
+      poNo: cleanPo,
+      mrNo: params.mrNo,
+      poData: params.poData,
+      poItems: params.poItems,
+      saudaCheckPoints: scpRowsList,
+      purchaseOrders,
+    });
+    if (!payload) return false;
+
+    pendingSaveBypassAuditRef.current = {
+      pending: Boolean(params.fromSave),
+      bypassAudit: Boolean(params.bypassAudit),
+    };
+    setPremiumAckInfo(payload);
+    return true;
+  }, [scpRowsList, purchaseOrders]);
 
   const syncPaymentModuleData = async (mrNo: string, poNo: string): Promise<{ totalPaid: number; payDetails: any[]; hasMatchedPayment: boolean }> => {
     try {
@@ -1986,6 +2041,12 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
           return (masterData.mr_no && hasActiveCol) ? prevCols : newCols;
         });
         await syncPaymentModuleData('', poData.po_no || cleanPoNo);
+
+        await promptPremiumRemarksIfNeeded({
+          poNo: poData.po_no || cleanPoNo,
+          poData,
+          poItems: [...poDetails, ...newCols],
+        });
       }
 
       if (onLogEvent) {
@@ -2719,6 +2780,12 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
             setSelectedPoNo(existingMaster.po_no);
             await handlePoNoSelection(existingMaster.po_no, true, masterMrNoToUse);
           }
+          await promptPremiumRemarksIfNeeded({
+            poNo: existingMaster.po_no || poData?.po_no || effectivePoNo,
+            mrNo: masterMrNoToUse,
+            poData,
+            poItems: [...(poDetails || []), ...fallbackCols],
+          });
           setSuccessMessage(`Loaded existing Settlement Report for M.R. No. ${targetMrNo}`);
           return;
         }
@@ -2833,6 +2900,12 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
           setSelectedPoNo(prefilledMaster.po_no);
           handlePoNoSelection(prefilledMaster.po_no, true, resolvedMrNo);
         }
+        await promptPremiumRemarksIfNeeded({
+          poNo: prefilledMaster.po_no || poData?.po_no,
+          mrNo: resolvedMrNo,
+          poData,
+          poItems: [...(poDetails || []), ...populatedCols],
+        });
         setSuccessMessage(`Prepopulated settlement data successfully from M.R. [${resolvedMrNo}]`);
         return;
       }
@@ -2943,6 +3016,12 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       setMasterData(prefilledMaster);
       setDetailCols(populatedCols);
       if (inspMaster.po_no) setSelectedPoNo(inspMaster.po_no);
+      await promptPremiumRemarksIfNeeded({
+        poNo: inspMaster.po_no || poData?.po_no || effectivePoNo,
+        mrNo: targetMrNo,
+        poData,
+        poItems: [...(poDetails || []), ...populatedCols],
+      });
       setSuccessMessage(`Prepopulated settlement data successfully using MR No. ${targetMrNo}`);
 
     } catch (err: any) {
@@ -3461,6 +3540,19 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
         setErrorMessage(`Duplicate Settlement Blocked: M.R. ${targetMrNo} has already been settled under P.O ${existingSettled.po_no || targetPoNo}. Use Edit mode to modify an existing settlement.`);
         return;
       }
+    }
+
+    // Mandatory Sauda Check Point Premium > 0 Remarks Acknowledgment
+    const blockedForPremiumAck = await promptPremiumRemarksIfNeeded({
+      poNo: targetPoNo,
+      mrNo: targetMrNo,
+      poData: selectedPoData,
+      poItems: detailCols,
+      fromSave: true,
+      bypassAudit,
+    });
+    if (blockedForPremiumAck) {
+      return;
     }
 
     // Validate that settlement_weight (we check both totalSettleQty and electronic_scale_net / challan_weight)
@@ -4295,6 +4387,22 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
       calculateWeightedRatePerMT,
       emptyDetailColumn,
       initialMaster,
-      resolveGradeName
+      resolveGradeName,
+      premiumAckInfo,
+      confirmPremiumAck: () => {
+        if (!premiumAckInfo) return;
+        const poKey = normalizePoKeyForAck(premiumAckInfo.poNo);
+        if (poKey) {
+          acknowledgedPremiumPoKeysRef.current.add(poKey);
+        }
+        const pendingInfo = pendingSaveBypassAuditRef.current;
+        pendingSaveBypassAuditRef.current = { pending: false, bypassAudit: false };
+        setPremiumAckInfo(null);
+        if (pendingInfo.pending) {
+          void handleSaveSettlement(pendingInfo.bypassAudit);
+        }
+      },
+      cancelPremiumAck,
+      resetPremiumAckSession
     };
   }

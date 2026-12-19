@@ -2,6 +2,7 @@ import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Database, X } from "lucide-react";
 import { safeRenderText } from "../../types/inspection.types";
+import { enforceSettledMrEditPermission } from "../../lib/settledMrLock";
 
 interface InspectionHistoricSearchModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface InspectionHistoricSearchModalProps {
   loadInspectionIntoForm: (record: any) => void;
   setIsEditMode: (isEdit: boolean) => void;
   setViewMode: (mode: "dashboard" | "entry") => void;
+  onEditInspection?: (record: any) => Promise<boolean>;
 }
 
 export const InspectionHistoricSearchModal: React.FC<InspectionHistoricSearchModalProps> = ({
@@ -23,6 +25,7 @@ export const InspectionHistoricSearchModal: React.FC<InspectionHistoricSearchMod
   loadInspectionIntoForm,
   setIsEditMode,
   setViewMode,
+  onEditInspection,
 }) => {
   return (
     <AnimatePresence>
@@ -89,7 +92,22 @@ export const InspectionHistoricSearchModal: React.FC<InspectionHistoricSearchMod
                     filteredSavedInspections.map((row, idx) => (
                       <tr
                         key={row.id || row.mr_no || `modal-${idx}`}
-                        onDoubleClick={() => {
+                        onDoubleClick={async () => {
+                          if (onEditInspection) {
+                            const ok = await onEditInspection(row);
+                            if (ok) onClose();
+                            return;
+                          }
+                          const allowed = await enforceSettledMrEditPermission(
+                            {
+                              mrNo: row.mr_no,
+                              finalArrivalNo: (row as any).final_arrival_no,
+                              arrivalNo: row.arrival_no,
+                              temporaryArrivalNo: (row as any).temporary_arrival_no,
+                            },
+                            "edit"
+                          );
+                          if (!allowed) return;
                           loadInspectionIntoForm(row);
                           setIsEditMode(true);
                           setViewMode("entry");

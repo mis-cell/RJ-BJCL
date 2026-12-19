@@ -355,20 +355,35 @@ export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = (
                     {catModules.map((m) => {
                       const canonicalId = getCanonicalModuleId(m.id);
                       const isChecked = isAll || selectedList.includes(canonicalId);
+                      const isSpecialRight = m.category === 'Special Rights';
                       return (
                         <label
                           key={m.id}
-                          className={`flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer p-1.5 rounded transition ${
-                            isChecked ? 'bg-indigo-50/80 text-indigo-900 border border-indigo-200' : 'text-slate-600 hover:bg-slate-100 border border-transparent'
+                          title={m.description || m.label}
+                          className={`flex items-start gap-1.5 text-[11px] font-semibold cursor-pointer p-1.5 rounded transition ${
+                            isSpecialRight ? 'col-span-2 sm:col-span-3' : ''
+                          } ${
+                            isChecked
+                              ? isSpecialRight
+                                ? 'bg-amber-50 text-amber-950 border border-amber-300'
+                                : 'bg-indigo-50/80 text-indigo-900 border border-indigo-200'
+                              : 'text-slate-600 hover:bg-slate-100 border border-transparent'
                           }`}
                         >
                           <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => handleToggle(m.id)}
-                            className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
+                            className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer mt-0.5 shrink-0"
                           />
-                          <span className="truncate" title={m.label}>{m.label}</span>
+                          <div className="min-w-0">
+                            <span className="block truncate" title={m.label}>{m.label}</span>
+                            {m.description && (
+                              <span className="block text-[10px] font-normal text-slate-500 leading-snug mt-0.5">
+                                {m.description}
+                              </span>
+                            )}
+                          </div>
                         </label>
                       );
                     })}

@@ -31,7 +31,8 @@ import {
   ClipboardCheck,
   Package,
   TrendingUp,
-  FileCheck
+  FileCheck,
+  Lock
 } from 'lucide-react';
 import { cn, sanitizeCsvData } from '../lib/utils';
 import PrintModal from '../components/PrintModal';
@@ -40,7 +41,8 @@ import TemporaryArrival from './TemporaryArrival';
 import { dbModule } from '../services/dbModule';
 import { Amad } from '../types';
 import { supabase } from '../lib/supabase';
-import { enforceEditOrDeletePermission, canEditOrDelete, canViewCompletedData } from '../lib/permissions';
+import { enforceEditOrDeletePermission, canEditOrDelete, canViewCompletedData, canEditSettledMr } from '../lib/permissions';
+import { SettledMrRegistry, fetchSettledMrRegistry, enforceSettledMrEditPermission } from '../lib/settledMrLock';
 import { PaginationControls } from '../components/PaginationControls';
 import { parseMonthKey } from '../components/common/MonthWiseCardsRibbon';
 
@@ -164,6 +166,12 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
   const [selectedAmadId, setSelectedAmadId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
+  const [settledMrRegistry, setSettledMrRegistry] = useState<SettledMrRegistry>(() => ({
+    settledMrSet: new Set<string>(),
+    settledTempToMrMap: new Map<string, string>(),
+    isSettled: () => ({ isSettled: false, settledMrNo: '' })
+  }));
+  const canOverrideSettledLock = canEditSettledMr();
 
   // 100-rows per page pagination (searches full dataset, displays paginated)
   const [currentPage, setCurrentPage] = useState(1);
@@ -441,6 +449,9 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
       setAmadList(normalized);
       setPurchaseOrders(poData || []);
       setInspectionsList(inspectionData || []);
+
+      const settledReg = await fetchSettledMrRegistry().catch(() => null);
+      if (settledReg) setSettledMrRegistry(settledReg);
       
       setRefreshMessage(`Database sync complete: successfully fetched ${data?.length || 0} active arrivals & ${poData?.length || 0} purchase contracts!`);
       setTimeout(() => setRefreshMessage(null), 4500);
@@ -512,13 +523,37 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
     e.target.value = '';
   };
 
-  const handleEditAmad = (amad: Amad) => {
+  const handleEditAmad = async (amad: Amad) => {
     if (!enforceEditOrDeletePermission("Edit")) return;
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        temporaryArrivalNo: amad.temporary_arrival_no || amad.amad_no,
+        amadNo: amad.amad_no,
+        arrivalNo: (amad as any).arrival_no,
+        mrNo: (amad as any).mr_no,
+      },
+      'edit'
+    );
+    if (!settledAllowed) return;
     setEditingAmad(amad);
   };
 
   const handleDelete = async (id: string, amad_no: string) => {
     if (!enforceEditOrDeletePermission("Delete")) {
+      return;
+    }
+
+    const targetAmad = amadList.find(a => a.amad_id === id);
+    const settledAllowed = await enforceSettledMrEditPermission(
+      {
+        temporaryArrivalNo: targetAmad?.temporary_arrival_no || targetAmad?.amad_no || amad_no,
+        amadNo: targetAmad?.amad_no || amad_no,
+        arrivalNo: (targetAmad as any)?.arrival_no,
+        mrNo: (targetAmad as any)?.mr_no,
+      },
+      'delete'
+    );
+    if (!settledAllowed) {
       return;
     }
 
@@ -1101,20 +1136,53 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
                     const weightMt = getLowestNetWeight(amad);
                     const isVoid = amad.status === 'cancelled';
                     const isInspected = inspectedSet.has(String(amad.amad_no || amad.temporary_arrival_no || '').trim().toUpperCase());
+                    const settledMatch = settledMrRegistry.isSettled({
+                      temporaryArrivalNo: amad.temporary_arrival_no || amad.amad_no,
+                      amadNo: amad.amad_no,
+                      arrivalNo: (amad as any).arrival_no,
+                      mrNo: (amad as any).mr_no,
+                    });
+                    const isRowSettled = Boolean(settledMatch.isSettled);
+                    const isRowLocked = isRowSettled && !canOverrideSettledLock;
 
                     return (
                       <tr
                         key={amad.amad_id || idx}
                         onClick={() => setSelectedAmadId(amad.amad_id || null)}
-                        onDoubleClick={() => { if(!isVoid) handleEditAmad(amad); }}
+                        onDoubleClick={() => { if(!isVoid) void handleEditAmad(amad); }}
+                        title={isRowLocked ? `Settled in MR Settlement (${settledMatch.settledMrNo}) — Locked` : undefined}
                         className={cn(
                           "hover:bg-[#FDE7E6] transition-colors cursor-pointer h-10",
-                          isSelected ? "bg-[#F7AFA8]/10 font-bold" : (idx % 2 === 0 ? "bg-white" : "bg-[#FDE7E6]/40")
+                          isSelected
+                            ? "bg-[#F7AFA8]/10 font-bold"
+                            : isRowLocked
+                              ? "bg-slate-50/85 hover:bg-amber-50/60"
+                              : (idx % 2 === 0 ? "bg-white" : "bg-[#FDE7E6]/40")
                         )}
                       >
                         <td className="py-2 px-3 text-center text-slate-600">{formattedDate}</td>
                         <td className="py-2 px-3 text-center font-bold text-slate-900">
-                          {String(amad.temporary_arrival_no || amad.amad_no || amad.amad_id || '--').replace(/^#+/, '')}
+                          <div className="flex flex-col items-center justify-center gap-0.5">
+                            <span>{String(amad.temporary_arrival_no || amad.amad_no || amad.amad_id || '--').replace(/^#+/, '')}</span>
+                            {isRowSettled && (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase tracking-wider border",
+                                  isRowLocked
+                                    ? "bg-amber-50 text-amber-900 border-amber-300"
+                                    : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                )}
+                                title={
+                                  isRowLocked
+                                    ? `Completed in Settlement (${settledMatch.settledMrNo}) — Edit Locked`
+                                    : `Completed in Settlement (${settledMatch.settledMrNo}) — Edit Allowed`
+                                }
+                              >
+                                <Lock className="w-2.5 h-2.5" />
+                                {isRowLocked ? "Settled · Locked" : "Settled (Unlocked)"}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2 px-3 text-center font-bold text-amber-800">
                           {amad.po_no ? String(amad.po_no).replace(/^#+/, '') : '--'}
@@ -1161,18 +1229,28 @@ export default function AmadRegister({ onClose, onNew, onCreateFinalMr, onNaviga
                             {canEditOrDelete() && (
                               <>
                                 <button
-                                  onClick={() => handleEditAmad(amad)}
-                                  className="p-1 hover:bg-[#F7AFA8]/10 rounded text-blue-600 hover:text-blue-800 transition-colors"
-                                  title="Edit Record"
+                                  onClick={() => void handleEditAmad(amad)}
+                                  className={cn(
+                                    "p-1 rounded transition-colors",
+                                    isRowLocked
+                                      ? "text-slate-400 hover:bg-slate-100 cursor-not-allowed"
+                                      : "hover:bg-[#F7AFA8]/10 text-blue-600 hover:text-blue-800 cursor-pointer"
+                                  )}
+                                  title={isRowLocked ? "Locked: Settled MR cannot be edited" : "Edit Record"}
                                 >
-                                  <Edit className="w-4 h-4" />
+                                  {isRowLocked ? <Lock className="w-4 h-4" /> : <Edit className="w-4 h-4" />}
                                 </button>
                                 <button
-                                  onClick={() => handleDelete(amad.amad_id!, amad.amad_no)}
-                                  className="p-1 hover:bg-[#F7AFA8]/10 rounded text-rose-600 hover:text-rose-800 transition-colors"
-                                  title="Delete Record"
+                                  onClick={() => void handleDelete(amad.amad_id!, amad.amad_no)}
+                                  className={cn(
+                                    "p-1 rounded transition-colors",
+                                    isRowLocked
+                                      ? "text-slate-400 hover:bg-slate-100 cursor-not-allowed"
+                                      : "hover:bg-[#F7AFA8]/10 text-rose-600 hover:text-rose-800 cursor-pointer"
+                                  )}
+                                  title={isRowLocked ? "Locked: Settled MR cannot be deleted" : "Delete Record"}
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  {isRowLocked ? <Lock className="w-4 h-4" /> : <Trash2 className="w-4 h-4" />}
                                 </button>
                               </>
                             )}

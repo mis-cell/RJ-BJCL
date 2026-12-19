@@ -182,6 +182,7 @@ export const fetchPoAndItemDetails = async (
           no_of_lorries: totalLorries,
           contract_lorries: totalLorries,
           premium: Number(rl.premium || scp?.premium || pm?.premium || 0),
+          remarks: (scp?.remarks && String(scp.remarks).trim()) ? scp.remarks : (rl.remarks || pm?.remarks || ''),
           items: rl.items || rl.grid_details,
           grid_details: rl.grid_details || rl.items,
           is_return_lorry: true
@@ -240,6 +241,7 @@ export const fetchPoAndItemDetails = async (
           no_of_lorries: totalLorries,
           contract_lorries: totalLorries,
           premium: Number(scp.premium || pm.premium || 0),
+          remarks: (scp.remarks && String(scp.remarks).trim()) ? scp.remarks : (pm.remarks || ''),
           items: scp.items || pm.items,
           grid_details: scp.grid_details || pm.grid_details
         };
@@ -316,6 +318,7 @@ export const fetchPoAndItemDetails = async (
             total_no_of_lorries: totalLorries,
             no_of_lorries: totalLorries,
             contract_lorries: totalLorries,
+            remarks: (scpRow?.remarks && String(scpRow.remarks).trim()) ? scpRow.remarks : (rlRow.remarks || pmRow?.remarks || ''),
             is_return_lorry: true
           };
           const { data: rldIlike } = await supabase

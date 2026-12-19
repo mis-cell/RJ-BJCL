@@ -18,9 +18,11 @@ import {
   Layers,
   X,
   ArrowRight,
-  FileText
+  FileText,
+  Lock
 } from 'lucide-react';
 import { PaymentMaster } from '../../types/payment.types';
+import { SettledMrRegistry } from '../../lib/settledMrLock';
 import { cn, formatIndianCurrency, formatIndianCompactCurrency } from '../../lib/utils';
 import { parseRecordDate } from '../../services/dashboardCalculationService';
 import { aggregatePremiumsFromTables, filterAggregatedPremiums, normalizeKey } from '../../services/paymentCalculationEngine';
@@ -43,6 +45,8 @@ export interface PaymentDashboardViewProps {
   onViewLedger: (partyName: string) => void;
   onDelete: (voucherNo: string) => void;
   onExportPdf: (customList?: PaymentMaster[]) => void;
+  settledMrRegistry?: SettledMrRegistry;
+  canOverrideSettledLock?: boolean;
 }
 
 const MONTH_NAMES = [
@@ -79,7 +83,9 @@ export function PaymentDashboardView({
   onEdit,
   onViewLedger,
   onDelete,
-  onExportPdf
+  onExportPdf,
+  settledMrRegistry,
+  canOverrideSettledLock
 }: PaymentDashboardViewProps) {
   // Extract all available years from payment records and arrivals
   const availableYears = useMemo(() => {
@@ -753,12 +759,22 @@ export function PaymentDashboardView({
                     ? mrPremSummary.totalPremiumAmount
                     : (directPremFromDetails > 0 ? directPremFromDetails : Number((p as any).val_premium_amt || (p as any).summary_premium_amount || 0));
 
+                  const settledMatch = settledMrRegistry?.isSettled({
+                    mrNo: p.mr_no,
+                    arrivalNo: p.arrival_no,
+                  });
+                  const isRowSettled = Boolean(settledMatch?.isSettled);
+                  const isRowLocked = isRowSettled && !canOverrideSettledLock;
+
                   return (
                     <tr 
                       key={p.payment_id || p.voucher_no || idx} 
                       onDoubleClick={() => onEdit(p)}
-                      className="hover:bg-purple-50/60 transition-colors cursor-pointer select-none"
-                      title="Double-click to edit record"
+                      className={cn(
+                        "transition-colors cursor-pointer select-none",
+                        isRowLocked ? "bg-slate-50/80 hover:bg-amber-50/50" : "hover:bg-purple-50/60"
+                      )}
+                      title={isRowLocked ? "Settled in MR Settlement — Locked (Admin or authorized users only)" : "Double-click to edit record"}
                     >
                       <td className="p-2.5 font-bold font-mono text-purple-900">{p.voucher_no}</td>
                       <td className="p-2.5 font-medium text-slate-600">
@@ -834,10 +850,26 @@ export function PaymentDashboardView({
                           }
 
                           return (
-                            <span className={cn("px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border inline-flex items-center gap-1 shadow-2xs", badgeStyle)}>
-                              <span className={cn("w-1.5 h-1.5 rounded-full", statusText === 'Fully Settled' ? 'bg-emerald-600' : statusText === 'Partially Settled' ? 'bg-sky-600' : 'bg-amber-600')} />
-                              {statusText}
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className={cn("px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border inline-flex items-center gap-1 shadow-2xs", badgeStyle)}>
+                                <span className={cn("w-1.5 h-1.5 rounded-full", statusText === 'Fully Settled' ? 'bg-emerald-600' : statusText === 'Partially Settled' ? 'bg-sky-600' : 'bg-amber-600')} />
+                                {statusText}
+                              </span>
+                              {isRowSettled && (
+                                <span
+                                  className={cn(
+                                    "px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border inline-flex items-center gap-1",
+                                    isRowLocked
+                                      ? "bg-amber-50 text-amber-900 border-amber-300"
+                                      : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                  )}
+                                  title={isRowLocked ? "Completed in Settlement — Edit Locked" : "Completed in Settlement — Edit Allowed (Authorized)"}
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                  {isRowLocked ? "Settled · Locked" : "Settled (Unlocked)"}
+                                </span>
+                              )}
+                            </div>
                           );
                         })()}
                       </td>
@@ -858,10 +890,15 @@ export function PaymentDashboardView({
                               e.stopPropagation();
                               onDelete(p.voucher_no);
                             }}
-                            className="px-2 py-1 text-[10px] font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded border border-red-200 transition-colors cursor-pointer flex items-center gap-1"
-                            title="Delete Record"
+                            className={cn(
+                              "px-2 py-1 text-[10px] font-bold rounded border transition-colors flex items-center gap-1",
+                              isRowLocked
+                                ? "text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed"
+                                : "text-red-600 bg-red-50 hover:bg-red-100 border-red-200 cursor-pointer"
+                            )}
+                            title={isRowLocked ? "Locked: Settled MR cannot be deleted" : "Delete Record"}
                           >
-                            <Trash2 className="w-3 h-3" />
+                            {isRowLocked ? <Lock className="w-3 h-3" /> : <Trash2 className="w-3 h-3" />}
                             Delete
                           </button>
                         </div>

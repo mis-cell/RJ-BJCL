@@ -5,6 +5,7 @@ export interface UserContext {
   userRole?: string;
   userLevel?: string;
   allowedModules?: string[];
+  rawAllowedModules?: string | string[] | null;
   permissions?: string[];
   [key: string]: any;
 }
@@ -246,6 +247,19 @@ export const ALL_SYSTEM_MODULES: SystemModuleDef[] = [
     pageId: 'ai_assistant',
     aliases: ['ai_assistant', 'ai assistant', 'jarves_ai', 'jarves ai', 'ai_portal', 'jarves']
   },
+
+  // 8. Special Rights
+  {
+    id: 'edit_settled_mr',
+    label: 'Edit Settled MR (Override Lock)',
+    category: 'Special Rights',
+    pageId: 'edit_settled_mr',
+    aliases: [
+      'edit_settled_mr', 'edit settled mr', 'editsettledmr',
+      'settled_mr_edit', 'settled mr edit', 'override_settled_mr'
+    ],
+    description: 'Allows editing or deleting MRs already completed in Settlement across Payment, Mill Inspection, Final MR, and Temporary Arrival.'
+  },
 ];
 
 // Canonical Alias Direct Mapping Table (Strict Normalization Engine)
@@ -471,6 +485,12 @@ const EXACT_CANONICAL_MAP: Record<string, string> = {
   'admin': 'admindesk',
   'settings': 'settings',
   'ai_assistant': 'ai_assistant',
+  'edit_settled_mr': 'edit_settled_mr',
+  'edit settled mr': 'edit_settled_mr',
+  'editsettledmr': 'edit_settled_mr',
+  'settled_mr_edit': 'edit_settled_mr',
+  'settled mr edit': 'edit_settled_mr',
+  'override_settled_mr': 'edit_settled_mr',
 };
 
 // Resolves any page name, route alias, label, or legacy ID to its exact primary Module ID
@@ -558,6 +578,7 @@ export function getCanonicalModuleId(idOrAlias: string): string {
   if (alphaClean.includes('admindesk') || alphaClean === 'admin') return 'admindesk';
   if (alphaClean.includes('setting') || alphaClean.includes('config')) return 'settings';
   if (alphaClean.includes('jarves') || alphaClean.includes('aiassistant')) return 'ai_assistant';
+  if (alphaClean.includes('editsettledmr') || alphaClean.includes('settledmredit') || alphaClean.includes('overridesettledmr')) return 'edit_settled_mr';
 
   return clean;
 }
@@ -774,6 +795,95 @@ export function isUserAdmin(roleOrContext?: string | UserContext): boolean {
     isAdmFlag;
 
   return isRoleAdmin || allowed.includes('*');
+}
+
+/**
+ * Strict permission check for editing/deleting an MR that is already completed in Settlement.
+ * Allowed ONLY for:
+ *  1) Genuine Administrators (role/level/username Admin or explicit '*' Super Admin in user_master.allowed_modules)
+ *  2) Users explicitly granted the 'edit_settled_mr' right by Admin in Admin Desk.
+ * Note: Blank allowed_modules fallback to ['*'] in UI navigation does NOT grant this right.
+ */
+export function canEditSettledMr(roleOrContext?: string | UserContext): boolean {
+  let role = '';
+  let level = '';
+  let username = '';
+  let isAdmFlag = false;
+  let explicitRaw: any = undefined;
+  let normalizedMods: string[] = [];
+
+  if (typeof roleOrContext === 'string') {
+    role = roleOrContext.toUpperCase();
+  } else if (roleOrContext && typeof roleOrContext === 'object') {
+    role = String(roleOrContext.userRole || (roleOrContext as any).role || '').toUpperCase();
+    level = String(roleOrContext.userLevel || (roleOrContext as any).level || '').toUpperCase();
+    username = String(roleOrContext.username || roleOrContext.userName || (roleOrContext as any).userId || (roleOrContext as any).user_id || '').toUpperCase();
+    isAdmFlag = Boolean((roleOrContext as any).isAdmin || (roleOrContext as any).is_admin);
+    explicitRaw = (roleOrContext as any).rawAllowedModules ?? (roleOrContext as any).allowed_modules;
+    normalizedMods = normalizeAllowedModules(
+      explicitRaw !== undefined ? explicitRaw : (roleOrContext.allowedModules || [])
+    );
+  } else {
+    const ctx = getCurrentUserContext();
+    role = String(ctx?.userRole || (ctx as any)?.role || '').toUpperCase();
+    level = String(ctx?.userLevel || (ctx as any)?.level || '').toUpperCase();
+    username = String(ctx?.username || ctx?.userName || (ctx as any)?.userId || '').toUpperCase();
+    isAdmFlag = Boolean((ctx as any)?.isAdmin || (ctx as any)?.is_admin);
+    explicitRaw = (ctx as any)?.rawAllowedModules ?? (ctx as any)?.allowed_modules;
+    normalizedMods = normalizeAllowedModules(
+      explicitRaw !== undefined ? explicitRaw : (ctx?.allowedModules || [])
+    );
+  }
+
+  let sessionRole = '';
+  let sessionLevel = '';
+  let sessionUser = '';
+  let sessionRawMods: any = undefined;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const sessionRaw = window.localStorage.getItem('bally_auth_session');
+      if (sessionRaw) {
+        const parsed = JSON.parse(sessionRaw);
+        sessionRole = String(parsed.role || '').toUpperCase();
+        sessionLevel = String(parsed.level || '').toUpperCase();
+        sessionUser = String(parsed.username || parsed.userId || '').toUpperCase();
+        sessionRawMods = parsed.allowed_modules;
+      }
+    }
+  } catch {}
+
+  const isStrictAdmin =
+    isAdmFlag ||
+    role === 'ADMIN' ||
+    role === 'ADMINISTRATOR' ||
+    role === 'SUPER_ADMIN' ||
+    level === 'ADMIN' ||
+    level === 'ADMINISTRATOR' ||
+    level === 'MAX' ||
+    username === 'ADMIN' ||
+    sessionRole === 'ADMIN' ||
+    sessionRole === 'ADMINISTRATOR' ||
+    sessionRole === 'SUPER_ADMIN' ||
+    sessionLevel === 'ADMIN' ||
+    sessionLevel === 'ADMINISTRATOR' ||
+    sessionLevel === 'MAX' ||
+    sessionUser === 'ADMIN';
+
+  if (isStrictAdmin) return true;
+
+  const isExplicitSuperAdminWildcard =
+    (typeof explicitRaw === 'string' && explicitRaw.trim() === '*') ||
+    (Array.isArray(explicitRaw) && explicitRaw.includes('*')) ||
+    (typeof sessionRawMods === 'string' && sessionRawMods.trim() === '*');
+
+  if (isExplicitSuperAdminWildcard) return true;
+
+  const sessionMods = sessionRawMods !== undefined ? normalizeAllowedModules(sessionRawMods) : [];
+  if (normalizedMods.includes('edit_settled_mr') || sessionMods.includes('edit_settled_mr')) {
+    return true;
+  }
+
+  return false;
 }
 
 export function isL5OrAdmin(): boolean {
@@ -1055,8 +1165,9 @@ export function getFirstAllowedPage(
   if (allowedList.includes('*')) return 'dashboard';
   if (canAccess('dashboard', allowedList, false)) return 'dashboard';
 
-  // Find the first registered module that is permitted
+  // Find the first registered module that is permitted (skip non-page Special Rights)
   for (const mod of ALL_SYSTEM_MODULES) {
+    if (mod.id === 'edit_settled_mr') continue;
     if (canAccess(mod.id, allowedList, false)) {
       return mod.pageId;
     }
@@ -1065,9 +1176,9 @@ export function getFirstAllowedPage(
   // If nothing matched, check if any string in allowedList matches a module
   if (allowedList.length > 0) {
     const first = allowedList[0].trim();
-    if (first && first !== '*') {
+    if (first && first !== '*' && getCanonicalModuleId(first) !== 'edit_settled_mr') {
       const canonical = getCanonicalModuleId(first);
-      const found = ALL_SYSTEM_MODULES.find(m => m.id === canonical);
+      const found = ALL_SYSTEM_MODULES.find(m => m.id === canonical && m.id !== 'edit_settled_mr');
       if (found) return found.pageId;
       return first;
     }
