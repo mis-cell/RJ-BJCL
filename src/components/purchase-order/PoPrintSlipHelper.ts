@@ -52,7 +52,7 @@ const formatDateDdMmYyyy = (val: any): string => {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const yyyy = d.getFullYear();
-  return `${dd}-${mm}-${yyyy}`;
+  return `${dd}/${mm}/${yyyy}`;
 };
 
 export const prepareSaudaCheckPointSlipData = (po: any): PreparedSaudaSlipData => {
@@ -265,9 +265,9 @@ export const generatePoHtmlEmail = (po: any): string => {
       <table class="clean-print-table" style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px;">
         <tr>
           <td style="width: 50%;">
-            <strong>P.O. NO:</strong>
+            <strong>ORDER NO:</strong>
             <span style="border-bottom: 1px dotted #000; display: inline-block; width: 150px;">
-              &nbsp;${po.no || ''}
+              &nbsp;${po.no ? po.no.replace(/^BJCL\/(\d{4})-(\d{4})\/(\d+)$/, (_, startYear, endYear, serial) =>`BJC${serial}/${startYear.slice(-2)}-${endYear.slice(-2)}`) : ''}
             </span>
           </td>
 
