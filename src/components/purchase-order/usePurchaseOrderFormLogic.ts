@@ -374,6 +374,7 @@ export function usePurchaseOrderFormLogic({
 
     if (qDetailsToProcess.length > 0) {
       const sortedDetails = [...qDetailsToProcess].sort((a: any, b: any) => compareQualities(a.quality || '', b.quality || ''));
+      const sortedDetails = qDetailsToProcess;
       mappedItems = sortedDetails.map((item: any, index: number) => {
         const matchingGrade = gradeList.find(g => {
           const clean = (s: string) => (s || '').trim().replace(/\.$/, '').toUpperCase();
