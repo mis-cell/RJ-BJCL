@@ -107,7 +107,7 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
 
   return {
     slipTitle: po?.is_ptf ? 'PTF COMPILER SLIP' : 'PURCHASE ORDER SLIP',
-    poNo: String(po?.no || ''),
+    poNo: String(po?.no? po.no.replace(/^BJCL\/(\d{4})-(\d{4})\/(\d+)$/,(_, startYear, endYear, serial) =>`BJC${serial}/${startYear.slice(-2)}-${endYear.slice(-2)}`): ''),
     ptfNo: String(po?.ptf_no || ''),
     poDateDisplay: formatSaudaDateDdMmYyyy(po?.date),
     broker: String(po?.broker || ''),
