@@ -91,18 +91,18 @@ const prepareSaudaSlipData = (po: any): SaudaSlipData => {
     if (!str) return '';
     const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (isoMatch) {
-      return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+      return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
     }
     const slashMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     if (slashMatch) {
-      return `${slashMatch[1]}-${slashMatch[2]}-${slashMatch[3]}`;
+      return `${slashMatch[1]}/${slashMatch[2]}/${slashMatch[3]}`;
     }
     const d = new Date(str);
     if (isNaN(d.getTime())) return str;
     const dd = String(d.getDate()).padStart(2, '0');
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const yyyy = d.getFullYear();
-    return `${dd}-${mm}-${yyyy}`;
+    return `${dd}/${mm}/${yyyy}`;
   };
 
   return {
@@ -202,12 +202,12 @@ export const generateSaudaCheckPointPdf = (po: any): jsPDF => {
     doc.setLineDashPattern([], 0);
   };
 
-  drawDottedRow('P.O. NO:', s.poNo, INNER_L, INNER_L + 75, y, 22);
+  drawDottedRow('ORDER NO:', s.poNo, INNER_L, INNER_L + 75, y, 22);
   if (s.ptfNo) {
     drawDottedRow('PTF NO:', s.ptfNo, INNER_L + 105, INNER_R, y, 20);
   }
   y += 5.5;
-  drawDottedRow('P.O. DATE:', s.poDateDisplay, INNER_L, INNER_L + 75, y, 22);
+  drawDottedRow('DATE:', s.poDateDisplay, INNER_L, INNER_L + 75, y, 22);
   y += 4.5;
 
   // Top border of Party block
@@ -482,7 +482,16 @@ export const generatePoPdf = (po: any): jsPDF => {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   
-  const poDisplayNo = po.is_ptf ? po.ptf_no : po.no || 'BJCL-MANUAL';
+  //const poDisplayNo = po.is_ptf ? po.ptf_no : po.no || 'BJCL-MANUAL';
+  const poDisplayNo = po.is_ptf
+  ? po.ptf_no
+  : po.no
+    ? po.no.replace(
+        /^BJCL\/(\d{4})-(\d{4})\/(\d+)$/,
+        (_, startYear, endYear, serial) =>
+          `BJC${serial}/${startYear.slice(-2)}-${endYear.slice(-2)}`
+      )
+    : 'BJCL-MANUAL';
   
   // Format Date Helper
   const formatDateStr = (dateStr: string) => {
