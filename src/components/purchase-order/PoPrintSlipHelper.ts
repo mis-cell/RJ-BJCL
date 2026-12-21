@@ -41,11 +41,11 @@ const formatDateDdMmYyyy = (val: any): string => {
   if (!str) return '';
   const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (isoMatch) {
-    return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
   }
   const slashMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (slashMatch) {
-    return `${slashMatch[1]}-${slashMatch[2]}-${slashMatch[3]}`;
+    return `${slashMatch[1]}/${slashMatch[2]}/${slashMatch[3]}`;
   }
   const d = new Date(str);
   if (isNaN(d.getTime())) return str;
@@ -283,7 +283,7 @@ export const generatePoHtmlEmail = (po: any): string => {
 
         <tr>
           <td>
-            <strong>P.O. DATE:</strong>
+            <strong>DATE:</strong>
             <span style="border-bottom: 1px dotted #000; display: inline-block; width: 150px;">
               &nbsp;${formatDateDdMmYyyy(po.date)}
             </span>
