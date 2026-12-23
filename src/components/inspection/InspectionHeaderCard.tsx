@@ -247,11 +247,10 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-extrabold text-slate-700">P.O. Date1</label>
+          <label className="text-xs font-extrabold text-slate-700">P.O. Date</label>
           <input
             type="date"
             value={headerForm.po_date || ""}
-            readOnly
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none"
             title="P.O. Date is loaded automatically from Sauda Check Point"
           />
