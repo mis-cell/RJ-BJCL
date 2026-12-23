@@ -247,7 +247,7 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-extrabold text-slate-700">P.O. Date</label>
+          <label className="text-xs font-extrabold text-slate-700">P.O. Date1</label>
           <input
             type="date"
             value={headerForm.po_date || ""}

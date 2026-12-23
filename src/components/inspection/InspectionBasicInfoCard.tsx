@@ -112,6 +112,7 @@ export const InspectionBasicInfoCard: React.FC<InspectionBasicInfoCardProps> = (
               type="date"
               name="po_date"
               value={masterData.po_date || ''}
+              readOnly
               className="flex-1 h-8 rounded border border-slate-300 px-2.5 font-medium bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none"
               title="P.O. Date is loaded automatically from Sauda Check Point"
             />
