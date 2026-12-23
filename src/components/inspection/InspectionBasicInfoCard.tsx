@@ -105,14 +105,13 @@ export const InspectionBasicInfoCard: React.FC<InspectionBasicInfoCardProps> = (
             />
           </div>
           <div className="flex items-center gap-2">
-            <label className="w-24 font-semibold text-slate-700">P.O Date <span className="text-red-500">*</span></label>
+            <label className="w-24 font-semibold text-slate-700">P.O Date2 <span className="text-red-500">*</span></label>
             <input
               id="po_date_field"
               aria-label="po date"
               type="date"
               name="po_date"
               value={masterData.po_date || ''}
-              readOnly
               className="flex-1 h-8 rounded border border-slate-300 px-2.5 font-medium bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none"
               title="P.O. Date is loaded automatically from Sauda Check Point"
             />
