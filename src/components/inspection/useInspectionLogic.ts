@@ -139,7 +139,7 @@ export function useInspectionLogic() {
     arrival_no: "",
     arrival_date: new Date().toISOString().split("T")[0],
     po_no: "",
-    po_date: new Date().toISOString().split("T")[0],
+    po_date: "",
     broker_name: "",
     supplier_name: "",
     actual_moisture: 0,
