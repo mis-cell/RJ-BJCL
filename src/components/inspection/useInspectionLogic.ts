@@ -1414,6 +1414,11 @@ export function useInspectionLogic() {
       } else if (field === 'arrival_date') {
         next.mr_date = value;
       }
+
+      if (field === 'po_date') {
+        next.po_date = value;
+      }
+
       if (field === 'actual_moisture' || field === 'arrival_date' || field === 'mr_date' || field === 'arrival_area') {
         const autoClaim = calculateClaimMoisture(
           Number(next.actual_moisture) || 0,

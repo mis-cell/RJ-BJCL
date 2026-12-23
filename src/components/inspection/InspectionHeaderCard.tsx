@@ -247,6 +247,16 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
         </div>
 
         <div className="flex flex-col gap-1">
+          <label className="text-xs font-extrabold text-slate-700">P.O. Date1 <span className="text-rose-600 font-black text-sm">*</span></label>
+          <input
+            type="date"
+            value={headerForm.po_date || ""}
+            onChange={(e) => onHeaderChange("po_date", e.target.value)}
+            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold bg-white text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
+          />
+        </div>
+
+        {/* <div className="flex flex-col gap-1">
           <label className="text-xs font-extrabold text-slate-700">P.O. Date</label>
           <input
             type="date"
@@ -255,7 +265,7 @@ export const InspectionHeaderCard: React.FC<InspectionHeaderCardProps> = ({
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none"
             title="P.O. Date is loaded automatically from Sauda Check Point"
           />
-        </div>
+        </div> */}
 
         <div className="flex flex-col gap-1 sm:col-span-2 md:col-span-4">
           <label className="text-xs font-extrabold text-slate-700">Broker Name <span className="text-rose-600 font-black text-sm">*</span></label>
