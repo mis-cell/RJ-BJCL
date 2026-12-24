@@ -409,6 +409,7 @@ export function useInspectionLogic() {
       let faList: any[] = [];
       const dbDeductionsMap = new Map<string, DeductionRow[]>();
       const grnByMrMap = new Map<string, string>();
+      const tmrApmcMap = new Map<string, number>();
 
       if (supabase) {
         try {
@@ -433,8 +434,20 @@ export function useInspectionLogic() {
             queries.push(withTimeout(Promise.resolve(supabase.from("deduction_master").select("*").order("deduction", { ascending: true })), 30000).catch(() => ({ data: null })));
             queries.push(withTimeout(Promise.resolve(supabase.from("moisture_logic").select("*")), 30000).catch(() => ({ data: null })));
             queries.push(withTimeout(Promise.resolve(supabase.from("mill_issue_master").select("issue_no, issue_type, requisition_no, created_at").order("created_at", { ascending: false })), 30000).catch(() => ({ data: null })));
+            queries.push(withTimeout(Promise.resolve(supabase.from("temporary_material_received").select("temporary_arrival_no, amad_no, mr_no, arrival_no, apmc_fees")), 30000).catch(() => ({ data: null })));
 
-          const [miRes, mimRes, faRes, dedPrimaryRes, dedFallbackRes, dMasterRes, moistRes, issueMasterRes] = await Promise.all(queries);
+          const [miRes, mimRes, faRes, dedPrimaryRes, dedFallbackRes, dMasterRes, moistRes, issueMasterRes, tmrApmcRes] = await Promise.all(queries);
+
+          if (tmrApmcRes?.data && Array.isArray(tmrApmcRes.data)) {
+            tmrApmcRes.data.forEach((tmr: any) => {
+              const fee = Number(tmr.apmc_fees || 0);
+              if (fee <= 0) return;
+              [tmr.temporary_arrival_no, tmr.amad_no, tmr.arrival_no, tmr.mr_no].forEach((val: any) => {
+                const k = String(val || "").replace(/^#+/, "").trim().toUpperCase();
+                if (k && !tmrApmcMap.has(k)) tmrApmcMap.set(k, fee);
+              });
+            });
+          }
 
           if (issueMasterRes?.data && Array.isArray(issueMasterRes.data)) {
             issueMasterRes.data.forEach((iss: any) => {
@@ -702,6 +715,22 @@ export function useInspectionLogic() {
         const grnNo = (mrK && grnByMrMap.get(mrK)) || (arrK && grnByMrMap.get(arrK)) || "";
         if (grnNo) {
           (rec as any).godown_receipt_no = grnNo;
+        }
+
+        if (!(Number((rec as any).arival_apmc_fees) > 0)) {
+          const faFee = Number(matchedFa?.apmc_fees ?? matchedFa?.arival_apmc_fees ?? 0);
+          const vlookupKey = normKey(vlookupArrivalNo);
+          const tempKey = normKey((rec as any).temporary_arrival_no);
+          const tmrFee =
+            (vlookupKey && tmrApmcMap.get(vlookupKey)) ||
+            (tempKey && tmrApmcMap.get(tempKey)) ||
+            (arrK && tmrApmcMap.get(arrK)) ||
+            (mrK && tmrApmcMap.get(mrK)) ||
+            0;
+          const resolvedApmc = faFee > 0 ? faFee : tmrFee;
+          if (resolvedApmc > 0) {
+            (rec as any).arival_apmc_fees = resolvedApmc;
+          }
         }
 
         return rec;
