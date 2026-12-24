@@ -348,12 +348,14 @@ export const PurchaseOrderFormHeader: React.FC<PurchaseOrderFormHeaderProps> = (
                         type="button"
                         onClick={(e) => { 
                           e.preventDefault(); 
-                          setCalcData({
+                          if (formData.no) {
+                            setCalcData({
                               total_lorries: formData.total_no_of_lorries || '1',
                               units_per_lorry: formData.units_per_lorry || '',
                               total_units: formData.total_units || '',
                               weight_per_lorry: formData.weight_per_lorry || '29.500'
-                           } as any);
+                            } as any);
+                          }
                           setIsCalcOpen(true); 
                         }} 
                         className="bg-slate-200 border border-slate-400 px-3 py-0.5 hover:bg-slate-300 ml-2 shadow-xs font-bold text-black cursor-pointer active:bg-slate-400"

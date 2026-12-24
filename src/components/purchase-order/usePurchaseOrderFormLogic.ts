@@ -130,10 +130,10 @@ export function usePurchaseOrderFormLogic({
   });
 
   const [calcData, setCalcData] = useState<PoCalcData>({
-    total_lorries: '1',
-    units_per_lorry: '200',
-    total_units: '200',
-    weight_per_lorry: '29.500'
+    total_lorries: '',
+    units_per_lorry: '',
+    total_units: '',
+    weight_per_lorry: ''
   });
 
   const lookupSattaBaseRate = (sDateStr: string, bases: any[] = sattaBaseRates) => {
@@ -739,6 +739,12 @@ export function usePurchaseOrderFormLogic({
           premium_category: ''
         }
       ]
+    });
+    setCalcData({
+      total_lorries: '',
+      units_per_lorry: '',
+      total_units: '',
+      weight_per_lorry: ''
     });
     setSelectedItemSrl(1);
     setViewMode('form');

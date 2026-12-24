@@ -555,6 +555,40 @@ export function FinalArrivalEntryHeader({
           </select>
         </div>
       </div>
+
+      {/* ROW 5: Lorry Returned (matching Temporary Arrival) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
+        <div className="sm:col-span-2 lg:col-span-3">
+          <label htmlFor="final_lorry_returned" className="block text-[11px] font-bold text-slate-700 mb-1">
+            Lorry Returned
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              id="final_lorry_returned"
+              aria-label="Lorry Returned"
+              name="lorry_returned"
+              value={formData.lorry_returned || 'No'}
+              onChange={(e) => handleInputChange('lorry_returned', e.target.value)}
+              className="w-full h-8 bg-white border border-slate-300 rounded px-2 outline-none text-xs font-semibold focus:border-[#D94B5A]"
+            >
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+
+            <select
+              id="final_lorry_returned_other_mill"
+              aria-label="lorry returned other mill"
+              name="lorry_returned_other_mill"
+              value={formData.lorry_returned_other_mill || 'No'}
+              onChange={(e) => handleInputChange('lorry_returned_other_mill', e.target.value)}
+              className="w-full h-8 bg-white border border-slate-300 rounded px-2 outline-none text-xs font-semibold focus:border-[#D94B5A]"
+            >
+              <option value="No">Ret. Other Mill : No</option>
+              <option value="Yes">Ret. Other Mill : Yes</option>
+            </select>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

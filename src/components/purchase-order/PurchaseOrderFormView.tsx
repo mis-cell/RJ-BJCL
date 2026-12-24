@@ -159,6 +159,7 @@ export const PurchaseOrderFormView: React.FC<PurchaseOrderFormViewProps> = ({
             calcData={calcData}
             setCalcData={setCalcData}
             isPtf={formData.is_ptf}
+            isNewEntry={!formData.no}
             purchaseUnitName={formData.purchase_unit_name}
             weightUnitKgs={formData.weight_unit_kgs}
             unitList={unitList}

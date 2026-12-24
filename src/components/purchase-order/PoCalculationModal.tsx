@@ -16,6 +16,7 @@ export interface PoCalculationModalProps {
   calcData: PoCalcData;
   setCalcData: React.Dispatch<React.SetStateAction<PoCalcData>>;
   isPtf: boolean;
+  isNewEntry?: boolean;
   purchaseUnitName: string;
   unitList?: string[];
   weightUnitKgs?: string;
@@ -46,6 +47,7 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
   calcData,
   setCalcData,
   isPtf,
+  isNewEntry = false,
   purchaseUnitName,
   unitList = ['BALES', 'DRUMS', 'LOOSE', 'P. BALES', 'H. BALES'],
   weightUnitKgs = '147.5',
@@ -53,17 +55,35 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
+  const isCalcDataEmpty = (data: PoCalcData) =>
+    !String(data.total_lorries || '').trim() &&
+    !String(data.units_per_lorry || '').trim() &&
+    !String(data.total_units || '').trim() &&
+    !String(data.weight_per_lorry || '').trim();
+
+  const initialBlank = isNewEntry && isCalcDataEmpty(calcData);
+
   // Local state for interactive, responsive calculations
-  const [localUnitType, setLocalUnitType] = useState<string>(purchaseUnitName || 'BALES');
-  const [localWeightUnitKgs, setLocalWeightUnitKgs] = useState<string>(weightUnitKgs || '147.5');
-  const [localLorries, setLocalLorries] = useState<string>(calcData.total_lorries || '1');
-  const [localWeight, setLocalWeight] = useState<string>(calcData.weight_per_lorry || '29.500');
-  const [localTotalUnits, setLocalTotalUnits] = useState<string>(calcData.total_units || '');
-  const [localUnitsPerLorry, setLocalUnitsPerLorry] = useState<string>(calcData.units_per_lorry || '');
+  const [localUnitType, setLocalUnitType] = useState<string>(initialBlank ? '' : (purchaseUnitName || 'BALES'));
+  const [localWeightUnitKgs, setLocalWeightUnitKgs] = useState<string>(initialBlank ? '' : (weightUnitKgs || '147.5'));
+  const [localLorries, setLocalLorries] = useState<string>(initialBlank ? '' : (calcData.total_lorries || '1'));
+  const [localWeight, setLocalWeight] = useState<string>(initialBlank ? '' : (calcData.weight_per_lorry || '29.500'));
+  const [localTotalUnits, setLocalTotalUnits] = useState<string>(initialBlank ? '' : (calcData.total_units || ''));
+  const [localUnitsPerLorry, setLocalUnitsPerLorry] = useState<string>(initialBlank ? '' : (calcData.units_per_lorry || ''));
 
   // Keep local state in sync when modal opens
   useEffect(() => {
     if (isOpen) {
+      if (isNewEntry && isCalcDataEmpty(calcData)) {
+        setLocalUnitType('');
+        setLocalWeightUnitKgs('');
+        setLocalLorries('');
+        setLocalWeight('');
+        setLocalTotalUnits('');
+        setLocalUnitsPerLorry('');
+        return;
+      }
+
       const uType = purchaseUnitName || 'BALES';
       const norm = normalizeUnitType(uType);
       setLocalUnitType(uType);
@@ -88,7 +108,7 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
 
       recomputeUnits(lorriesStr, wtStr, uType, initialWtUnit, calcData.total_units, calcData.units_per_lorry);
     }
-  }, [isOpen, purchaseUnitName, weightUnitKgs]);
+  }, [isOpen]);
 
   const formatNumber = (num: number): string => {
     if (isNaN(num) || !isFinite(num) || num <= 0) return '';
@@ -111,6 +131,14 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
     existingUnitsPerLorry?: string
   ) => {
     if (isPtf) return;
+    if (!unitTypeVal || !unitTypeVal.trim()) {
+      setCalcData(prev => ({
+        ...prev,
+        total_lorries: lorriesVal,
+        weight_per_lorry: weightVal
+      }));
+      return;
+    }
     const norm = normalizeUnitType(unitTypeVal);
     const lorries = Math.max(1, parseFloat(lorriesVal) || 1);
     const rawWeight = parseFloat(weightVal) || 0;
@@ -184,6 +212,14 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
       return;
     }
 
+    if (!localUnitType || !localUnitType.trim()) {
+      setCalcData(prev => ({
+        ...prev,
+        total_lorries: val
+      }));
+      return;
+    }
+
     const lorries = Math.max(1, parseFloat(val) || 1);
     const norm = normalizeUnitType(localUnitType);
 
@@ -211,6 +247,17 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
 
   const handleUnitTypeChange = (newUnitName: string) => {
     setLocalUnitType(newUnitName);
+    if (!newUnitName || !newUnitName.trim()) {
+      setLocalWeightUnitKgs('');
+      setLocalTotalUnits('');
+      setLocalUnitsPerLorry('');
+      setCalcData(prev => ({
+        ...prev,
+        total_units: '',
+        units_per_lorry: ''
+      }));
+      return;
+    }
     const norm = normalizeUnitType(newUnitName);
 
     let newWeightUnit = '';
@@ -249,7 +296,7 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
 
   const handleUnitsPerLorryChange = (val: string) => {
     setLocalUnitsPerLorry(val);
-    if (isPtf) {
+    if (isPtf || !localUnitType || !localUnitType.trim()) {
       setCalcData(prev => ({
         ...prev,
         units_per_lorry: val
@@ -282,7 +329,7 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
 
   const handleTotalUnitsChange = (val: string) => {
     setLocalTotalUnits(val);
-    if (isPtf) {
+    if (isPtf || !localUnitType || !localUnitType.trim()) {
       setCalcData(prev => ({
         ...prev,
         total_units: val
@@ -314,17 +361,21 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
   };
 
   const handleApplyClick = () => {
-    const norm = normalizeUnitType(localUnitType);
-    const isNonUnit = (norm === 'LOOSE' || norm === 'P. BALES' || norm === 'H. BALES') && !isPtf;
-    const rawWeight = parseFloat(localWeight) || 0;
-    const wtPerLorryFormatted = rawWeight >= 100 ? (rawWeight / 1000).toFixed(3) : rawWeight.toFixed(3);
+    const hasUnit = Boolean(localUnitType && localUnitType.trim());
+    const norm = hasUnit ? normalizeUnitType(localUnitType) : null;
+    const isNonUnit = hasUnit && (norm === 'LOOSE' || norm === 'P. BALES' || norm === 'H. BALES') && !isPtf;
+    const rawWeight = parseFloat(localWeight);
+    const hasWeight = !isNaN(rawWeight) && rawWeight > 0;
+    const wtPerLorryFormatted = hasWeight
+      ? (rawWeight >= 100 ? (rawWeight / 1000).toFixed(3) : rawWeight.toFixed(3))
+      : '';
 
     const appliedPayload = {
-      total_lorries: localLorries || '1',
+      total_lorries: localLorries.trim() || (hasWeight ? '1' : ''),
       units_per_lorry: isNonUnit ? '' : localUnitsPerLorry,
       total_units: isNonUnit ? '' : localTotalUnits,
       weight_per_lorry: wtPerLorryFormatted,
-      purchase_unit_name: localUnitType,
+      purchase_unit_name: hasUnit ? localUnitType : '',
       weight_unit_kgs: norm === 'BALES' ? '147.5' : (norm === 'DRUMS' ? (localWeightUnitKgs || '50') : '')
     };
 
@@ -338,8 +389,9 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
     onApply(appliedPayload);
   };
 
-  const norm = normalizeUnitType(localUnitType);
-  const isNonUnit = (norm === 'LOOSE' || norm === 'P. BALES' || norm === 'H. BALES') && !isPtf;
+  const hasUnitType = Boolean(localUnitType && localUnitType.trim());
+  const norm = hasUnitType ? normalizeUnitType(localUnitType) : null;
+  const isNonUnit = hasUnitType && (norm === 'LOOSE' || norm === 'P. BALES' || norm === 'H. BALES') && !isPtf;
   const unitWeightForFormula = norm === 'DRUMS' ? (parseFloat(localWeightUnitKgs) || 50) : 147.5;
   const rawNumWeight = parseFloat(localWeight) || 0;
   const displayKgWeight = rawNumWeight < 100 ? rawNumWeight * 1000 : rawNumWeight;
@@ -400,12 +452,13 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
                 onChange={(e) => handleUnitTypeChange(e.target.value)}
                 className="w-28 bg-white border border-gray-500 px-1.5 py-0.5 font-bold text-black cursor-pointer text-[11px] outline-none"
               >
+                <option value="">-- Select --</option>
                 {Array.from(new Set([...unitList, 'BALES', 'DRUMS', 'LOOSE', 'P. BALES', 'H. BALES'])).map((u) => (
                   <option key={u} value={u}>{u}</option>
                 ))}
               </select>
 
-              {norm === 'DRUMS' ? (
+              {!hasUnitType ? null : norm === 'DRUMS' ? (
                 <div className="flex items-center gap-1" title="Weight per Drum in Kgs (default 50)">
                   <span className="text-[10px] text-gray-700 font-bold">Wt/Unit:</span>
                   <input
@@ -440,7 +493,7 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
               disabled={isNonUnit}
               value={isNonUnit ? '' : localUnitsPerLorry}
               onChange={(e) => handleUnitsPerLorryChange(e.target.value)}
-              placeholder={isNonUnit ? '—' : '0'}
+              placeholder={isNonUnit ? '—' : ''}
               className={`w-28 border px-1.5 py-0.5 font-mono font-extrabold text-right shadow-inner outline-none ${
                 isNonUnit 
                   ? 'bg-gray-200 text-gray-400 border-gray-300 cursor-not-allowed' 
@@ -460,7 +513,7 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
               disabled={isNonUnit}
               value={isNonUnit ? '' : localTotalUnits}
               onChange={(e) => handleTotalUnitsChange(e.target.value)}
-              placeholder={isNonUnit ? '—' : '0'}
+              placeholder={isNonUnit ? '—' : ''}
               className={`w-28 border px-1.5 py-0.5 font-mono font-extrabold text-right shadow-inner outline-none ${
                 isNonUnit 
                   ? 'bg-gray-200 text-gray-400 border-gray-300 cursor-not-allowed' 
@@ -489,7 +542,9 @@ export const PoCalculationModal: React.FC<PoCalculationModalProps> = ({
 
           {/* Calculation Live Formula Preview */}
           <div className="bg-blue-50/90 border border-blue-200 p-2 rounded-none text-[10.5px] text-blue-950 font-mono">
-            {isNonUnit ? (
+            {!hasUnitType ? (
+              <span className="text-gray-500 font-sans">Select Unit Type and enter Weight in Metric Ton (M.Ton) to calculate contract units.</span>
+            ) : isNonUnit ? (
               <span className="font-sans text-gray-600 italic">
                 Unit Type <strong>{localUnitType}</strong> does not calculate unit quantities (remains blank). Total Contract = {((rawNumWeight >= 100 ? rawNumWeight / 1000 : rawNumWeight) * lorriesNum).toFixed(3)} MT.
               </span>
