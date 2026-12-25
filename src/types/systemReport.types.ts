@@ -121,6 +121,8 @@ export interface ReportTransactionLine {
   mrCount?: number;
   detailAgencies?: string[];
   items?: PoItemLine[];
+  isClosed?: boolean;
+  poBRate?: number;
 }
 
 export interface ReportFilterCriteria {

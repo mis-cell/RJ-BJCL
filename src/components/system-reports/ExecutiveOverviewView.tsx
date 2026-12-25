@@ -200,7 +200,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
 
   // Row 7 Action Required Counts
   const actionPending = useMemo(() => {
-    const pendingArrivalTxns = txns.filter(t => t.pendingWeightMT > 0.01);
+    const pendingArrivalTxns = txns.filter(t => t.pendingWeightMT > 0.01 && !t.isClosed && t.saudaStatus !== 'COMPLETED');
     const pendingInspMrs = finalMrs.filter(f => !f.hasMillInspection);
     const unpaidAdvMrs = advanceMrs.filter(a => a.pendingAdvanceAmt > 1);
     const unpaidPayVouchers = payOps.filter(p => p.payableAmount - p.paidAmount > 1);
@@ -295,7 +295,8 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           type: 'transactions',
           title: 'OUTSTANDING QUANTITY — PENDING PO BALANCES',
           reportingPeriod: reportingPeriodLabel,
-          records: actionPending.pendingArrivalTxns
+          records: actionPending.pendingArrivalTxns,
+          viewMode: 'pending_po'
         })
     },
     {
@@ -459,7 +460,8 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
           type: 'transactions',
           title: 'PENDING ARRIVAL — OPEN PO BALANCES',
           reportingPeriod: reportingPeriodLabel,
-          records: actionPending.pendingArrivalTxns
+          records: actionPending.pendingArrivalTxns,
+          viewMode: 'pending_po'
         })
     },
     {

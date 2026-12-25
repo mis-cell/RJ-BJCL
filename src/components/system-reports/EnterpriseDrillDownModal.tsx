@@ -139,6 +139,7 @@ export type DrillDownNode =
       reportingPeriod?: string;
       records: ReportTransactionLine[];
       badgeLabel?: string;
+      viewMode?: 'default' | 'pending_po';
     }
   | {
       type: 'po_detail';
@@ -1391,9 +1392,58 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     }
 
     // 17. DEFAULT: TRANSACTIONS (PO / SAUDA REGISTER)
-    const txns = filterBySubSelects(current.type === 'transactions' ? current.records : []);
-    const { supps, grades } = collectOptions(current.type === 'transactions' ? current.records : []);
+    const isPendingPoView = current.type === 'transactions' && current.viewMode === 'pending_po';
+    const rawTxnRecords =
+      current.type === 'transactions'
+        ? (isPendingPoView
+            ? current.records.filter(t => !t.isClosed && t.saudaStatus !== 'COMPLETED')
+            : current.records)
+        : [];
+    const txns = filterBySubSelects(rawTxnRecords);
+    const { supps, grades } = collectOptions(rawTxnRecords);
     const totalMt = txns.reduce((s, t) => s + t.quantityMT, 0);
+
+    if (isPendingPoView) {
+      let bRateWt = 0;
+      let bRateSum = 0;
+      txns.forEach(t => {
+        const br = Number(t.poBRate || 0);
+        if (br > 0 && t.quantityMT > 0) {
+          bRateWt += t.quantityMT;
+          bRateSum += br * t.quantityMT;
+        }
+      });
+      const avgBRate = bRateWt > 0 ? bRateSum / bRateWt : 0;
+
+      const columns: EnterpriseTableColumn<ReportTransactionLine>[] = [
+        { key: 'sl', label: '#', align: 'center', getValue: (_, i) => i + 1 },
+        { key: 'poNo', label: 'PO No', clickable: true, onClick: r => pushPo(r.poNo), getValue: r => r.poNo },
+        { key: 'date', label: 'PO Date', type: 'date', getValue: r => r.date },
+        { key: 'deliveryDueDate', label: 'Delivery Date', type: 'date', getValue: r => r.deliveryDueDate || '' },
+        { key: 'broker', label: 'Master Broker', getValue: r => r.broker },
+        { key: 'individualBroker', label: 'Individual Broker', getValue: r => r.individualBroker || r.broker },
+        { key: 'supplier', label: 'Supplier', getValue: r => r.supplier },
+        { key: 'area', label: 'Area', getValue: r => r.area },
+        { key: 'agency', label: 'Agency', getValue: r => r.agency },
+        { key: 'grade', label: 'Grade', getValue: r => r.grade },
+        { key: 'quantityMT', label: 'Contract MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
+        { key: 'poBRate', label: 'Rate', type: 'rate', grandTotalValue: avgBRate, getValue: r => Number(r.poBRate || 0) }
+      ];
+
+      return {
+        summaryCards: [
+          { label: 'Open POs', value: formatCount(txns.length) },
+          { label: 'Contract MT', value: `${formatQuantityMT(totalMt)} MT` },
+          { label: 'Weighted B Rate', value: formatRateINR(avgBRate) }
+        ],
+        columns,
+        rows: txns,
+        supplierOptions: supps,
+        gradeOptions: grades,
+        exportFileName: 'pending_open_pos'
+      };
+    }
+
     const totalArr = txns.reduce((s, t) => s + t.arrivedWeightMT, 0);
     const totalPend = txns.reduce((s, t) => s + t.pendingWeightMT, 0);
     const totalVal = txns.reduce((s, t) => s + t.grossPurchaseValue, 0);

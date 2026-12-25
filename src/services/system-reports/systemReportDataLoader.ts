@@ -38,6 +38,7 @@ import {
   ActiveMoistureRule
 } from "./shortExcessCalculator";
 import { createBrokerGroupResolver } from "./brokerGroupResolver";
+import { calculateWeightTolerance } from "../../lib/weightTolerance";
 import { buildArrivalReportMrGroups } from "./arrivalReportService";
 import { buildMoistureReportMrGroups } from "./moistureReportService";
 import { buildArrCumInspReportRows } from "./arrCumInspReportService";
@@ -1866,8 +1867,48 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const isSettled = Boolean(settInfo?.hasSettled);
       const pendingPayable = isSettled ? 0 : Math.max(0, effectiveCost - paidAmount);
 
+      let parsedOpenRemarks = po.open_remarks;
+      if (typeof parsedOpenRemarks === 'string') {
+        try { parsedOpenRemarks = JSON.parse(parsedOpenRemarks); } catch (_e) { parsedOpenRemarks = null; }
+      }
       const poStatusUpper = String(po.status || '').trim().toUpperCase();
-      const isContractClosed = poStatusUpper === 'CLOSED' || poStatusUpper === 'COMPLETED' || (quantityMT > 0 && arrivedWeightMT >= quantityMT * 0.95);
+      const poStatusLower = poStatusUpper.toLowerCase();
+      const isCancelledPo = poStatusLower === 'cancelled' || po.is_cancelled === true;
+      const isExplicitReopened = !isCancelledPo && poStatusLower !== 'closed' && (
+        po.is_reopened === true ||
+        po.reopened === true ||
+        poStatusLower === 'open' ||
+        Boolean(parsedOpenRemarks && typeof parsedOpenRemarks === 'object' && Object.keys(parsedOpenRemarks).length > 0)
+      );
+      const isExplicitClosed = !isExplicitReopened && (
+        po.is_closed === true ||
+        po.sauda_closed === true ||
+        poStatusLower === 'closed'
+      );
+      const contractLorries = Math.max(1, parseInt(String(po.total_lorries || po.total_no_of_lorries || po.no_of_lorries || po.lorries || 1), 10) || 1);
+      const receivedLorrySet = new Set<string>();
+      const mrMapForPo = poMrWeightMap.get(poKeyUpper);
+      if (mrMapForPo) mrMapForPo.forEach((_w, mk) => { if (mk) receivedLorrySet.add(mk); });
+      if (saudaKeyUpper && saudaKeyUpper !== poKeyUpper) {
+        const mrMapForSauda = poMrWeightMap.get(saudaKeyUpper);
+        if (mrMapForSauda) mrMapForSauda.forEach((_w, mk) => { if (mk) receivedLorrySet.add(mk); });
+      }
+      const isLorryClosed = contractLorries > 0 && receivedLorrySet.size >= contractLorries;
+      const isSaudaClosed = !isExplicitReopened && (isExplicitClosed || isLorryClosed);
+      const isWeightToleranceCompleted = !isExplicitReopened && calculateWeightTolerance(
+        quantityMT,
+        arrivedWeightMT,
+        po.purchase_unit_name || po.unit_type || po.unit || 'BALES'
+      ).isCompleted;
+      const isContractClosed = !isExplicitReopened && (
+        isSaudaClosed ||
+        isWeightToleranceCompleted ||
+        poStatusUpper === 'CLOSED' ||
+        poStatusUpper === 'COMPLETED' ||
+        poStatusUpper === 'SETTLED' ||
+        (quantityMT > 0 && arrivedWeightMT >= quantityMT * 0.95)
+      );
+      const poBRate = Number(po.b_rate || 0);
 
       const deliveryToDate = po.delivery_to;
       let deliveryDelayDays = 0;
@@ -1975,7 +2016,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         hasFinalArrival: Boolean(isPresentInMillInspection || finalArrivalSet.has(poKeyUpper) || finalArrivalSet.has(saudaKeyUpper)),
         hasInspection: isPresentInMillInspection,
         detailAgencies,
-        items
+        items,
+        isClosed: isContractClosed,
+        poBRate
       });
     });
 
