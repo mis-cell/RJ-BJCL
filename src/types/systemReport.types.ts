@@ -123,6 +123,8 @@ export interface ReportTransactionLine {
   items?: PoItemLine[];
   isClosed?: boolean;
   poBRate?: number;
+  contractLorries?: number;
+  receivedLorries?: number;
 }
 
 export interface ReportFilterCriteria {

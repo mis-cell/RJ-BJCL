@@ -1893,7 +1893,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         const mrMapForSauda = poMrWeightMap.get(saudaKeyUpper);
         if (mrMapForSauda) mrMapForSauda.forEach((_w, mk) => { if (mk) receivedLorrySet.add(mk); });
       }
-      const isLorryClosed = contractLorries > 0 && receivedLorrySet.size >= contractLorries;
+      const receivedLorries = receivedLorrySet.size;
+      const isLorryClosed = contractLorries > 0 && receivedLorries >= contractLorries;
       const isSaudaClosed = !isExplicitReopened && (isExplicitClosed || isLorryClosed);
       const isWeightToleranceCompleted = !isExplicitReopened && calculateWeightTolerance(
         quantityMT,
@@ -2018,7 +2019,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         detailAgencies,
         items,
         isClosed: isContractClosed,
-        poBRate
+        poBRate,
+        contractLorries,
+        receivedLorries
       });
     });
 

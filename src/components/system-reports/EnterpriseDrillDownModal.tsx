@@ -1427,6 +1427,16 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         { key: 'agency', label: 'Agency', getValue: r => r.agency },
         { key: 'grade', label: 'Grade', getValue: r => r.grade },
         { key: 'quantityMT', label: 'Contract MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
+        {
+          key: 'lorryStatus',
+          label: 'Lorry',
+          align: 'center',
+          getValue: r => {
+            const contract = Math.max(1, Number(r.contractLorries || 1));
+            const received = Math.max(0, Number(r.receivedLorries || 0));
+            return received >= contract ? '' : `${received}/${contract}`;
+          }
+        },
         { key: 'poBRate', label: 'Rate', type: 'rate', grandTotalValue: avgBRate, getValue: r => Number(r.poBRate || 0) }
       ];
 
