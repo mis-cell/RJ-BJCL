@@ -286,7 +286,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
     },
     {
       label: 'Outstanding Quantity MT',
-      value: `${formatQuantityMT(kpis.pendingMt)} MT`,
+      value: `${formatQuantityMT(actionPending.pendingArrivalMt)} MT`,
       sub: `${formatCount(actionPending.pendingArrivalTxns.length)} Pending POs`,
       icon: Clock,
       accent: 'text-[#92400E] bg-[#FFF2CC]',
