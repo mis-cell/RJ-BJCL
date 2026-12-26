@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Columns,
@@ -63,6 +63,7 @@ interface EnterpriseDataTableProps<T = any> {
   renderExpandedRow?: (row: T) => React.ReactNode;
   expandedRowKeys?: Set<string>;
   onToggleExpandRow?: (rowKey: string) => void;
+  onViewStateChange?: (state: { sortedRows: T[]; visibleColumns: EnterpriseTableColumn<T>[] }) => void;
 }
 
 export function EnterpriseDataTable<T = any>({
@@ -88,7 +89,8 @@ export function EnterpriseDataTable<T = any>({
   isRowExpandable,
   renderExpandedRow,
   expandedRowKeys: controlledExpandedKeys,
-  onToggleExpandRow
+  onToggleExpandRow,
+  onViewStateChange
 }: EnterpriseDataTableProps<T>) {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<string>(defaultSortKey || '');
@@ -158,6 +160,12 @@ export function EnterpriseDataTable<T = any>({
       return sortDir === 'asc' ? sa.localeCompare(sb) : sb.localeCompare(sa);
     });
   }, [filteredRows, sortKey, sortDir, columns]);
+
+  useEffect(() => {
+    if (onViewStateChange) {
+      onViewStateChange({ sortedRows, visibleColumns });
+    }
+  }, [onViewStateChange, sortedRows, visibleColumns]);
 
   const effectivePageSize = pageSize === 0 ? Math.max(1, sortedRows.length) : pageSize;
   const totalPages = Math.max(1, Math.ceil(sortedRows.length / effectivePageSize));

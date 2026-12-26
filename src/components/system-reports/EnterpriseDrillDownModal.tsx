@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -1530,6 +1530,18 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     };
   }, [current, dataset, financialUnit, perfTab, moistureSubMode, gdSubMode, subSupplierFilter, subGradeFilter]);
 
+  const tableViewRef = useRef<{ sortedRows: any[]; visibleColumns: EnterpriseTableColumn<any>[] } | null>(null);
+  const handleTableViewChange = useCallback(
+    (state: { sortedRows: any[]; visibleColumns: EnterpriseTableColumn<any>[] }) => {
+      tableViewRef.current = state;
+    },
+    []
+  );
+
+  useEffect(() => {
+    tableViewRef.current = null;
+  }, [current, stack.length, perfTab, moistureSubMode, gdSubMode, subSupplierFilter, subGradeFilter]);
+
   if (!current) return null;
 
   const exportMeta = {
@@ -1538,6 +1550,14 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     appliedFilters: appliedFiltersText,
     financialUnit
   };
+
+  const getActiveExportPayload = () => ({
+    cols:
+      tableViewRef.current?.visibleColumns && tableViewRef.current.visibleColumns.length > 0
+        ? tableViewRef.current.visibleColumns
+        : viewModel.columns,
+    rows: tableViewRef.current?.sortedRows ?? viewModel.rows
+  });
 
   return (
     <div
@@ -1583,9 +1603,10 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() =>
-                exportReportToExcel(viewModel.exportFileName, exportMeta, viewModel.columns, viewModel.rows)
-              }
+              onClick={() => {
+                const { cols, rows } = getActiveExportPayload();
+                exportReportToExcel(viewModel.exportFileName, exportMeta, cols, rows);
+              }}
               disabled={viewModel.rows.length === 0}
               className="px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#FFF2CC] text-[#166534] border border-[#86EFAC] text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
             >
@@ -1594,9 +1615,10 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
             </button>
             <button
               type="button"
-              onClick={() =>
-                exportReportToPDF(viewModel.exportFileName, exportMeta, viewModel.columns, viewModel.rows)
-              }
+              onClick={() => {
+                const { cols, rows } = getActiveExportPayload();
+                exportReportToPDF(viewModel.exportFileName, exportMeta, cols, rows);
+              }}
               disabled={viewModel.rows.length === 0}
               className="px-2.5 py-1.5 bg-[#FFF2CC] hover:bg-[#FFE08A] text-[#111111] border border-[#F5B942] text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
             >
@@ -1605,7 +1627,10 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
             </button>
             <button
               type="button"
-              onClick={() => printReportTable(exportMeta, viewModel.columns, viewModel.rows)}
+              onClick={() => {
+                const { cols, rows } = getActiveExportPayload();
+                printReportTable(exportMeta, cols, rows);
+              }}
               disabled={viewModel.rows.length === 0}
               className="px-2.5 py-1.5 bg-[#FFFFFF]/15 hover:bg-[#FFFFFF]/25 text-white border border-white/30 text-xs font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
             >
@@ -1705,6 +1730,7 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
             exportFileName={viewModel.exportFileName}
             exportMeta={exportMeta}
             hideExports
+            onViewStateChange={handleTableViewChange}
             defaultPageSize={50}
             stickyMaxHeight={isFullScreen ? 'calc(100vh - 300px)' : 'calc(90vh - 320px)'}
             toolbarExtra={
