@@ -1283,10 +1283,19 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         if (!clean || CLOSURE_NON_PO_TOKENS.has(clean)) continue;
         keys.add(`R:${raw}`);
         keys.add(`C:${clean}`);
-        const isPtf = raw.includes('PTF');
-        const fyMatch = raw.match(/(20\d{2})[-/](20\d{2})/);
+        const hasTrailingPtfTag = /\s*\(\s*PTF\s*\)\s*$/i.test(raw);
+        const noPtf = raw.replace(/\s*\(\s*PTF\s*\)\s*$/i, '').trim();
+        if (noPtf && noPtf !== raw) {
+          keys.add(`R:${noPtf}`);
+          const cleanNoPtf = cleanClosureToken(noPtf);
+          if (cleanNoPtf && !CLOSURE_NON_PO_TOKENS.has(cleanNoPtf)) {
+            keys.add(`C:${cleanNoPtf}`);
+          }
+        }
+        const isStandalonePtf = !hasTrailingPtfTag && /^PTF[-/\s]/i.test(noPtf);
+        const fyMatch = noPtf.match(/(20\d{2})[-/](20\d{2})/);
         const fyTag = fyMatch ? `${fyMatch[1]}_${fyMatch[2]}` : '';
-        const withoutPrefix = raw
+        const withoutPrefix = noPtf
           .replace(/^BJCL\//i, '')
           .replace(/^BJC\//i, '')
           .replace(/^BJC/i, '')
@@ -1302,7 +1311,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
           .replace(/[^0-9A-Z]/g, '');
         const strippedZeros = withoutYear.replace(/^0+/, '') || '';
         if (strippedZeros && !CLOSURE_NON_PO_TOKENS.has(strippedZeros.toLowerCase())) {
-          const core = isPtf ? `PTF_${strippedZeros}` : strippedZeros;
+          const core = isStandalonePtf ? `PTF_${strippedZeros}` : strippedZeros;
           keys.add(fyTag ? `S:${fyTag}:${core}` : `S:${core}`);
         }
       }

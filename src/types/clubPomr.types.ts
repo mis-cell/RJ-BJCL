@@ -43,8 +43,10 @@ export const cleanAlnum = (val: any) => String(val || '').trim().replace(/[^a-z0
 export const extractCanonicalPoSerial = (raw: any): string => {
   const str = String(raw || '').trim().toUpperCase();
   if (!str || str === 'NO' || str === 'N/A' || str === 'NONE') return '';
-  const isPtf = str.includes('PTF');
-  const withoutPrefix = str
+  const hasTrailingPtfTag = /\s*\(\s*PTF\s*\)\s*$/i.test(str);
+  const withoutTrailingPtf = str.replace(/\s*\(\s*PTF\s*\)\s*$/i, '').trim();
+  const isStandalonePtf = !hasTrailingPtfTag && /^PTF[-/\s]/i.test(withoutTrailingPtf);
+  const withoutPrefix = withoutTrailingPtf
     .replace(/^BJCL\//i, '')
     .replace(/^BJC\//i, '')
     .replace(/^BJC/i, '')
@@ -60,7 +62,7 @@ export const extractCanonicalPoSerial = (raw: any): string => {
     .replace(/[^0-9A-Z]/g, '');
   if (!withoutYear) return '';
   const strippedZeros = withoutYear.replace(/^0+/, '') || '0';
-  return isPtf ? `PTF_${strippedZeros}` : strippedZeros;
+  return isStandalonePtf ? `PTF_${strippedZeros}` : strippedZeros;
 };
 
 export const getPoMatchKeys = (candidates: any[]): string[] => {

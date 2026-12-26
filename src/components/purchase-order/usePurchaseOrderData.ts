@@ -385,8 +385,10 @@ export function usePurchaseOrderData({
         const cached = canonicalSerialCache.get(str);
         if (cached !== undefined) return cached;
 
-        const isPtf = str.includes('PTF');
-        const withoutPrefix = str
+        const hasTrailingPtfTag = /\s*\(\s*PTF\s*\)\s*$/i.test(str);
+        const withoutTrailingPtf = str.replace(/\s*\(\s*PTF\s*\)\s*$/i, '').trim();
+        const isStandalonePtf = !hasTrailingPtfTag && /^PTF[-/\s]/i.test(withoutTrailingPtf);
+        const withoutPrefix = withoutTrailingPtf
           .replace(/^BJCL\//i, '')
           .replace(/^BJC\//i, '')
           .replace(/^BJC/i, '')
@@ -405,7 +407,7 @@ export function usePurchaseOrderData({
           return '';
         }
         const strippedZeros = withoutYear.replace(/^0+/, '') || '0';
-        const res = isPtf ? `PTF_${strippedZeros}` : strippedZeros;
+        const res = isStandalonePtf ? `PTF_${strippedZeros}` : strippedZeros;
         canonicalSerialCache.set(str, res);
         return res;
       };
@@ -419,6 +421,14 @@ export function usePurchaseOrderData({
           if (NON_PO_TOKENS.has(clean)) continue;
           keys.push(`R:${raw}`);
           if (clean) keys.push(`C:${clean}`);
+          const noPtf = raw.replace(/\s*\(\s*PTF\s*\)\s*$/i, '').trim();
+          if (noPtf && noPtf !== raw) {
+            keys.push(`R:${noPtf}`);
+            const cleanNoPtf = cleanVal(noPtf);
+            if (cleanNoPtf && !NON_PO_TOKENS.has(cleanNoPtf)) {
+              keys.push(`C:${cleanNoPtf}`);
+            }
+          }
           const serial = extractCanonicalPoSerial(raw);
           if (serial && !NON_PO_TOKENS.has(serial.toLowerCase())) {
             keys.push(`S:${serial}`);
