@@ -126,6 +126,14 @@ export function canonicalMrKeyForClosure(rawMr: any): string {
  * or its detail rows. Never falls back to gross weight, challan gross weight,
  * estimated lorry weight, or dispatch quantity.
  */
+function firstPositiveMt(...candidates: any[]): number {
+  for (const raw of candidates) {
+    const mt = toMtSafeForClosure(raw);
+    if (mt > 0) return mt;
+  }
+  return 0;
+}
+
 export function extractInspectionNetWeightMt(insp: any, detailRows: any[] = []): number {
   if (!insp && (!detailRows || detailRows.length === 0)) return 0;
 
@@ -153,12 +161,11 @@ export function extractInspectionNetWeightMt(insp: any, detailRows: any[] = []):
         const itMk = canonicalMrKeyForClosure(it.mr_no);
         if (itMk && itMk !== targetMrKey) return;
       }
-      const netVal = toMtSafeForClosure(
-        it.final_receipt_wt ??
-        it.reduced_weight ??
-        it.netto_pnto ??
-        it.net_weight ??
-        0
+      const netVal = firstPositiveMt(
+        it.final_receipt_wt,
+        it.reduced_weight,
+        it.netto_pnto,
+        it.net_weight
       );
       if (netVal <= 0) return;
       const srlKey =
@@ -173,13 +180,12 @@ export function extractInspectionNetWeightMt(insp: any, detailRows: any[] = []):
   }
 
   return roundMt3(
-    toMtSafeForClosure(
-      insp?.final_receipt_wt ??
-      insp?.total_final_receipt_wt ??
-      insp?.reduced_weight ??
-      insp?.weight_reduced ??
-      insp?.net_weight ??
-      0
+    firstPositiveMt(
+      insp?.final_receipt_wt,
+      insp?.total_final_receipt_wt,
+      insp?.reduced_weight,
+      insp?.weight_reduced,
+      insp?.net_weight
     )
   );
 }
@@ -207,14 +213,13 @@ export function extractFinalArrivalNetWeightMt(fa: any): number {
 export function extractSettlementNetWeightMt(s: any): number {
   if (!s) return 0;
   return roundMt3(
-    toMtSafeForClosure(
-      s.final_weight ??
-      s.final_weight_mt ??
-      s.settled_weight ??
-      s.net_weight ??
-      s.weight_mt ??
-      (Number(s.total_weight_qtl) > 0 ? Number(s.total_weight_qtl) / 10 : 0) ??
-      0
+    firstPositiveMt(
+      s.final_weight,
+      s.final_weight_mt,
+      s.settled_weight,
+      s.net_weight,
+      s.weight_mt,
+      Number(s.total_weight_qtl) > 0 ? Number(s.total_weight_qtl) / 10 : 0
     )
   );
 }
@@ -345,7 +350,6 @@ export function extractPoClosureFlags(po: any): {
     statusLower !== 'closed' &&
     (po?.is_reopened === true ||
       po?.reopened === true ||
-      statusLower === 'open' ||
       Boolean(parsedOpenRemarks));
 
   const isManuallyClosed =

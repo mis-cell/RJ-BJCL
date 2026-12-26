@@ -468,7 +468,6 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
         const isExplicitReopened = !isCancelled && statusLower !== 'closed' && (
                                    po.is_reopened === true || 
                                    po.reopened === true || 
-                                   statusLower === 'open' ||
                                    Boolean(parsedOpenRemarks && typeof parsedOpenRemarks === 'object' && Object.keys(parsedOpenRemarks).length > 0)
         );
 
