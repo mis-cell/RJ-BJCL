@@ -43,6 +43,7 @@ import { buildArrivalReportMrGroups } from "./arrivalReportService";
 import { buildMoistureReportMrGroups } from "./moistureReportService";
 import { buildArrCumInspReportRows } from "./arrCumInspReportService";
 import {
+  aggregateFinalizedMrsForPo,
   evaluatePoAutoClosure,
   extractFinalArrivalNetWeightMt,
   extractInspectionNetWeightMt,
@@ -51,6 +52,10 @@ import {
   isValidFinalizedMrRecord,
   resolveClosureMrKey
 } from "../../lib/poAutoClosure";
+import {
+  extractFinalArrivalMrNo,
+  extractInspectionMrNo
+} from "../../lib/mrNumberUtils";
 
 export interface LoadedSystemReportData {
   allTransactions: ReportTransactionLine[];
@@ -1256,6 +1261,112 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       });
     });
 
+    // Dedicated PO Auto-Closure Indices mirroring Sauda Check Point (usePurchaseOrderData.ts)
+    // so Lorry Status (OPEN vs CLOSED) matches 1-to-1 across Sauda Check Point & Reports.
+    const isBlankClosurePo = (v: any): boolean => {
+      const s = String(v || '').trim().toUpperCase();
+      return !s || s === 'NO' || s === 'N/A' || s === 'NONE' || s === 'NULL';
+    };
+    const CLOSURE_NON_PO_TOKENS = new Set([
+      '', '20262027', '20252026', '202627', '202526', 'normal', 'special',
+      'pending', 'temp', 'final', 'finalpo', 'direct', 'no', 'yes', 'mr', 'bales', 'loose',
+      'na', 'none', 'null', 'undefined'
+    ]);
+    const cleanClosureToken = (v: any): string =>
+      String(v || '').trim().replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const getClosurePoMatchKeys = (candidates: any[]): string[] => {
+      const keys = new Set<string>();
+      for (const cand of candidates) {
+        const raw = String(cand || '').trim().replace(/^#+/, '').trim().toUpperCase();
+        if (!raw || raw === 'N/A' || raw === 'UNDEFINED') continue;
+        const clean = cleanClosureToken(raw);
+        if (!clean || CLOSURE_NON_PO_TOKENS.has(clean)) continue;
+        keys.add(`R:${raw}`);
+        keys.add(`C:${clean}`);
+        const isPtf = raw.includes('PTF');
+        const fyMatch = raw.match(/(20\d{2})[-/](20\d{2})/);
+        const fyTag = fyMatch ? `${fyMatch[1]}_${fyMatch[2]}` : '';
+        const withoutPrefix = raw
+          .replace(/^BJCL\//i, '')
+          .replace(/^BJC\//i, '')
+          .replace(/^BJC/i, '')
+          .replace(/^PO[-/]/i, '')
+          .replace(/^PTF[-/]/i, '')
+          .replace(/\(PTF\)/gi, '');
+        const withoutYear = withoutPrefix
+          .replace(/20\d{2}-20\d{2}/g, '')
+          .replace(/20\d{2}\/20\d{2}/g, '')
+          .replace(/20\d{2}20\d{2}/g, '')
+          .replace(/\/\d{2}-\d{2}$/g, '')
+          .replace(/^\d{2}-\d{2}\//g, '')
+          .replace(/[^0-9A-Z]/g, '');
+        const strippedZeros = withoutYear.replace(/^0+/, '') || '';
+        if (strippedZeros && !CLOSURE_NON_PO_TOKENS.has(strippedZeros.toLowerCase())) {
+          const core = isPtf ? `PTF_${strippedZeros}` : strippedZeros;
+          keys.add(fyTag ? `S:${fyTag}:${core}` : `S:${core}`);
+        }
+      }
+      return Array.from(keys);
+    };
+    const buildClosureIndex = (records: any[]): Map<string, any[]> => {
+      const idx = new Map<string, any[]>();
+      for (const rec of (records || [])) {
+        if (!rec) continue;
+        const recKeys = getClosurePoMatchKeys([
+          rec.po_no,
+          rec.mill_po_no,
+          rec.contract_po_no,
+          rec.sauda_no,
+          rec.po_contract,
+          rec.contract_no,
+          rec.ptf_no
+        ]);
+        for (const k of recKeys) {
+          const bucket = idx.get(k);
+          if (!bucket) idx.set(k, [rec]);
+          else if (!bucket.includes(rec)) bucket.push(rec);
+        }
+      }
+      return idx;
+    };
+    const queryClosureIndex = (idx: Map<string, any[]>, keys: string[]): any[] => {
+      if (keys.length === 0 || idx.size === 0) return [];
+      const seen = new Set<any>();
+      const out: any[] = [];
+      for (const k of keys) {
+        const bucket = idx.get(k);
+        if (!bucket) continue;
+        for (const item of bucket) {
+          if (!seen.has(item)) {
+            seen.add(item);
+            out.push(item);
+          }
+        }
+      }
+      return out;
+    };
+
+    const closureFaPoByFinalMr = new Map<string, string>();
+    (finals || []).forEach((fa: any) => {
+      if (!isBlankClosurePo(fa?.po_no)) {
+        const finalMr = extractFinalArrivalMrNo(fa);
+        if (finalMr && !closureFaPoByFinalMr.has(finalMr)) {
+          closureFaPoByFinalMr.set(finalMr, String(fa.po_no).trim());
+        }
+      }
+    });
+    const closureMatInspNormalized = (rawMatInspections || []).map((insp: any) => {
+      if (insp && isBlankClosurePo(insp.po_no) && isBlankClosurePo(insp.mill_po_no)) {
+        const mr = extractInspectionMrNo(insp);
+        const boundPo = mr ? closureFaPoByFinalMr.get(mr) : undefined;
+        if (boundPo) return { ...insp, po_no: boundPo };
+      }
+      return insp;
+    });
+    const closureFinalsIndex = buildClosureIndex(finals || []);
+    const closureMatInspIndex = buildClosureIndex(closureMatInspNormalized);
+    const closureSettIndex = buildClosureIndex([...(mrSettMaster || []), ...(mRSetts || [])]);
+
     const arrivalByPo = new Map<string, number>();
     const mrCountByPo = new Map<string, number>();
     poMrWeightMap.forEach((mMap, poKey) => {
@@ -1904,33 +2015,22 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         isManuallyClosed: isExplicitClosed
       } = extractPoClosureFlags(po);
       const contractLorries = Math.max(1, parseInt(String(po.total_lorries || po.total_no_of_lorries || po.no_of_lorries || po.lorries || 1), 10) || 1);
-      const closureMrSet = new Set<string>();
-      const closureInspNet = new Map<string, number>();
-      const closureSettNet = new Map<string, number>();
-      const closureFaNet = new Map<string, number>();
-      const mergePoClosureData = (k: string) => {
-        if (!k) return;
-        closureMrKeysByPo.get(k)?.forEach(mk => closureMrSet.add(mk));
-        closureInspNetByPo.get(k)?.forEach((v, mk) => {
-          if (v > (closureInspNet.get(mk) || 0)) closureInspNet.set(mk, v);
-        });
-        closureSettNetByPo.get(k)?.forEach((v, mk) => {
-          if (v > (closureSettNet.get(mk) || 0)) closureSettNet.set(mk, v);
-        });
-        closureFaNetByPo.get(k)?.forEach((v, mk) => {
-          if (v > (closureFaNet.get(mk) || 0)) closureFaNet.set(mk, v);
-        });
-      };
-      mergePoClosureData(poKeyUpper);
-      if (saudaKeyUpper && saudaKeyUpper !== poKeyUpper) mergePoClosureData(saudaKeyUpper);
-
-      const receivedLorries = closureMrSet.size;
-      let closureNetReceivedMt = 0;
-      closureMrSet.forEach(mk => {
-        const netMt = closureInspNet.get(mk) ?? closureSettNet.get(mk) ?? closureFaNet.get(mk) ?? 0;
-        closureNetReceivedMt += netMt;
+      const poClosureKeys = getClosurePoMatchKeys([
+        po.po_no,
+        po.contract_po_no,
+        po.ptf_no,
+        po.sauda_no,
+        po.po_contract,
+        po.contract_no
+      ]);
+      const finalizedAgg = aggregateFinalizedMrsForPo({
+        finals: queryClosureIndex(closureFinalsIndex, poClosureKeys),
+        inspections: queryClosureIndex(closureMatInspIndex, poClosureKeys),
+        inspectionDetailsByMr: inspDetailsByMr,
+        settlements: queryClosureIndex(closureSettIndex, poClosureKeys)
       });
-      closureNetReceivedMt = Math.round(closureNetReceivedMt * 1000) / 1000;
+      const receivedLorries = finalizedAgg.receivedLorries;
+      const closureNetReceivedMt = finalizedAgg.netReceivedQtyMt;
 
       const closureResult = evaluatePoAutoClosure({
         contractQtyMt: quantityMT,

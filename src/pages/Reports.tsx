@@ -208,6 +208,7 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
         'moisture_logic',
         'payment_master',
         'mr_settlement_master',
+        'm_r_settlement',
         'material_mismatch',
         'satta_mismatch',
         'broker_group',

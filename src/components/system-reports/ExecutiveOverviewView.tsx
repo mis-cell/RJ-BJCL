@@ -200,7 +200,7 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
 
   // Row 7 Action Required Counts
   const actionPending = useMemo(() => {
-    const pendingArrivalTxns = txns.filter(t => !t.isClosed && t.saudaStatus !== 'COMPLETED' && t.pendingWeightMT > 0);
+    const pendingArrivalTxns = txns.filter(t => !t.isClosed && t.saudaStatus !== 'COMPLETED');
     const pendingInspMrs = finalMrs.filter(f => !f.hasMillInspection);
     const unpaidAdvMrs = advanceMrs.filter(a => a.pendingAdvanceAmt > 1);
     const unpaidPayVouchers = payOps.filter(p => p.payableAmount - p.paidAmount > 1);
