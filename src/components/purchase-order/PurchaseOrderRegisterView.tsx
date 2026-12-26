@@ -908,7 +908,11 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                             setAuditViewPo(item);
                           }}
                           className="p-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
-                          title={`Reopened by ${openRemarksData.opened_by} — Click to view audit log`}
+                          title={
+                            isClosed
+                              ? `Reopened by ${openRemarksData.opened_by} (24h override expired — auto-closed) — Click to view audit log`
+                              : `Reopened by ${openRemarksData.opened_by} — Click to view audit log`
+                          }
                         >
                           <UserCheck className="w-2.5 h-2.5" />
                         </button>

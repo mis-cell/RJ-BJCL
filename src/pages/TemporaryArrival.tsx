@@ -23,6 +23,7 @@ import {
 import { cn, sanitizeDate } from '../lib/utils';
 import { Amad, ArrivalDetailRow } from '../types';
 import { dbModule } from '../services/dbModule';
+import { isReopenOverrideActive, parseOpenRemarks } from '../lib/poAutoClosure';
 import LegacyLayout, { LegacyFieldset, LegacyButton } from '../components/LegacyLayout';
 import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation';
 import { supabase } from '../lib/supabase';
@@ -460,16 +461,8 @@ export default function TemporaryArrival({ onSave, onCancel, initialData }: { on
           (saudaKey && isSamePoIdentifier(initialData.po_no, saudaKey))
         );
 
-        let parsedOpenRemarks = po.open_remarks;
-        if (typeof parsedOpenRemarks === 'string') {
-          try { parsedOpenRemarks = JSON.parse(parsedOpenRemarks); } catch (e) { parsedOpenRemarks = null; }
-        }
-
-        const isExplicitReopened = !isCancelled && statusLower !== 'closed' && (
-                                   po.is_reopened === true || 
-                                   po.reopened === true || 
-                                   Boolean(parsedOpenRemarks && typeof parsedOpenRemarks === 'object' && Object.keys(parsedOpenRemarks).length > 0)
-        );
+        const parsedOpenRemarks = parseOpenRemarks(po.open_remarks);
+        const isExplicitReopened = !isCancelled && statusLower !== 'closed' && isReopenOverrideActive(po, parsedOpenRemarks);
 
         const isExplicitClosed = !isExplicitReopened && (
                                  po.is_closed === true || 

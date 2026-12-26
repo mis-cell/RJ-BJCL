@@ -330,14 +330,82 @@ export function parseOpenRemarks(raw: any): Record<string, any> | null {
   return null;
 }
 
+export const PO_REOPEN_OVERRIDE_HOURS = 24;
+export const PO_REOPEN_OVERRIDE_MS = PO_REOPEN_OVERRIDE_HOURS * 60 * 60 * 1000;
+
+/**
+ * Extracts reopen timestamp (epoch ms) from open_remarks (opened_at / timestamp / formatted_time)
+ * or fallback po.reopened_at field. Returns null if no valid timestamp is present.
+ */
+export function extractReopenedAtMs(po: any, parsedOpenRemarks: Record<string, any> | null): number | null {
+  const candidates = [
+    parsedOpenRemarks?.opened_at,
+    parsedOpenRemarks?.timestamp,
+    po?.reopened_at
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const ms = new Date(raw).getTime();
+    if (Number.isFinite(ms) && ms > 0) return ms;
+  }
+
+  // Fallback: parse DD/MM/YYYY, HH:mm am/pm formatted_time (saved in IST)
+  const fmt = String(parsedOpenRemarks?.formatted_time || '').trim();
+  if (fmt) {
+    const m = fmt.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[\s,]+(\d{1,2}):(\d{2})(?:\s*(am|pm))?)?/i);
+    if (m) {
+      const day = parseInt(m[1], 10);
+      const month = parseInt(m[2], 10) - 1;
+      const year = parseInt(m[3], 10);
+      let hour = m[4] ? parseInt(m[4], 10) : 0;
+      const minute = m[5] ? parseInt(m[5], 10) : 0;
+      const ampm = m[6]?.toLowerCase();
+      if (ampm === 'pm' && hour < 12) hour += 12;
+      if (ampm === 'am' && hour === 12) hour = 0;
+      const istMs = Date.UTC(year, month, day, hour - 5, minute - 30);
+      if (Number.isFinite(istMs) && istMs > 0) return istMs;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns true if a manual reopen override is currently active (within 24 hours of reopen).
+ * After 24 hours, the override expires and normal auto-closure logic applies again.
+ */
+export function isReopenOverrideActive(
+  po: any,
+  parsedOpenRemarks: Record<string, any> | null,
+  nowMs: number = Date.now()
+): boolean {
+  const hasReopenFlag =
+    po?.is_reopened === true ||
+    po?.reopened === true ||
+    Boolean(parsedOpenRemarks);
+  if (!hasReopenFlag) return false;
+
+  const reopenedAtMs = extractReopenedAtMs(po, parsedOpenRemarks);
+  if (reopenedAtMs === null) {
+    // No reopen timestamp recorded — preserve override safely
+    return true;
+  }
+  return (nowMs - reopenedAtMs) < PO_REOPEN_OVERRIDE_MS;
+}
+
 /**
  * Reads manual/override closure flags from a PO header row without blindly
  * treating legacy status='completed' or status='settled' as closed when
  * lorries and >= 8 MT remain pending.
+ *
+ * Manual reopen overrides automatically expire after 24 hours, after which
+ * the PO is evaluated using the standard auto-closure logic.
  */
-export function extractPoClosureFlags(po: any): {
+export function extractPoClosureFlags(po: any, nowMs: number = Date.now()): {
   isCancelled: boolean;
   isExplicitlyReopened: boolean;
+  isReopenExpired: boolean;
+  reopenedAtMs: number | null;
   isManuallyClosed: boolean;
   parsedOpenRemarks: Record<string, any> | null;
 } {
@@ -345,12 +413,20 @@ export function extractPoClosureFlags(po: any): {
   const isCancelled = statusLower === 'cancelled' || po?.is_cancelled === true;
   const parsedOpenRemarks = parseOpenRemarks(po?.open_remarks);
 
-  const isExplicitlyReopened =
+  const hasReopenFlag =
     !isCancelled &&
     statusLower !== 'closed' &&
     (po?.is_reopened === true ||
       po?.reopened === true ||
       Boolean(parsedOpenRemarks));
+
+  const reopenedAtMs = hasReopenFlag ? extractReopenedAtMs(po, parsedOpenRemarks) : null;
+  const isReopenExpired = Boolean(
+    hasReopenFlag &&
+    reopenedAtMs !== null &&
+    (nowMs - reopenedAtMs) >= PO_REOPEN_OVERRIDE_MS
+  );
+  const isExplicitlyReopened = hasReopenFlag && !isReopenExpired;
 
   const isManuallyClosed =
     !isCancelled &&
@@ -360,6 +436,8 @@ export function extractPoClosureFlags(po: any): {
   return {
     isCancelled,
     isExplicitlyReopened,
+    isReopenExpired,
+    reopenedAtMs,
     isManuallyClosed,
     parsedOpenRemarks
   };
