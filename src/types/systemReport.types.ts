@@ -122,6 +122,10 @@ export interface ReportTransactionLine {
   detailAgencies?: string[];
   items?: PoItemLine[];
   isClosed?: boolean;
+  isAutoClosed?: boolean;
+  closureRule?: string;
+  closureReason?: string;
+  autoClosedAt?: string;
   poBRate?: number;
   contractLorries?: number;
   receivedLorries?: number;

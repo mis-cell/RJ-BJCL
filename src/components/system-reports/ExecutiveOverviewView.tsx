@@ -200,14 +200,14 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
 
   // Row 7 Action Required Counts
   const actionPending = useMemo(() => {
-    const pendingArrivalTxns = txns.filter(t => t.pendingWeightMT > 0.01 && !t.isClosed && t.saudaStatus !== 'COMPLETED');
+    const pendingArrivalTxns = txns.filter(t => !t.isClosed && t.saudaStatus !== 'COMPLETED' && t.pendingWeightMT > 0);
     const pendingInspMrs = finalMrs.filter(f => !f.hasMillInspection);
     const unpaidAdvMrs = advanceMrs.filter(a => a.pendingAdvanceAmt > 1);
     const unpaidPayVouchers = payOps.filter(p => p.payableAmount - p.paidAmount > 1);
     const pendingSettInsp = millInsp.filter(m => !m.hasSettlement);
     return {
       pendingArrivalTxns,
-      pendingArrivalMt: pendingArrivalTxns.reduce((s, t) => s + t.pendingWeightMT, 0),
+      pendingArrivalMt: pendingArrivalTxns.reduce((s, t) => s + Math.max(0, t.pendingWeightMT), 0),
       pendingInspMrs,
       unpaidAdvMrs,
       unpaidAdvAmt: unpaidAdvMrs.reduce((s, a) => s + a.pendingAdvanceAmt, 0),

@@ -10,6 +10,7 @@ import {
 import { sanitizeDate } from "../../utils/inspectionCalculations";
 import { checkAndProcessReturnLorryOnInspection } from "../../services/returnLorryService";
 import { syncExcessShortDeductionForSinglePo } from "../../services/excessShortAutoSyncService";
+import { recalculateAndSyncPoClosureStatus } from "../../services/poAutoClosureService";
 
 export interface SaveInspectionResult {
   success: boolean;
@@ -529,6 +530,7 @@ export async function saveInspectionRecordToDb(
   // Real-time auto-save Excess & Short deduction calculation to sauda_check_point_deductions
   if (headerForm.po_no && String(headerForm.po_no).trim()) {
     await syncExcessShortDeductionForSinglePo(String(headerForm.po_no).trim()).catch(() => {});
+    await recalculateAndSyncPoClosureStatus(String(headerForm.po_no).trim(), 'MILL_INSPECTION_SAVE').catch(() => {});
   }
 
   return {
@@ -677,6 +679,10 @@ export async function deleteInspectionRecordFromDb(
     user_name: userName,
     remarks: `Deleted Inspection record ${logKey}`,
   });
+
+  if (record?.po_no && String(record.po_no).trim()) {
+    await recalculateAndSyncPoClosureStatus(String(record.po_no).trim(), 'MILL_INSPECTION_DELETE').catch(() => {});
+  }
 
   return true;
 }

@@ -15,6 +15,7 @@ import {
   handleTdsAfterSettlementRemoved,
   TdsPostSettlementResult,
 } from "../services/tdsService";
+import { recalculateAndSyncPoClosureStatus } from "../services/poAutoClosureService";
 import {
   PremiumRemarksAckPayload,
   normalizePoKeyForAck,
@@ -3863,6 +3864,9 @@ export function useSettlementWorkflow({ onClose, onLogEvent }: { onClose?: () =>
           await dbModule.update('purchase_master', 'po_no', targetPoNo, { status: 'partially_settled', pending: true }).catch(() => {});
           await dbModule.update('sauda_check_point', 'po_no', targetPoNo, { pending: true }).catch(() => {});
         }
+
+        // Sync centralized PO auto-closure status and audit trail
+        recalculateAndSyncPoClosureStatus(targetPoNo, 'MR_SETTLEMENT_SAVE').catch(() => {});
       }
 
 

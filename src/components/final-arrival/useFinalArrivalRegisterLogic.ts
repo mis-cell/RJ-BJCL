@@ -20,6 +20,7 @@ import {
 } from './finalArrivalTypes';
 import { parseMonthKey } from '../common/MonthWiseCardsRibbon';
 import { areMrNumbersEqual, extractFinalArrivalMrNo, extractInspectionMrNo, isValidFinalMrNo } from '../../lib/mrNumberUtils';
+import { recalculateAndSyncPoClosureStatus } from '../../services/poAutoClosureService';
 
 interface UseFinalArrivalRegisterLogicProps {
   isArchiveView?: boolean;
@@ -580,6 +581,9 @@ export function useFinalArrivalRegisterLogic({ isArchiveView = false }: UseFinal
           await supabase.from('material_inspection').delete().or(`mr_no.eq.${code},arrival_no.eq.${code},final_arrival_no.eq.${code}`).then(() => {}, () => {});
         }
         await dbModule.delete('final_arrival', 'final_arrival_id', id);
+        if (targetRec?.po_no) {
+          recalculateAndSyncPoClosureStatus(String(targetRec.po_no).trim(), 'FINAL_ARRIVAL_DELETE').catch(() => {});
+        }
         alert(`Final Arrival Voucher #${code} deleted permanently.`);
         fetchRecords();
         if (selectedRecord && selectedRecord.final_arrival_id === id) setSelectedRecord(null);

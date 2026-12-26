@@ -13,6 +13,7 @@ import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import { screenDraftService } from '../../services/screenDraftService';
 import { getUniqueAgenciesForArea } from '../../services/areaLogicService';
 import { isValidFinalMrNo, normalizeFinalMrNo } from '../../lib/mrNumberUtils';
+import { recalculateAndSyncPoClosureStatus } from '../../services/poAutoClosureService';
 
 interface UseFinalArrivalEntryLogicProps {
   initialData?: any;
@@ -1716,6 +1717,10 @@ export function useFinalArrivalEntryLogic({ initialData, onSave }: UseFinalArriv
       localStorage.removeItem('final_arrival_draft');
       screenDraftService.clearDraft('final_arrival_entry');
       screenDraftService.clearDraft('final_arrival_details');
+
+      if (formData.po_no && String(formData.po_no).trim()) {
+        recalculateAndSyncPoClosureStatus(String(formData.po_no).trim(), 'FINAL_ARRIVAL_SAVE').catch(() => {});
+      }
 
       if (onSave) onSave(payload);
     } catch (e: any) {

@@ -102,10 +102,9 @@ export function usePurchaseOrderSorting({
       const contractWt = parseFloat(p.total_contract_mt) || 0;
       const unit = p.purchase_unit_name || p.unit_type || p.unit || 'BALES';
       const tol = p.weight_tolerance || calculateWeightTolerance(contractWt, receivedWt, unit);
-      const contractLorries = p.contract_lorries || p.total_no_of_lorries || 1;
       const receivedLorries = p.received_lorries || 0;
-      const isClosed = !p.is_reopened && Boolean(p.is_closed || statusStr === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
-      const isCompleted = !p.is_reopened && (statusStr === 'completed' || statusStr === 'settled' || isClosed);
+      const isClosed = !p.is_reopened && Boolean(p.is_closed || statusStr === 'closed');
+      const isCompleted = isClosed;
       const computedStatus = isCompleted ? 'completed' : (tol.status === 'mismatch' ? 'mismatch' : 'pending');
 
       if (!canSeeCompleted && computedStatus === 'completed') {
@@ -180,10 +179,8 @@ export function usePurchaseOrderSorting({
             const unit = item.purchase_unit_name || item.unit_type || item.unit || 'BALES';
             const tol = item.weight_tolerance || calculateWeightTolerance(contract, rcvd, unit);
             const statusStr = String(item.status ?? '').trim().toLowerCase();
-            const contractLorries = item.contract_lorries || item.total_no_of_lorries || 1;
-            const receivedLorries = item.received_lorries || 0;
-            const isClosed = !item.is_reopened && Boolean(item.is_closed || statusStr === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
-            const isCompletedPo = !item.is_reopened && (statusStr === 'completed' || statusStr === 'settled' || isClosed);
+            const isClosed = !item.is_reopened && Boolean(item.is_closed || statusStr === 'closed');
+            const isCompletedPo = isClosed;
 
             if (contract > 0 && rcvd > 0 && rcvd < 5.0) return 5;
             if (isCompletedPo) return 2;
@@ -205,13 +202,8 @@ export function usePurchaseOrderSorting({
           break;
         }
         case 'closed_open': {
-          const contractLorriesA = a.contract_lorries || a.total_no_of_lorries || 1;
-          const receivedLorriesA = a.received_lorries || 0;
-          const isClosedA = !a.is_reopened && Boolean(a.is_closed || a.status === 'closed' || (contractLorriesA > 0 && receivedLorriesA >= contractLorriesA)) ? 1 : 0;
-
-          const contractLorriesB = b.contract_lorries || b.total_no_of_lorries || 1;
-          const receivedLorriesB = b.received_lorries || 0;
-          const isClosedB = !b.is_reopened && Boolean(b.is_closed || b.status === 'closed' || (contractLorriesB > 0 && receivedLorriesB >= contractLorriesB)) ? 1 : 0;
+          const isClosedA = !a.is_reopened && Boolean(a.is_closed || String(a.status || '').trim().toLowerCase() === 'closed') ? 1 : 0;
+          const isClosedB = !b.is_reopened && Boolean(b.is_closed || String(b.status || '').trim().toLowerCase() === 'closed') ? 1 : 0;
 
           comparison = isClosedA - isClosedB;
           break;
@@ -303,10 +295,8 @@ export function usePurchaseOrderSorting({
       const contractWt = parseFloat(p.total_contract_mt) || 0;
       const unit = p.purchase_unit_name || p.unit_type || p.unit || 'BALES';
       const tol = p.weight_tolerance || calculateWeightTolerance(contractWt, receivedWt, unit);
-      const contractLorries = p.contract_lorries || p.total_no_of_lorries || 1;
-      const receivedLorries = p.received_lorries || 0;
-      const isClosed = !p.is_reopened && Boolean(p.is_closed || statusStr === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
-      const isCompleted = !p.is_reopened && (statusStr === 'completed' || statusStr === 'settled' || isClosed);
+      const isClosed = !p.is_reopened && Boolean(p.is_closed || statusStr === 'closed');
+      const isCompleted = isClosed;
       const computedStatus = isCompleted ? 'completed' : (tol.status === 'mismatch' ? 'mismatch' : 'pending');
       if (!canSeeCompleted && computedStatus === 'completed') {
         return false;
@@ -341,10 +331,7 @@ export function usePurchaseOrderSorting({
   const totalCompletedPos = useMemo(() => {
     return scopedPos.filter(p => {
       const statusStr = String(p.status ?? '').trim().toLowerCase();
-      const contractLorries = p.contract_lorries || p.total_no_of_lorries || 1;
-      const receivedLorries = p.received_lorries || 0;
-      const isClosed = !p.is_reopened && Boolean(p.is_closed || statusStr === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
-      return !p.is_reopened && (statusStr === 'completed' || statusStr === 'settled' || isClosed);
+      return !p.is_reopened && Boolean(p.is_closed || statusStr === 'closed');
     }).length;
   }, [scopedPos]);
 

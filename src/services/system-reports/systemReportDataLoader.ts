@@ -42,6 +42,15 @@ import { calculateWeightTolerance } from "../../lib/weightTolerance";
 import { buildArrivalReportMrGroups } from "./arrivalReportService";
 import { buildMoistureReportMrGroups } from "./moistureReportService";
 import { buildArrCumInspReportRows } from "./arrCumInspReportService";
+import {
+  canonicalMrKeyForClosure,
+  evaluatePoAutoClosure,
+  extractFinalArrivalNetWeightMt,
+  extractInspectionNetWeightMt,
+  extractPoClosureFlags,
+  extractSettlementNetWeightMt,
+  isValidFinalizedMrRecord
+} from "../../lib/poAutoClosure";
 
 export interface LoadedSystemReportData {
   allTransactions: ReportTransactionLine[];
@@ -1116,9 +1125,27 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (wtMt > existing) mMap.set(mrKey, wtMt);
     };
 
+    // Strict NET-received weight maps for centralized PO Auto-Closure (excludes cancelled/deleted/rejected/void MRs & gross weights)
+    const closureInspNetByPo = new Map<string, Map<string, number>>();
+    const closureSettNetByPo = new Map<string, Map<string, number>>();
+    const closureFaNetByPo = new Map<string, Map<string, number>>();
+    const closureMrKeysByPo = new Map<string, Set<string>>();
+    const recordClosureMrWeight = (target: Map<string, Map<string, number>>, poKey: string, mrKey: string, netMt: number) => {
+      if (!poKey || !mrKey) return;
+      if (!closureMrKeysByPo.has(poKey)) closureMrKeysByPo.set(poKey, new Set());
+      closureMrKeysByPo.get(poKey)!.add(mrKey);
+      if (netMt <= 0) return;
+      if (!target.has(poKey)) target.set(poKey, new Map());
+      const mMap = target.get(poKey)!;
+      const existing = mMap.get(mrKey) || 0;
+      if (netMt > existing) mMap.set(mrKey, netMt);
+    };
+
     (finals || []).forEach((f: any, idx: number) => {
+      if (!isValidFinalizedMrRecord(f)) return;
       const wt = getFinalArrivalWeightMt(f);
-      const mrKey = canonicalMrKey(f.mr_no || f.final_arrival_no || f.arrival_no) || `FA_${f.id || idx}`;
+      const netWt = extractFinalArrivalNetWeightMt(f);
+      const mrKey = canonicalMrKeyForClosure(f.mr_no || f.final_arrival_no || f.arrival_no) || `FA_${f.final_arrival_id || f.id || idx}`;
       const rowKeys = new Set<string>(
         [f.po_no, f.contract_no, f.contract_po_no, f.sauda_no, f.ptf_no]
           .map(normKey)
@@ -1126,6 +1153,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       );
       rowKeys.forEach(k => {
         recordPoMrWeight(k, mrKey, wt);
+        recordClosureMrWeight(closureFaNetByPo, k, mrKey, netWt);
         finalArrivalSet.add(k);
       });
       if (mrKey) finalArrivalSet.add(mrKey);
@@ -1175,12 +1203,18 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const detailGdMax = detailRows.reduce((m: number, r: any) => Math.max(m, Number(r.settlement_grade_down || r.grade_down_claim || r.claim_grade_down || r.grade_down_act || r.actual_grade_down || 0)), 0);
       const gd = Math.max(Number(i.settlement_grade_down || i.claim_grade_down || i.actual_grade_down || i.grade_down_qty || 0), detailGdMax);
 
+      const inspNetWt = extractInspectionNetWeightMt(i, detailRows);
+      const inspClosureMk = canonicalMrKeyForClosure(i.mr_no || i.arrival_no || i.final_arrival_no) || `INSP_${i.id || idx}`;
+
       poKeys.forEach(poKey => {
         inspectionSet.add(poKey);
         millInspectedPoSet.add(poKey);
         if (inspWt > 0) {
           recordPoMrWeight(poKey, mk || `INSP_${i.id || idx}`, inspWt);
           recordMillInspPoMrWeight(poKey, mk || `INSP_${i.id || idx}`, inspWt);
+        }
+        if (isValidFinalizedMrRecord(i)) {
+          recordClosureMrWeight(closureInspNetByPo, poKey, inspClosureMk, inspNetWt);
         }
         const prev = inspectionDeductionByPo.get(poKey) || { deduction: 0, moisture: 0, moistureClaim: 0, gradeDown: 0, hasInspection: false, mrSet: new Set<string>() };
         if (mrRaw && mrRaw.startsWith('MR')) prev.mrSet.add(mrRaw);
@@ -1206,24 +1240,20 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
     // Backfill arrived weight from settled MRs (mr_settlement_master) when inspection/arrival weight was blank
     (mrSettMaster || []).forEach((s: any) => {
-      const mk = canonicalMrKey(s.mr_no);
+      if (!isValidFinalizedMrRecord(s)) return;
+      const mk = canonicalMrKeyForClosure(s.mr_no);
       if (!mk) return;
-      const settWt = toMtSafe(
-        s.final_weight ||
-        s.final_weight_mt ||
-        s.settled_weight ||
-        s.net_weight ||
-        s.weight_mt ||
-        (Number(s.total_weight_qtl) > 0 ? Number(s.total_weight_qtl) / 10 : 0) ||
-        0
-      );
+      const settWt = extractSettlementNetWeightMt(s);
       if (settWt <= 0) return;
       const poKeys = new Set<string>(
         [s.po_no, s.contract_po_no, s.sauda_no, mrToPoExactMap.get(mk) || '']
           .map(normKey)
           .filter(Boolean)
       );
-      poKeys.forEach(pk => recordPoMrWeight(pk, mk, settWt));
+      poKeys.forEach(pk => {
+        recordPoMrWeight(pk, mk, settWt);
+        recordClosureMrWeight(closureSettNetByPo, pk, mk, settWt);
+      });
     });
 
     const arrivalByPo = new Map<string, number>();
@@ -1867,48 +1897,52 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const isSettled = Boolean(settInfo?.hasSettled);
       const pendingPayable = isSettled ? 0 : Math.max(0, effectiveCost - paidAmount);
 
-      let parsedOpenRemarks = po.open_remarks;
-      if (typeof parsedOpenRemarks === 'string') {
-        try { parsedOpenRemarks = JSON.parse(parsedOpenRemarks); } catch (_e) { parsedOpenRemarks = null; }
-      }
-      const poStatusUpper = String(po.status || '').trim().toUpperCase();
-      const poStatusLower = poStatusUpper.toLowerCase();
-      const isCancelledPo = poStatusLower === 'cancelled' || po.is_cancelled === true;
-      const isExplicitReopened = !isCancelledPo && poStatusLower !== 'closed' && (
-        po.is_reopened === true ||
-        po.reopened === true ||
-        poStatusLower === 'open' ||
-        Boolean(parsedOpenRemarks && typeof parsedOpenRemarks === 'object' && Object.keys(parsedOpenRemarks).length > 0)
-      );
-      const isExplicitClosed = !isExplicitReopened && (
-        po.is_closed === true ||
-        po.sauda_closed === true ||
-        poStatusLower === 'closed'
-      );
+      // Centralized PO Auto-Closure Evaluation (single source of truth matching Sauda Check Point)
+      const {
+        isCancelled: isCancelledPo,
+        isExplicitlyReopened: isExplicitReopened,
+        isManuallyClosed: isExplicitClosed
+      } = extractPoClosureFlags(po);
       const contractLorries = Math.max(1, parseInt(String(po.total_lorries || po.total_no_of_lorries || po.no_of_lorries || po.lorries || 1), 10) || 1);
-      const receivedLorrySet = new Set<string>();
-      const mrMapForPo = poMrWeightMap.get(poKeyUpper);
-      if (mrMapForPo) mrMapForPo.forEach((_w, mk) => { if (mk) receivedLorrySet.add(mk); });
-      if (saudaKeyUpper && saudaKeyUpper !== poKeyUpper) {
-        const mrMapForSauda = poMrWeightMap.get(saudaKeyUpper);
-        if (mrMapForSauda) mrMapForSauda.forEach((_w, mk) => { if (mk) receivedLorrySet.add(mk); });
-      }
-      const receivedLorries = receivedLorrySet.size;
-      const isLorryClosed = contractLorries > 0 && receivedLorries >= contractLorries;
-      const isSaudaClosed = !isExplicitReopened && (isExplicitClosed || isLorryClosed);
-      const isWeightToleranceCompleted = !isExplicitReopened && calculateWeightTolerance(
-        quantityMT,
-        arrivedWeightMT,
-        po.purchase_unit_name || po.unit_type || po.unit || 'BALES'
-      ).isCompleted;
-      const isContractClosed = !isExplicitReopened && (
-        isSaudaClosed ||
-        isWeightToleranceCompleted ||
-        poStatusUpper === 'CLOSED' ||
-        poStatusUpper === 'COMPLETED' ||
-        poStatusUpper === 'SETTLED' ||
-        (quantityMT > 0 && arrivedWeightMT >= quantityMT * 0.95)
-      );
+      const closureMrSet = new Set<string>();
+      const closureInspNet = new Map<string, number>();
+      const closureSettNet = new Map<string, number>();
+      const closureFaNet = new Map<string, number>();
+      const mergePoClosureData = (k: string) => {
+        if (!k) return;
+        closureMrKeysByPo.get(k)?.forEach(mk => closureMrSet.add(mk));
+        closureInspNetByPo.get(k)?.forEach((v, mk) => {
+          if (v > (closureInspNet.get(mk) || 0)) closureInspNet.set(mk, v);
+        });
+        closureSettNetByPo.get(k)?.forEach((v, mk) => {
+          if (v > (closureSettNet.get(mk) || 0)) closureSettNet.set(mk, v);
+        });
+        closureFaNetByPo.get(k)?.forEach((v, mk) => {
+          if (v > (closureFaNet.get(mk) || 0)) closureFaNet.set(mk, v);
+        });
+      };
+      mergePoClosureData(poKeyUpper);
+      if (saudaKeyUpper && saudaKeyUpper !== poKeyUpper) mergePoClosureData(saudaKeyUpper);
+
+      const receivedLorries = closureMrSet.size;
+      let closureNetReceivedMt = 0;
+      closureMrSet.forEach(mk => {
+        const netMt = closureInspNet.get(mk) ?? closureSettNet.get(mk) ?? closureFaNet.get(mk) ?? 0;
+        closureNetReceivedMt += netMt;
+      });
+      closureNetReceivedMt = Math.round(closureNetReceivedMt * 1000) / 1000;
+
+      const closureResult = evaluatePoAutoClosure({
+        contractQtyMt: quantityMT,
+        contractLorries,
+        receivedLorries,
+        netReceivedQtyMt: closureNetReceivedMt,
+        isManuallyClosed: isExplicitClosed,
+        isExplicitlyReopened: isExplicitReopened,
+        isCancelled: isCancelledPo
+      });
+
+      const isContractClosed = closureResult.isClosed;
       const poBRate = Number(po.b_rate || 0);
 
       const deliveryToDate = po.delivery_to;
@@ -1992,14 +2026,14 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         grossProfit,
         profitPct,
         profitStatus,
-        saudaStatus: isContractClosed || pendingWeightMT <= 0.5 ? 'COMPLETED' : (isDelayed ? 'DELAYED' : 'IN_PROGRESS'),
+        saudaStatus: isContractClosed ? 'COMPLETED' : (isDelayed ? 'DELAYED' : 'IN_PROGRESS'),
         arrivalStatus: isPresentInMillInspection && arrivedWeightMT >= quantityMT * 0.95 ? 'COMPLETED' : (isPresentInMillInspection || arrivedWeightMT > 0 || inTransitWeightMT > 0 ? 'IN_TRANSIT' : 'PENDING'),
         inspectionStatus: isPresentInMillInspection ? 'COMPLETED' : 'PENDING',
         paymentStatus: (paidAmount >= effectiveCost * 0.98 && effectiveCost > 0) ? 'PAID' : (paidAmount > 0 ? 'PARTIAL' : 'PENDING'),
         settlementStatus: isSettled ? 'SETTLED' : 'PENDING',
         arrivedWeightMT,
         inTransitWeightMT,
-        pendingWeightMT,
+        pendingWeightMT: closureResult.pendingQtyMt,
         paidAmount,
         settledAmount,
         pendingPayable,
@@ -2019,6 +2053,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         detailAgencies,
         items,
         isClosed: isContractClosed,
+        isAutoClosed: closureResult.isAutoClosed,
+        closureRule: closureResult.closureRule,
+        closureReason: closureResult.reason,
+        autoClosedAt: closureResult.isAutoClosed ? (po.auto_closed_at || closureResult.evaluatedAt) : (po.auto_closed_at || undefined),
         poBRate,
         contractLorries,
         receivedLorries

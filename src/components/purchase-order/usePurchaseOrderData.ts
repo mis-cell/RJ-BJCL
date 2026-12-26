@@ -14,6 +14,11 @@ import {
   isManualLockedDeduction
 } from '../../services/excessShortAutoSyncService';
 import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../../lib/mrNumberUtils';
+import {
+  aggregateFinalizedMrsForPo,
+  evaluatePoAutoClosure,
+  extractPoClosureFlags
+} from '../../lib/poAutoClosure';
 
 interface UsePurchaseOrderDataOptions {
   isTempPo: boolean;
@@ -919,66 +924,42 @@ export function usePurchaseOrderData({
 
         const isMismatch = !isCleared && (hasDbMismatch || mismatchFields.length > 0 || (p.pass_status === 'mismatch' && !isCleared));
 
-        const receivedLorryKeys = new Set<string>();
-        const addReceivedLorryKey = (rawMr: string | null | undefined, fallbackKey?: string) => {
-          const mr = String(rawMr || '').trim().toUpperCase();
-          if (mr) {
-            const seqMatch = mr.match(/(\d+)$/);
-            receivedLorryKeys.add(seqMatch ? `MR_${parseInt(seqMatch[1], 10)}` : mr);
-            return;
-          }
-          if (fallbackKey) {
-            receivedLorryKeys.add(fallbackKey);
-          }
-        };
-        matchingFinal.forEach((f: any, idx: number) => {
-          addReceivedLorryKey(
-            extractFinalArrivalMrNo(f),
-            `FINAL_${String(f.final_arrival_no || f.id || idx).trim().toUpperCase()}`
-          );
-        });
-        sortedInspsForPo.forEach((insp: any, idx: number) => {
-          addReceivedLorryKey(
-            extractInspectionMrNo(insp),
-            `INSP_${String(insp.mr_no || insp.id || idx).trim().toUpperCase()}`
-          );
-        });
-        matchingTemp.forEach((t: any, idx: number) => {
-          addReceivedLorryKey(
-            extractFinalArrivalMrNo(t),
-            `TEMP_${String(t.temporary_arrival_no || t.amad_no || t.id || idx).trim().toUpperCase()}`
-          );
-        });
-        const receivedLorries = receivedLorryKeys.size;
-        const contractLorries = Math.max(1, parseInt(p.total_lorries || p.total_no_of_lorries || p.no_of_lorries || p.lorries || 1, 10) || 1);
-
         const cleanPoKey = String(p.po_no || '').trim().toUpperCase();
         const cleanSaudaKey = String(p.sauda_no || p.contract_po_no || '').trim().toUpperCase();
-        let parsedOpenRemarks = p.open_remarks;
-        if (typeof parsedOpenRemarks === 'string') {
-          try { parsedOpenRemarks = JSON.parse(parsedOpenRemarks); } catch (_e) { parsedOpenRemarks = null; }
-        }
 
+        // Settlement status in mr_settlement_master / m_r_settlement via O(1) index
+        const matchingSettlements = queryRecordIndex(settlementsIndex, poKeys);
+
+        // Centralized PO Auto-Closure Evaluation:
+        // Uses ONLY valid, finalized MRs (excludes cancelled, deleted, rejected, void, duplicate,
+        // and unfinalized temporary arrivals) and cumulative NET received quantity.
+        const finalizedAgg = aggregateFinalizedMrsForPo({
+          finals: matchingFinal,
+          inspections: sortedInspsForPo,
+          settlements: matchingSettlements
+        });
+        const receivedLorries = finalizedAgg.receivedLorries;
+        const contractLorries = Math.max(1, parseInt(p.total_lorries || p.total_no_of_lorries || p.no_of_lorries || p.lorries || 1, 10) || 1);
+
+        const {
+          isCancelled: isCancelledLocal,
+          isExplicitlyReopened: isExplicitReopened,
+          isManuallyClosed: isExplicitClosed,
+          parsedOpenRemarks
+        } = extractPoClosureFlags(p);
+
+        const closureResult = evaluatePoAutoClosure({
+          contractQtyMt: contractWeight,
+          contractLorries,
+          receivedLorries,
+          netReceivedQtyMt: finalizedAgg.netReceivedQtyMt,
+          isManuallyClosed: isExplicitClosed,
+          isExplicitlyReopened: isExplicitReopened,
+          isCancelled: isCancelledLocal
+        });
+
+        const isClosed = closureResult.isClosed && !isCancelledLocal;
         const cachedDeliveryDates: any = null;
-
-        const statusLower = String(p.status || '').trim().toLowerCase();
-        const isCancelledLocal = statusLower === 'cancelled' || p.is_cancelled === true;
-
-        const isExplicitReopened = !isCancelledLocal && statusLower !== 'closed' && (
-                                   p.is_reopened === true ||
-                                   p.reopened === true ||
-                                   statusLower === 'open' ||
-                                   Boolean(parsedOpenRemarks && typeof parsedOpenRemarks === 'object' && Object.keys(parsedOpenRemarks).length > 0)
-        );
-
-        const isExplicitClosed = !isExplicitReopened && (
-                                 p.is_closed === true ||
-                                 p.sauda_closed === true ||
-                                 statusLower === 'closed'
-        );
-
-        const isLorryClosed = contractLorries > 0 && receivedLorries >= contractLorries;
-        const isClosed = !isExplicitReopened && (isExplicitClosed || isLorryClosed);
 
         // Payment status in payment_master via O(1) index
         const matchingPayments = queryRecordIndex(paymentsIndex, poKeys);
@@ -993,8 +974,6 @@ export function usePurchaseOrderData({
           return false;
         }) || Boolean(p.has_payment_done || (p.advance_payment_done && String(p.advance_payment_done).toLowerCase() === 'yes'));
 
-        // Settlement status in mr_settlement_master / m_r_settlement via O(1) index
-        const matchingSettlements = queryRecordIndex(settlementsIndex, poKeys);
         const hasSettlementDone = matchingSettlements.length > 0 || p.status === 'settled';
 
         let workflowStage: 'temp_arrival_pending' | 'final_arrival_pending' | 'mismatch' | 'inspection_pending' | 'adv_payment_not_done' | 'settlement_pending' | 'final_po' = 'temp_arrival_pending';
@@ -1015,20 +994,24 @@ export function usePurchaseOrderData({
           workflowStage = 'final_po';
         }
 
-        const isPass = isCleared || (workflowStage === 'final_po');
-        const isWeightFulfilled = !isExplicitReopened && (isExplicitCompleted || isWeightCompleted || isClosed);
-        const isFullyComplete = isTempPo
-          ? (isWeightFulfilled && isPass)
-          : isWeightFulfilled;
-        const computedPending = !isFullyComplete;
+        const isFullyComplete = !isCancelledLocal && isClosed;
+        const computedPending = !isCancelledLocal && !isClosed;
 
         const effectiveDeliveryFrom = cachedDeliveryDates?.delivery_from || p.delivery_from || p.shipment_date || null;
         const effectiveDeliveryTo = cachedDeliveryDates?.delivery_to || p.delivery_to || p.shipment_date || effectiveDeliveryFrom || null;
         const effectiveGraceDays = cachedDeliveryDates?.grace_days !== undefined ? cachedDeliveryDates.grace_days : (p.grace_days ?? 0);
 
+        const synchronizedStatus = isCancelledLocal
+          ? 'cancelled'
+          : isExplicitReopened
+          ? 'open'
+          : isClosed
+          ? (isExplicitClosed ? 'closed' : 'closed')
+          : 'pending';
+
         return {
           ...p,
-          status: isCancelledLocal ? 'cancelled' : (isExplicitReopened ? 'open' : p.status),
+          status: synchronizedStatus,
           date: p.date || p.po_date || (p.created_at ? p.created_at.slice(0, 10) : ''),
           last_arrival_date: normalizedArrivalDate || p.last_arrival_date || null,
           delivery_from: effectiveDeliveryFrom,
@@ -1040,11 +1023,18 @@ export function usePurchaseOrderData({
           challan_supplier: (p.challan_supplier || p.supplier || '').toUpperCase(),
           pending: computedPending,
           received_weight_mt: totalReceivedMt,
+          net_received_mt: finalizedAgg.netReceivedQtyMt,
+          balance_mt: closureResult.balanceQtyMt,
+          pending_mt: closureResult.pendingQtyMt,
           weight_tolerance: tol,
           excess_short_summary: effectiveDedSummary,
           contract_lorries: contractLorries,
           received_lorries: receivedLorries,
           is_closed: isClosed,
+          is_auto_closed: closureResult.isAutoClosed,
+          auto_closure_rule: closureResult.closureRule,
+          auto_closure_reason: closureResult.reason,
+          auto_closed_at: closureResult.isAutoClosed ? (p.auto_closed_at || closureResult.evaluatedAt) : (p.auto_closed_at || null),
           is_reopened: isExplicitReopened,
           open_remarks: parsedOpenRemarks,
           has_settlement_done: hasSettlementDone,

@@ -4,10 +4,10 @@ export async function runDatabaseMigrations() {
   if (!supabase) return;
   try {
     if (typeof window !== 'undefined') {
-      const isPatched = localStorage.getItem('bjl_app_db_patched_v13') || sessionStorage.getItem('bjl_app_db_patched_v13');
+      const isPatched = localStorage.getItem('bjl_app_db_patched_v14') || sessionStorage.getItem('bjl_app_db_patched_v14');
       if (isPatched) return;
-      localStorage.setItem('bjl_app_db_patched_v13', '1');
-      sessionStorage.setItem('bjl_app_db_patched_v13', '1');
+      localStorage.setItem('bjl_app_db_patched_v14', '1');
+      sessionStorage.setItem('bjl_app_db_patched_v14', '1');
     }
 
 
@@ -1074,6 +1074,39 @@ export async function runDatabaseMigrations() {
           CREATE INDEX IF NOT EXISTS idx_temp_mat_arr ON temporary_material_received(arrival_no);
           CREATE INDEX IF NOT EXISTS idx_inspection_mr ON material_inspection(mr_no);
           CREATE INDEX IF NOT EXISTS idx_system_logs_created ON system_logs(created_at DESC);
+
+          -- PO Auto-Closure Audit Trail & tracking columns
+          ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS auto_closed_at TIMESTAMPTZ;
+          ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS auto_closure_reason TEXT;
+          ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS auto_closed_received_mt NUMERIC;
+          ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS auto_closed_balance_mt NUMERIC;
+          ALTER TABLE IF EXISTS sauda_check_point ADD COLUMN IF NOT EXISTS auto_closed_lorries TEXT;
+
+          ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS auto_closed_at TIMESTAMPTZ;
+          ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS auto_closure_reason TEXT;
+          ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS auto_closed_received_mt NUMERIC;
+          ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS auto_closed_balance_mt NUMERIC;
+          ALTER TABLE IF EXISTS purchase_master ADD COLUMN IF NOT EXISTS auto_closed_lorries TEXT;
+
+          CREATE TABLE IF NOT EXISTS po_auto_closure_audit (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            po_no TEXT NOT NULL,
+            sauda_no TEXT,
+            previous_status TEXT,
+            new_status TEXT NOT NULL,
+            closure_rule TEXT,
+            reason TEXT NOT NULL,
+            contract_qty_mt NUMERIC DEFAULT 0,
+            net_received_mt NUMERIC DEFAULT 0,
+            balance_mt NUMERIC DEFAULT 0,
+            contract_lorries INTEGER DEFAULT 0,
+            received_lorries INTEGER DEFAULT 0,
+            trigger_source TEXT,
+            closed_at TIMESTAMPTZ DEFAULT NOW(),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          ALTER TABLE IF EXISTS po_auto_closure_audit DISABLE ROW LEVEL SECURITY;
+          CREATE INDEX IF NOT EXISTS idx_po_auto_closure_audit_po ON po_auto_closure_audit(po_no);
         END $$;
         NOTIFY pgrst, 'reload schema';
       ` 

@@ -3,6 +3,7 @@ import { dbModule } from "../../services/dbModule";
 import { comparePoInspection } from "../../lib/poMatch";
 import { InspectionMaster, InspectionDetailRow } from "../../types/inspection.types";
 import { checkAndProcessReturnLorryOnInspection } from "../../services/returnLorryService";
+import { recalculateAndSyncPoClosureStatus } from "../../services/poAutoClosureService";
 
 export interface SaveInspectionParams {
   masterData: InspectionMaster;
@@ -506,6 +507,11 @@ export async function saveMaterialInspection({
     headerForm: masterData,
     detailRows: validRowsToWrite,
   });
+
+  // Recalculate and sync centralized PO auto-closure status
+  if (masterData.po_no && String(masterData.po_no).trim()) {
+    await recalculateAndSyncPoClosureStatus(String(masterData.po_no).trim(), 'MATERIAL_INSPECTION_SAVE').catch(() => {});
+  }
 
   let baseSuccess = `System Database Updated: Inspection report ${masterData.mr_no} registered successfully!`;
   if (returnCheck.isReturnLorry && returnCheck.newPoNo) {

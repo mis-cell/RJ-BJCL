@@ -232,11 +232,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
       currentUserLevel === 'L5' ||
       isL5OrAdmin();
 
-    const contractLorries = item.contract_lorries || item.total_no_of_lorries || 1;
-    const receivedLorries = item.received_lorries || 0;
-    const isClosed =
-      !item.is_reopened &&
-      Boolean(item.is_closed || item.status === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
+    const isClosed = !item.is_reopened && Boolean(item.is_closed || String(item.status || '').trim().toLowerCase() === 'closed');
 
     if (isClosed && !isAdminUser) {
       if (setClosedNoticePo) setClosedNoticePo(item);
@@ -722,12 +718,8 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
 
               const contractLorries = item.contract_lorries || item.total_no_of_lorries || 1;
               const receivedLorries = item.received_lorries || 0;
-              const isClosed =
-                !item.is_reopened &&
-                Boolean(item.is_closed || item.status === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
-              const isCompleted =
-                !item.is_reopened &&
-                Boolean(tol.isCompleted || isClosed || item.status === 'completed' || item.status === 'settled');
+              const isClosed = !item.is_reopened && Boolean(item.is_closed || String(item.status || '').trim().toLowerCase() === 'closed');
+              const isCompleted = isClosed;
 
               const isResolved = isPoMismatchResolved(item);
               const stage =
@@ -894,7 +886,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                             setClosedNoticePo(item);
                           }}
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono tabular-nums font-bold bg-slate-800 text-amber-300 border border-slate-700 hover:bg-slate-700 transition-colors"
-                          title={`CLOSED (${receivedLorries}/${contractLorries} Lorries). Use Actions menu to Reopen.`}
+                          title={`${item.auto_closure_reason || `CLOSED (${receivedLorries}/${contractLorries} Lorries)`}. Use Actions menu to Reopen.`}
                         >
                           <Lock className="w-2.5 h-2.5 text-amber-400 shrink-0" />
                           <span>CLOSED ({receivedLorries}/{contractLorries})</span>
@@ -902,7 +894,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                       ) : (
                         <span
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono tabular-nums font-bold bg-emerald-50 text-emerald-800 border border-emerald-300"
-                          title={`OPEN (${receivedLorries}/${contractLorries} Lorries). Use Actions menu to Force Close.`}
+                          title={`${item.auto_closure_reason || `OPEN (${receivedLorries}/${contractLorries} Lorries)`}. Use Actions menu to Force Close.`}
                         >
                           <Unlock className="w-2.5 h-2.5 text-emerald-700 shrink-0" />
                           <span>OPEN ({receivedLorries}/{contractLorries})</span>
