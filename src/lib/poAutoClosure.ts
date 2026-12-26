@@ -122,6 +122,20 @@ export function canonicalMrKeyForClosure(rawMr: any): string {
 }
 
 /**
+ * Returns the first valid canonical MR key across ordered candidate fields.
+ * Prevents legacy rows where e.g. final_arrival.mr_no = 'AR01377' while
+ * final_arrival.final_arrival_no = 'MR01377' from resolving to '' and getting
+ * double-counted under a synthetic fallback key.
+ */
+export function resolveClosureMrKey(...candidates: any[]): string {
+  for (const candidate of candidates) {
+    const key = canonicalMrKeyForClosure(candidate);
+    if (key) return key;
+  }
+  return '';
+}
+
+/**
  * Extracts strictly the NET received weight (in MT) from a finalized inspection row
  * or its detail rows. Never falls back to gross weight, challan gross weight,
  * estimated lorry weight, or dispatch quantity.
@@ -256,8 +270,9 @@ export function aggregateFinalizedMrsForPo(params: {
 
   (params.inspections || []).forEach((insp: any, idx: number) => {
     if (!isValidFinalizedMrRecord(insp)) return;
-    const rawMr = insp.mr_no || insp.arrival_no || insp.final_arrival_no;
-    const mk = canonicalMrKeyForClosure(rawMr) || (insp.id ? `INSP_${String(insp.id).trim().toUpperCase()}` : `INSP_${idx}`);
+    const mk =
+      resolveClosureMrKey(insp.mr_no, insp.final_arrival_no, insp.arrival_no) ||
+      (insp.id ? `INSP_${String(insp.id).trim().toUpperCase()}` : `INSP_${idx}`);
     allMrKeys.add(mk);
     const detailRows = params.inspectionDetailsByMr?.get(mk) || [];
     const netMt = extractInspectionNetWeightMt(insp, detailRows);
@@ -269,7 +284,7 @@ export function aggregateFinalizedMrsForPo(params: {
 
   (params.settlements || []).forEach((s: any) => {
     if (!isValidFinalizedMrRecord(s)) return;
-    const mk = canonicalMrKeyForClosure(s.mr_no || s.arrival_no);
+    const mk = resolveClosureMrKey(s.mr_no, s.final_arrival_no, s.arrival_no);
     if (!mk) return;
     allMrKeys.add(mk);
     const netMt = extractSettlementNetWeightMt(s);
@@ -281,8 +296,9 @@ export function aggregateFinalizedMrsForPo(params: {
 
   (params.finals || []).forEach((fa: any, idx: number) => {
     if (!isValidFinalizedMrRecord(fa)) return;
-    const rawMr = fa.mr_no || fa.final_arrival_no || fa.arrival_no;
-    const mk = canonicalMrKeyForClosure(rawMr) || (fa.final_arrival_id || fa.id ? `FA_${String(fa.final_arrival_id || fa.id).trim().toUpperCase()}` : `FA_${idx}`);
+    const mk =
+      resolveClosureMrKey(fa.final_arrival_no, fa.arrival_no, fa.mr_no) ||
+      (fa.final_arrival_id || fa.id ? `FA_${String(fa.final_arrival_id || fa.id).trim().toUpperCase()}` : `FA_${idx}`);
     allMrKeys.add(mk);
     const netMt = extractFinalArrivalNetWeightMt(fa);
     if (netMt > 0) {

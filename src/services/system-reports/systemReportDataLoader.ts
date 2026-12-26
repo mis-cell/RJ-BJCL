@@ -43,13 +43,13 @@ import { buildArrivalReportMrGroups } from "./arrivalReportService";
 import { buildMoistureReportMrGroups } from "./moistureReportService";
 import { buildArrCumInspReportRows } from "./arrCumInspReportService";
 import {
-  canonicalMrKeyForClosure,
   evaluatePoAutoClosure,
   extractFinalArrivalNetWeightMt,
   extractInspectionNetWeightMt,
   extractPoClosureFlags,
   extractSettlementNetWeightMt,
-  isValidFinalizedMrRecord
+  isValidFinalizedMrRecord,
+  resolveClosureMrKey
 } from "../../lib/poAutoClosure";
 
 export interface LoadedSystemReportData {
@@ -1145,7 +1145,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!isValidFinalizedMrRecord(f)) return;
       const wt = getFinalArrivalWeightMt(f);
       const netWt = extractFinalArrivalNetWeightMt(f);
-      const mrKey = canonicalMrKeyForClosure(f.mr_no || f.final_arrival_no || f.arrival_no) || `FA_${f.final_arrival_id || f.id || idx}`;
+      const mrKey = resolveClosureMrKey(f.final_arrival_no, f.arrival_no, f.mr_no) || `FA_${f.final_arrival_id || f.id || idx}`;
       const rowKeys = new Set<string>(
         [f.po_no, f.contract_no, f.contract_po_no, f.sauda_no, f.ptf_no]
           .map(normKey)
@@ -1204,7 +1204,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const gd = Math.max(Number(i.settlement_grade_down || i.claim_grade_down || i.actual_grade_down || i.grade_down_qty || 0), detailGdMax);
 
       const inspNetWt = extractInspectionNetWeightMt(i, detailRows);
-      const inspClosureMk = canonicalMrKeyForClosure(i.mr_no || i.arrival_no || i.final_arrival_no) || `INSP_${i.id || idx}`;
+      const inspClosureMk = resolveClosureMrKey(i.mr_no, i.final_arrival_no, i.arrival_no) || `INSP_${i.id || idx}`;
 
       poKeys.forEach(poKey => {
         inspectionSet.add(poKey);
@@ -1241,7 +1241,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     // Backfill arrived weight from settled MRs (mr_settlement_master) when inspection/arrival weight was blank
     (mrSettMaster || []).forEach((s: any) => {
       if (!isValidFinalizedMrRecord(s)) return;
-      const mk = canonicalMrKeyForClosure(s.mr_no);
+      const mk = resolveClosureMrKey(s.mr_no, s.final_arrival_no, s.arrival_no);
       if (!mk) return;
       const settWt = extractSettlementNetWeightMt(s);
       if (settWt <= 0) return;
