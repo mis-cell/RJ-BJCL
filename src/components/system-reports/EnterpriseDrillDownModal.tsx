@@ -1404,6 +1404,35 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
     const totalMt = txns.reduce((s, t) => s + t.quantityMT, 0);
 
     if (isPendingPoView) {
+      const receivedMtByPo = new Map<string, number>();
+      (dataset.finalArrivalMrs || []).forEach(m => {
+        const k = norm(m.poNo);
+        if (!k) return;
+        receivedMtByPo.set(k, (receivedMtByPo.get(k) || 0) + Number(m.receivedMt || 0));
+      });
+
+      const getContrPending = (r: ReportTransactionLine): number => {
+        const contractMt = Number(r.quantityMT || 0);
+        const contractLorries = Math.max(1, Number(r.contractLorries || 1));
+        const receivedLorries = Math.max(0, Number(r.receivedLorries || 0));
+        if (receivedLorries >= contractLorries || contractMt <= 0) return 0;
+        const perLorryMt = contractMt / contractLorries;
+        const receivedContractMt = perLorryMt * receivedLorries;
+        return Math.max(0, Number((contractMt - receivedContractMt).toFixed(3)));
+      };
+
+      const getNetPending = (r: ReportTransactionLine): number => {
+        const contractMt = Number(r.quantityMT || 0);
+        const poKey = norm(r.poNo);
+        const millReceivedMt = receivedMtByPo.has(poKey)
+          ? (receivedMtByPo.get(poKey) || 0)
+          : Number(r.arrivedWeightMT || 0);
+        return Math.max(0, Number((contractMt - millReceivedMt).toFixed(3)));
+      };
+
+      const totalContrPending = txns.reduce((s, t) => s + getContrPending(t), 0);
+      const totalNetPending = txns.reduce((s, t) => s + getNetPending(t), 0);
+
       let bRateWt = 0;
       let bRateSum = 0;
       txns.forEach(t => {
@@ -1427,6 +1456,8 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         { key: 'agency', label: 'Agency', getValue: r => r.agency },
         { key: 'grade', label: 'Grade', getValue: r => r.grade },
         { key: 'quantityMT', label: 'Contract MT', type: 'mt', totalMode: 'sum', getValue: r => r.quantityMT },
+        { key: 'contrPending', label: 'Contr Pending', type: 'mt', totalMode: 'sum', getValue: r => getContrPending(r) },
+        { key: 'netPending', label: 'Net Pending', type: 'mt', totalMode: 'sum', getValue: r => getNetPending(r) },
         {
           key: 'lorryStatus',
           label: 'Lorry',
@@ -1444,6 +1475,8 @@ export const EnterpriseDrillDownModal: React.FC<EnterpriseDrillDownModalProps> =
         summaryCards: [
           { label: 'Open POs', value: formatCount(txns.length) },
           { label: 'Contract MT', value: `${formatQuantityMT(totalMt)} MT` },
+          { label: 'Contr Pending', value: `${formatQuantityMT(totalContrPending)} MT` },
+          { label: 'Net Pending', value: `${formatQuantityMT(totalNetPending)} MT` },
           { label: 'Weighted B Rate', value: formatRateINR(avgBRate) }
         ],
         columns,
