@@ -219,15 +219,15 @@ export const generatePoHtmlEmail = (po: any): string => {
           isFirstRow
             ? `
               <td rowspan="${displayItems.length}" style="border: 1px solid #000; padding: 4px; font-size: 11px; vertical-align: top;">
+                ${crpoYrDisplay}
+              </td>
+
+              <td rowspan="${displayItems.length}" style="border: 1px solid #000; padding: 4px; font-size: 11px; vertical-align: top;">
                 ${agencyDisplay}
               </td>
 
               <td rowspan="${displayItems.length}" style="border: 1px solid #000; padding: 4px; font-size: 11px; vertical-align: top;">
                 ${markaDisplay}
-              </td>
-
-              <td style="border: 1px solid #000; padding: 4px; font-size: 11px; font-weight: bold;">
-                ${crpoYrDisplay}
               </td>
             `
             : ''
