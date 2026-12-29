@@ -19,6 +19,8 @@
  * for closure evaluation.
  */
 
+import { extractFinalArrivalMrNo } from './mrNumberUtils';
+
 export const PO_AUTO_CLOSE_BALANCE_THRESHOLD_MT = 8;
 
 export type PoClosureStatus = 'OPEN' | 'CLOSED' | 'CANCELLED';
@@ -267,6 +269,7 @@ export function aggregateFinalizedMrsForPo(params: {
   const settByMr = new Map<string, number>();
   const faByMr = new Map<string, number>();
   const inspMrKeys = new Set<string>();
+  const finalArrivalMrKeys = new Set<string>();
   const allMrKeys = new Set<string>();
 
   (params.inspections || []).forEach((insp: any, idx: number) => {
@@ -296,11 +299,12 @@ export function aggregateFinalizedMrsForPo(params: {
     }
   });
 
-  (params.finals || []).forEach((fa: any, idx: number) => {
+  (params.finals || []).forEach((fa: any) => {
     if (!isValidFinalizedMrRecord(fa)) return;
-    const mk =
-      resolveClosureMrKey(fa.final_arrival_no, fa.arrival_no, fa.mr_no) ||
-      (fa.final_arrival_id || fa.id ? `FA_${String(fa.final_arrival_id || fa.id).trim().toUpperCase()}` : `FA_${idx}`);
+    const finalMrNo = extractFinalArrivalMrNo(fa);
+    const mk = finalMrNo ? resolveClosureMrKey(finalMrNo) : '';
+    if (!mk) return;
+    finalArrivalMrKeys.add(mk);
     allMrKeys.add(mk);
     const netMt = extractFinalArrivalNetWeightMt(fa);
     if (netMt > 0) {
@@ -317,11 +321,13 @@ export function aggregateFinalizedMrsForPo(params: {
     totalNetMt += netMt;
   });
 
+  const lorryMrKeys = new Set<string>([...inspMrKeys, ...finalArrivalMrKeys]);
+
   return {
-    // Lorry Status MR count comes strictly from Mill Inspection records only
-    receivedLorries: inspMrKeys.size,
+    // Lorry Status MR count combines Mill Inspection and Final Arrival strictly by valid M.R. No. (deduplicated)
+    receivedLorries: lorryMrKeys.size,
     netReceivedQtyMt: roundMt3(totalNetMt),
-    mrKeys: Array.from(inspMrKeys),
+    mrKeys: Array.from(lorryMrKeys),
     perMrNetMt
   };
 }

@@ -178,11 +178,11 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         });
         const matchedPoDetails = Array.from(poDetailsMap.values());
 
-        // Pool all raw records
+        // Pool all raw Final Arrival records (strictly valid Final M.R. No. rows only; never temp arrivals)
         const allFinalArrivalsPool = [
           ...((finalArrDbRes as any)?.data || []),
           ...(Array.isArray(finalArrModuleRes) ? finalArrModuleRes : []),
-          ...(Array.isArray(allArrivals) ? allArrivals : []),
+          ...(Array.isArray(allArrivals) ? allArrivals.filter((a: any) => Boolean(extractFinalArrivalMrNo(a))) : []),
         ].filter(Boolean);
 
         const allTempArrivalsPool = [
@@ -220,11 +220,6 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
             mrSet.add(normalizeFinalMrNo(val));
           }
         };
-
-        if (po.mr_no) addMr(po.mr_no);
-        if (Array.isArray(po.linked_mrs)) {
-          po.linked_mrs.forEach((m: any) => addMr(m));
-        }
 
         allFinalArrivalsPool.forEach((a: any) => {
           if (isExactPoMatch(a)) addMr(extractFinalArrivalMrNo(a));

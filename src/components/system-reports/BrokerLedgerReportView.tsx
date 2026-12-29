@@ -25,6 +25,7 @@ import {
   resolveConsolidatedBrokerBucket
 } from '../../services/systemReportEngine';
 import { resolveClosureMrKey } from '../../lib/poAutoClosure';
+import { normalizeFinalMrNo } from '../../lib/mrNumberUtils';
 import { EnterpriseDataTable, EnterpriseTableColumn } from './EnterpriseDataTable';
 import { DrillDownNode } from './EnterpriseDrillDownModal';
 import { ActiveReportExportPayload } from './ExecutiveOverviewView';
@@ -138,6 +139,7 @@ const getLedgerPoMatchKeys = (candidates: any[]): string[] => {
 interface MillInspPoSummary {
   receivedMt: number;
   mrCount: number;
+  mrNos: string[];
   hasMillInsp: boolean;
 }
 
@@ -191,6 +193,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
     return (t: ReportTransactionLine): MillInspPoSummary => {
       const keys = getLedgerPoMatchKeys([t.poNo, t.saudaNo]);
       const mrWeightMap = new Map<string, number>();
+      const mrDisplayMap = new Map<string, string>();
       const seenRecs = new Set<MillInspectionQualityRecord>();
       keys.forEach(k => {
         const list = millInspIndexByPoKey.get(k);
@@ -198,7 +201,9 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
         list.forEach(rec => {
           if (seenRecs.has(rec)) return;
           seenRecs.add(rec);
-          const mk = resolveClosureMrKey(rec.mrNo) || `MI_${rec.id}`;
+          const cleanMr = normalizeFinalMrNo(rec.mrNo);
+          const mk = resolveClosureMrKey(cleanMr || rec.mrNo) || `MI_${rec.id}`;
+          if (cleanMr && !mrDisplayMap.has(mk)) mrDisplayMap.set(mk, cleanMr);
           const wt = Math.max(0, Number(rec.receivedMt || 0));
           const prev = mrWeightMap.get(mk) || 0;
           if (wt > prev) mrWeightMap.set(mk, wt);
@@ -207,9 +212,11 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       let sum = 0;
       mrWeightMap.forEach(w => { sum += w; });
       const receivedMt = Math.round(sum * 1000) / 1000;
+      const mrNos = Array.from(mrDisplayMap.values()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
       return {
         receivedMt,
         mrCount: mrWeightMap.size,
+        mrNos,
         hasMillInsp: mrWeightMap.size > 0
       };
     };
@@ -298,7 +305,13 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       const excess = getTxnMillExcessMt(contract, millInsp);
       const shortClosed = getTxnMillShortClosedMt(open, contract, millInsp);
 
-      b.allTxns.push(t);
+      const ledgerTxn: ReportTransactionLine = {
+        ...t,
+        arrivedWeightMT: received,
+        mrNo: millInsp.mrNos.length > 0 ? millInsp.mrNos.join(', ') : undefined
+      };
+
+      b.allTxns.push(ledgerTxn);
       b.poSet.add(poKey);
       b.contractMt += contract;
       b.receivedMt += received;
@@ -308,20 +321,20 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       b.purchaseValue += Number(t.grossPurchaseValue || 0);
 
       if (open) {
-        b.openTxns.push(t);
+        b.openTxns.push(ledgerTxn);
         b.openPoSet.add(poKey);
       } else {
-        b.closedTxns.push(t);
+        b.closedTxns.push(ledgerTxn);
         b.closedPoSet.add(poKey);
       }
 
       if (excess > 0) {
-        b.excessTxns.push(t);
+        b.excessTxns.push(ledgerTxn);
         b.excessPoSet.add(poKey);
       }
 
       if (shortClosed > 0) {
-        b.shortClosedTxns.push(t);
+        b.shortClosedTxns.push(ledgerTxn);
         b.shortClosedPoSet.add(poKey);
       }
 
@@ -355,7 +368,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       sub.excessMt += excess;
       sub.shortClosedMt += shortClosed;
       sub.netBalanceMt = sub.receivedMt - sub.contractMt;
-      sub.transactions.push(t);
+      sub.transactions.push(ledgerTxn);
     });
 
     return Array.from(bucketMap.entries())

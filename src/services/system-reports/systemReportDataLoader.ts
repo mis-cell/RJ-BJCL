@@ -55,7 +55,8 @@ import {
 import {
   extractFinalArrivalMrNo,
   extractInspectionMrNo,
-  extractRecordMrNo
+  extractRecordMrNo,
+  normalizeFinalMrNo
 } from "../../lib/mrNumberUtils";
 
 export interface LoadedSystemReportData {
@@ -1114,10 +1115,10 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         if (mk && !mrToPoExactMap.has(mk)) mrToPoExactMap.set(mk, p);
       }
     };
-    (finals || []).forEach((f: any) => registerMrPo(f.mr_no || f.final_arrival_no || f.arrival_no, f.po_no || f.contract_no || f.contract_po_no || f.sauda_no));
-    (inspections || []).forEach((i: any) => registerMrPo(i.mr_no || i.arrival_no, i.po_no || i.mill_po_no || i.contract_no || i.contract_po_no || i.sauda_no));
-    (mrSettMaster || []).forEach((s: any) => registerMrPo(s.mr_no, s.po_no || s.contract_po_no || s.sauda_no));
-    (payments || []).forEach((p: any) => registerMrPo(p.mr_no, p.po_no || p.sauda_no));
+    (finals || []).forEach((f: any) => registerMrPo(extractFinalArrivalMrNo(f), f.po_no || f.contract_no || f.contract_po_no || f.sauda_no));
+    (inspections || []).forEach((i: any) => registerMrPo(extractInspectionMrNo(i), i.po_no || i.mill_po_no || i.contract_no || i.contract_po_no || i.sauda_no));
+    (mrSettMaster || []).forEach((s: any) => registerMrPo(extractRecordMrNo(s), s.po_no || s.contract_po_no || s.sauda_no));
+    (payments || []).forEach((p: any) => registerMrPo(extractRecordMrNo(p), p.po_no || p.sauda_no));
 
     // Arrival by PO (deduplicated per canonical MR key across final_arrival + material_inspection + mr_settlement_master)
     const poMrWeightMap = new Map<string, Map<string, number>>();
@@ -1147,11 +1148,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (netMt > existing) mMap.set(mrKey, netMt);
     };
 
-    (finals || []).forEach((f: any, idx: number) => {
+    (finals || []).forEach((f: any) => {
       if (!isValidFinalizedMrRecord(f)) return;
+      const finalMrNo = extractFinalArrivalMrNo(f);
+      const mrKey = finalMrNo ? resolveClosureMrKey(finalMrNo) : '';
+      if (!mrKey) return;
       const wt = getFinalArrivalWeightMt(f);
       const netWt = extractFinalArrivalNetWeightMt(f);
-      const mrKey = resolveClosureMrKey(f.final_arrival_no, f.arrival_no, f.mr_no) || `FA_${f.final_arrival_id || f.id || idx}`;
       const rowKeys = new Set<string>(
         [f.po_no, f.contract_no, f.contract_po_no, f.sauda_no, f.ptf_no]
           .map(normKey)
@@ -1183,12 +1186,17 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const inspectionDeductionByPo = new Map<string, { deduction: number; moisture: number; moistureClaim: number; gradeDown: number; hasInspection: boolean; mrSet: Set<string> }>();
     const inspectionSet = new Set<string>();
     (inspections || []).forEach((i: any, idx: number) => {
-      const mrRaw = normKey(i.mr_no || i.arrival_no);
-      const mk = canonicalMrKey(i.mr_no || i.arrival_no);
+      const mrRaw = extractInspectionMrNo(i);
+      const mk = canonicalMrKey(mrRaw);
+      const explicitInspPoKeys = [i.po_no, i.mill_po_no, i.contract_no, i.contract_po_no, i.sauda_no]
+        .map(normKey)
+        .filter(Boolean);
       const poKeys = new Set<string>(
-        [i.po_no, i.mill_po_no, i.contract_no, i.contract_po_no, i.sauda_no, mrRaw ? mrToPoExactMap.get(mrRaw) : '', mk ? mrToPoExactMap.get(mk) : '']
-          .map(normKey)
-          .filter(Boolean)
+        explicitInspPoKeys.length > 0
+          ? explicitInspPoKeys
+          : [mrRaw ? mrToPoExactMap.get(mrRaw) : '', mk ? mrToPoExactMap.get(mk) : '']
+              .map(normKey)
+              .filter(Boolean)
       );
       if (mrRaw) {
         inspectionSet.add(mrRaw);
@@ -1251,10 +1259,13 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!mk) return;
       const settWt = extractSettlementNetWeightMt(s);
       if (settWt <= 0) return;
+      const explicitSettPoKeys = [s.po_no, s.contract_po_no, s.sauda_no]
+        .map(normKey)
+        .filter(Boolean);
       const poKeys = new Set<string>(
-        [s.po_no, s.contract_po_no, s.sauda_no, mrToPoExactMap.get(mk) || '']
-          .map(normKey)
-          .filter(Boolean)
+        explicitSettPoKeys.length > 0
+          ? explicitSettPoKeys
+          : [mrToPoExactMap.get(mk) || ''].map(normKey).filter(Boolean)
       );
       poKeys.forEach(pk => {
         recordPoMrWeight(pk, mk, settWt);
@@ -1490,7 +1501,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     });
 
     (settlements || []).forEach((s: any) => {
-      const mrKey = normKey(s.mr_no || s.arrival_no);
+      const mrKey = normKey(extractRecordMrNo(s));
       const valAmt = Number(s.value_amt || s.val_material_value || s.payable_amt || 0);
       const dedAmt = Number(s.val_less_amt || s.summary_deduction_amount || s.deduction_amount || 0);
       if (!mrKey && valAmt <= 0 && dedAmt <= 0) return;
@@ -2076,9 +2087,9 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (gradeDownQty > 0) abnormalReasons.push(`Grade Down (${gradeDownQty.toFixed(1)}%)`);
 
       const mrSetCombined = new Set<string>([
-        ...matchedMrs.map(m => m.mrNo).filter(Boolean),
-        ...Array.from(inspInfo.mrSet || []),
-        ...Array.from(settInfo?.settledMrs || [])
+        ...matchedMrs.map(m => normalizeFinalMrNo(m.mrNo)).filter(Boolean),
+        ...Array.from(inspInfo.mrSet || []).map(m => normalizeFinalMrNo(m)).filter(Boolean),
+        ...Array.from(settInfo?.settledMrs || []).map(m => normalizeFinalMrNo(m)).filter(Boolean)
       ]);
       const matchedMrNo = Array.from(mrSetCombined).join(', ') || undefined;
       const matchedVoucherNo = matchedMrs.map(m => m.voucherNo).filter(Boolean).join(', ') || undefined;
@@ -2643,7 +2654,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     const millInspectionRecords: MillInspectionQualityRecord[] = [];
 
     dedupedInspMap.forEach((insp: any, mk: string) => {
-      const mrNo = String(insp.mr_no || insp.arrival_no || '').trim().toUpperCase();
+      const mrNo = extractInspectionMrNo(insp);
       const rawPo = String(insp.po_no || insp.mill_po_no || insp.contract_no || insp.contract_po_no || insp.sauda_no || (mrNo ? mrToPoExactMap.get(normKey(mrNo)) : '') || mrToPoExactMap.get(mk) || '').trim();
       const poKey = normKey(rawPo);
       const saudaNo = String(insp.sauda_no || (poKey ? poToSaudaMap.get(poKey) : '') || rawPo).trim();
@@ -2953,7 +2964,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const st = String(p.status || p.payment_status || '').trim().toUpperCase();
       if (st === 'CANCELLED' || st === 'VOID' || st === 'REJECTED' || st === 'DELETED') return;
 
-      const mrNo = String(p.mr_no || p.arrival_no || '').trim().toUpperCase();
+      const mrNo = extractRecordMrNo(p);
       const cleanMr = mrNo.replace(/[^A-Z0-9]/g, '');
       const mk = canonicalMrKey(mrNo);
       const poNo = String(p.po_no || p.contract_po_no || p.sauda_no || (mrNo ? mrToPoExactMap.get(normKey(mrNo)) : '') || (mk ? mrToPoExactMap.get(mk) : '') || '').trim();
@@ -3549,7 +3560,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
     (materialMismatches || []).forEach((mm: any) => {
       if (isResolvedStatus(mm.status || mm.resolution_status || mm.approval_status)) return;
       const poNo = String(mm.po_no || mm.contract_po_no || mm.sauda_no || '-').trim();
-      const mrNo = String(mm.mr_no || mm.inspection_no || mm.arrival_no || '-').trim().toUpperCase();
+      const mrNo = extractRecordMrNo(mm) || '-';
       const poKey = normKey(poNo);
       const scpMeta = poKey ? scpMetaByKey.get(poKey) : undefined;
       const date = normalizeToISODate(mm.date || mm.created_at || '');

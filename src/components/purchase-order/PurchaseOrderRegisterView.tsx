@@ -95,6 +95,7 @@ export interface PurchaseOrderRegisterViewProps {
   canEditOrDelete: () => boolean;
   sattaBaseRates?: any[];
   allTempArrivals?: any[];
+  allFinalArrivals?: any[];
   allInspections?: any[];
   settledDeductions?: Record<string, any>;
 }
@@ -160,6 +161,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
   canEditOrDelete,
   sattaBaseRates = [],
   allTempArrivals = [],
+  allFinalArrivals = [],
   allInspections = [],
   settledDeductions = {}
 }) => {
@@ -1487,7 +1489,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
           po={histogramModalPo}
           allPayments={allPayments}
           allSettlements={allSettlements}
-          allArrivals={allTempArrivals}
+          allArrivals={allFinalArrivals}
           allInspections={allInspections}
         />
       )}

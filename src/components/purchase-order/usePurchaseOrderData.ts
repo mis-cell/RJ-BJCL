@@ -616,8 +616,8 @@ export function usePurchaseOrderData({
         const rawMatchingFinal = queryRecordIndex(finalArrivalsIndex, poKeys);
         const seenFinalKeys = new Set<string>();
         const matchingFinal = rawMatchingFinal.filter((f: any) => {
-          const key = extractFinalArrivalMrNo(f) || String(f.final_arrival_no || f.id || '').trim().toUpperCase();
-          if (!key) return true;
+          const key = extractFinalArrivalMrNo(f);
+          if (!key) return false;
           if (seenFinalKeys.has(key)) return false;
           seenFinalKeys.add(key);
           return true;
