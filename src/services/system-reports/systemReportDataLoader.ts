@@ -1077,9 +1077,15 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
         rows = inspDetailsByMr.get(mk) || [];
       }
       if (rows.length > 0) {
-        const sum = rows.reduce((acc: number, it: any) => {
+        const seenSrl = new Set<string>();
+        const sum = rows.reduce((acc: number, it: any, itIdx: number) => {
           if (!it || typeof it !== 'object') return acc;
-          return acc + toMtSafe(
+          const itMr = String(it.mr_no || '').trim();
+          if (itMr && mk) {
+            const itMk = canonicalMrKey(itMr);
+            if (itMk && itMk !== mk) return acc;
+          }
+          const wt = toMtSafe(
             it.final_receipt_wt ||
             it.reduced_weight ||
             it.netto_pnto ||
@@ -1088,6 +1094,14 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
             it.gross_weight ||
             0
           );
+          if (wt <= 0) return acc;
+          const srlKey =
+            it.srl_no !== undefined && it.srl_no !== null && String(it.srl_no).trim() !== ''
+              ? `SRL_${String(it.srl_no).trim()}`
+              : `ROW_${itIdx}_${wt.toFixed(3)}`;
+          if (seenSrl.has(srlKey)) return acc;
+          seenSrl.add(srlKey);
+          return acc + wt;
         }, 0);
         if (sum > 0) return Math.round(sum * 1000) / 1000;
       }

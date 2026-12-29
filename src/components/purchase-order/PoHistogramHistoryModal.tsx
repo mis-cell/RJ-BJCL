@@ -146,15 +146,15 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
             ? Promise.resolve(supabase.from('sauda_check_point_details').select('*').eq('po_no', po.po_no)).catch(() => ({ data: [] }))
             : Promise.resolve({ data: [] }),
           dbModule.fetchAll('sauda_check_point_details').catch(() => []),
-          supabase ? Promise.resolve(supabase.from('temporary_material_received').select('*')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-          supabase ? Promise.resolve(supabase.from('final_arrival').select('*')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+          Promise.resolve({ data: [] }),
+          Promise.resolve({ data: [] }),
           dbModule.fetchAll('temporary_material_received').catch(() => []),
           dbModule.fetchAll('final_arrival').catch(() => []),
           supabase ? Promise.resolve(supabase.from('material_inspection').select('*, material_inspection_details(*)')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('material_inspection').catch(() => []),
           supabase ? Promise.resolve(supabase.from('mill_inspection_master').select('*, mill_inspection_detail(*)')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('mill_inspection_master').catch(() => []),
-          supabase ? Promise.resolve(supabase.from('payment_master').select('*')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+          Promise.resolve({ data: [] }),
           dbModule.fetchAll('payment_master').catch(() => []),
           supabase ? Promise.resolve(supabase.from('mr_settlement_master').select('*, mr_settlement_detail(*)')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('mr_settlement_master').catch(() => []),
@@ -536,19 +536,24 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     };
   }, [isOpen, po, allArrivals, allInspections, allPayments, allSettlements]);
 
-  // Derived Multi-MR list strictly using valid Final M.R. Numbers (MR... only, sorted ascending)
+  // Derived Multi-MR list strictly using Final Arrival "M.R. No." column when present
+  // (falling back to valid MR... from inspections/settlements/payments only if Final Arrival has none).
   const linkedMrs = useMemo(() => {
-    const mrSet = new Set<string>();
+    const finalMrSet = new Set<string>();
     dbArrivals.forEach((a: any) => {
       const mr = extractFinalArrivalMrNo(a);
+      if (mr) finalMrSet.add(mr);
+    });
+    if (finalMrSet.size > 0) {
+      return sortByMrAsc(Array.from(finalMrSet), (m) => m);
+    }
+    const mrSet = new Set<string>();
+    dbInspections.forEach((i: any) => {
+      const mr = extractInspectionMrNo(i);
       if (mr) mrSet.add(mr);
     });
     dbSettlements.forEach((s: any) => {
       const mr = extractRecordMrNo(s);
-      if (mr) mrSet.add(mr);
-    });
-    dbInspections.forEach((i: any) => {
-      const mr = extractInspectionMrNo(i);
       if (mr) mrSet.add(mr);
     });
     dbPayments.forEach((p: any) => {

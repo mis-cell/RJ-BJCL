@@ -1040,6 +1040,8 @@ export function usePurchaseOrderData({
           excess_short_summary: effectiveDedSummary,
           contract_lorries: contractLorries,
           received_lorries: receivedLorries,
+          lorry_mr_nos: finalizedAgg.mrNos,
+          final_arrival_mrs: finalizedAgg.mrNos,
           is_closed: isClosed,
           is_auto_closed: closureResult.isAutoClosed,
           auto_closure_rule: closureResult.closureRule,

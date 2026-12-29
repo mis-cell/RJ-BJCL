@@ -136,6 +136,25 @@ const getLedgerPoMatchKeys = (candidates: any[]): string[] => {
   return Array.from(keys);
 };
 
+const isValidPoToken = (v: any): boolean => {
+  const raw = String(v || '').trim().replace(/^#+/, '').trim().toUpperCase();
+  if (!raw || raw === '-' || raw === 'N/A' || raw === 'NONE' || raw === 'NULL' || raw === 'UNDEFINED' || raw === 'PENDING P.O.') {
+    return false;
+  }
+  const clean = cleanPoToken(raw);
+  return Boolean(clean && !NON_PO_TOKENS.has(clean));
+};
+
+const getPrimaryLedgerPoKeys = (poNo: any, saudaNo: any): string[] => {
+  if (isValidPoToken(poNo)) {
+    return getLedgerPoMatchKeys([poNo]);
+  }
+  if (isValidPoToken(saudaNo)) {
+    return getLedgerPoMatchKeys([saudaNo]);
+  }
+  return [];
+};
+
 interface MillInspPoSummary {
   receivedMt: number;
   mrCount: number;
@@ -145,9 +164,10 @@ interface MillInspPoSummary {
 
 const isTxnOpen = (t: ReportTransactionLine) => !t.isClosed && t.saudaStatus !== 'COMPLETED';
 
-const getTxnOpenPendingMt = (t: ReportTransactionLine) => {
-  if (!isTxnOpen(t)) return 0;
-  return Math.max(0, Number(t.pendingWeightMT || 0));
+const getTxnOpenPendingMt = (open: boolean, contractMt: number, millInsp: MillInspPoSummary) => {
+  if (!open) return 0;
+  const diff = contractMt - millInsp.receivedMt;
+  return diff > EPS ? diff : 0;
 };
 
 const getTxnMillExcessMt = (contractMt: number, millInsp: MillInspPoSummary) => {
@@ -157,7 +177,7 @@ const getTxnMillExcessMt = (contractMt: number, millInsp: MillInspPoSummary) => 
 };
 
 const getTxnMillShortClosedMt = (open: boolean, contractMt: number, millInsp: MillInspPoSummary) => {
-  if (open || !millInsp.hasMillInsp) return 0;
+  if (open) return 0;
   const diff = contractMt - millInsp.receivedMt;
   return diff > EPS ? diff : 0;
 };
@@ -174,12 +194,14 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
   const [expandViewByKey, setExpandViewByKey] = useState<Record<string, ExpandTabMode>>({});
   const [poTabFilterByKey, setPoTabFilterByKey] = useState<Record<string, 'ALL' | 'OPEN' | 'EXCESS' | 'SHORT_CLOSED'>>({});
 
-  // Index Mill Inspection records strictly from dataset.filteredMillInspections by canonical PO keys
+  // Index ALL Mill Inspection records strictly by PO No (falling back to Sauda No only if PO No is blank)
+  // so PO-date filters never drop inspections whose arrival/inspection occurred in a different period.
   const millInspIndexByPoKey = useMemo(() => {
     const idx = new Map<string, MillInspectionQualityRecord[]>();
-    (dataset.filteredMillInspections || []).forEach(rec => {
+    const sourceInspections = dataset.millInspections || dataset.filteredMillInspections || [];
+    sourceInspections.forEach(rec => {
       if (!rec) return;
-      const keys = getLedgerPoMatchKeys([rec.poNo, rec.saudaNo]);
+      const keys = getPrimaryLedgerPoKeys(rec.poNo, rec.saudaNo);
       keys.forEach(k => {
         const list = idx.get(k);
         if (!list) idx.set(k, [rec]);
@@ -187,11 +209,11 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       });
     });
     return idx;
-  }, [dataset.filteredMillInspections]);
+  }, [dataset.millInspections, dataset.filteredMillInspections]);
 
   const getMillInspForTxn = useMemo(() => {
     return (t: ReportTransactionLine): MillInspPoSummary => {
-      const keys = getLedgerPoMatchKeys([t.poNo, t.saudaNo]);
+      const keys = getPrimaryLedgerPoKeys(t.poNo, t.saudaNo);
       const mrWeightMap = new Map<string, number>();
       const mrDisplayMap = new Map<string, string>();
       const seenRecs = new Set<MillInspectionQualityRecord>();
@@ -201,6 +223,8 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
         list.forEach(rec => {
           if (seenRecs.has(rec)) return;
           seenRecs.add(rec);
+          const rawMrUpper = String(rec.mrNo || '').trim().toUpperCase();
+          if (rawMrUpper.startsWith('AR')) return;
           const cleanMr = normalizeFinalMrNo(rec.mrNo);
           const mk = resolveClosureMrKey(cleanMr || rec.mrNo) || `MI_${rec.id}`;
           if (cleanMr && !mrDisplayMap.has(mk)) mrDisplayMap.set(mk, cleanMr);
@@ -299,15 +323,17 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       const open = isTxnOpen(t);
       const contract = Number(t.quantityMT || 0);
       const millInsp = getMillInspForTxn(t);
-      // Strictly use Mill Inspection section net received MT for Excess / Short / Received MT
+      // Strictly use Mill Inspection section net received MT for Received / Open Pending / Excess / Closed Short MT
+      // so Net Balance MT === Excess MT - Pending MT (Open) - Closed Short MT always holds exactly.
       const received = millInsp.receivedMt;
-      const openPending = getTxnOpenPendingMt(t);
+      const openPending = getTxnOpenPendingMt(open, contract, millInsp);
       const excess = getTxnMillExcessMt(contract, millInsp);
       const shortClosed = getTxnMillShortClosedMt(open, contract, millInsp);
 
       const ledgerTxn: ReportTransactionLine = {
         ...t,
         arrivedWeightMT: received,
+        pendingWeightMT: openPending,
         mrNo: millInsp.mrNos.length > 0 ? millInsp.mrNos.join(', ') : undefined
       };
 
@@ -1173,7 +1199,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
                       {detailTxns.slice(0, 100).map(t => {
                         const open = isTxnOpen(t);
                         const millInsp = getMillInspForTxn(t);
-                        const openPend = getTxnOpenPendingMt(t);
+                        const openPend = getTxnOpenPendingMt(open, Number(t.quantityMT || 0), millInsp);
                         const exc = getTxnMillExcessMt(Number(t.quantityMT || 0), millInsp);
                         const shrt = getTxnMillShortClosedMt(open, Number(t.quantityMT || 0), millInsp);
                         return (

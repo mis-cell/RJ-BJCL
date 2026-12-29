@@ -244,6 +244,7 @@ export interface AggregatedPoFinalizedMrs {
   receivedLorries: number;
   netReceivedQtyMt: number;
   mrKeys: string[];
+  mrNos: string[];
   perMrNetMt: Record<string, number>;
 }
 
@@ -269,15 +270,21 @@ export function aggregateFinalizedMrsForPo(params: {
   const settByMr = new Map<string, number>();
   const faByMr = new Map<string, number>();
   const inspMrKeys = new Set<string>();
+  const inspMrDisplayMap = new Map<string, string>();
   const finalArrivalMrKeys = new Set<string>();
+  const finalArrivalMrDisplayMap = new Map<string, string>();
   const allMrKeys = new Set<string>();
 
   (params.inspections || []).forEach((insp: any, idx: number) => {
     if (!isValidFinalizedMrRecord(insp)) return;
+    const rawMr = String(insp.mr_no || insp.final_arrival_no || insp.arrival_no || '').trim().replace(/^#+/, '').toUpperCase();
     const mk =
       resolveClosureMrKey(insp.mr_no, insp.final_arrival_no, insp.arrival_no) ||
       (insp.id ? `INSP_${String(insp.id).trim().toUpperCase()}` : `INSP_${idx}`);
     inspMrKeys.add(mk);
+    if (rawMr && rawMr.startsWith('MR') && !inspMrDisplayMap.has(mk)) {
+      inspMrDisplayMap.set(mk, rawMr);
+    }
     allMrKeys.add(mk);
     const detailRows = params.inspectionDetailsByMr?.get(mk) || [];
     const netMt = extractInspectionNetWeightMt(insp, detailRows);
@@ -305,6 +312,9 @@ export function aggregateFinalizedMrsForPo(params: {
     const mk = finalMrNo ? resolveClosureMrKey(finalMrNo) : '';
     if (!mk) return;
     finalArrivalMrKeys.add(mk);
+    if (!finalArrivalMrDisplayMap.has(mk)) {
+      finalArrivalMrDisplayMap.set(mk, finalMrNo);
+    }
     allMrKeys.add(mk);
     const netMt = extractFinalArrivalNetWeightMt(fa);
     if (netMt > 0) {
@@ -321,13 +331,20 @@ export function aggregateFinalizedMrsForPo(params: {
     totalNetMt += netMt;
   });
 
-  const lorryMrKeys = new Set<string>([...inspMrKeys, ...finalArrivalMrKeys]);
+  // Authoritative Lorry Status MR count & MR numbers come strictly from Final Arrival "M.R. No." column
+  // (falling back to Mill Inspection MR numbers only when no Final Arrival MR exists for the PO).
+  const useFinalArrival = finalArrivalMrKeys.size > 0;
+  const lorryMrKeys = useFinalArrival ? finalArrivalMrKeys : inspMrKeys;
+  const displayMap = useFinalArrival ? finalArrivalMrDisplayMap : inspMrDisplayMap;
+  const mrNos = Array.from(displayMap.values()).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
 
   return {
-    // Lorry Status MR count combines Mill Inspection and Final Arrival strictly by valid M.R. No. (deduplicated)
     receivedLorries: lorryMrKeys.size,
     netReceivedQtyMt: roundMt3(totalNetMt),
     mrKeys: Array.from(lorryMrKeys),
+    mrNos,
     perMrNetMt
   };
 }
