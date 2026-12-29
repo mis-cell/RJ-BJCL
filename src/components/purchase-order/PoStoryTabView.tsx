@@ -194,7 +194,7 @@ export const PoStoryTabView: React.FC<PoStoryTabViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-[11px]">
-                    <div><span className="text-slate-400 block text-[9.5px] uppercase font-bold">M.R. / Arrival No:</span> <strong className="text-slate-800 font-mono">{m.mrNo || '—'}</strong></div>
+                    <div><span className="text-slate-400 block text-[9.5px] uppercase font-bold">M.R. No.:</span> <strong className="text-slate-800 font-mono">{m.mrNo || '—'}</strong></div>
                     <div><span className="text-slate-400 block text-[9.5px] uppercase font-bold">Supplier:</span> <strong className="text-slate-800">{m.supplier}</strong></div>
                     <div><span className="text-slate-400 block text-[9.5px] uppercase font-bold">Broker:</span> <strong className="text-slate-800">{m.broker}</strong></div>
                     <div><span className="text-slate-400 block text-[9.5px] uppercase font-bold">Grade(s):</span> <strong className="text-slate-800">{m.grades}</strong></div>

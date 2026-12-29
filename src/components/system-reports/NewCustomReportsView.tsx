@@ -807,7 +807,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             ''
           ).trim();
 
-          let resolvedMrNo = String(mrSeriesMatch || extractInspectionMrNo(mi) || extractFinalArrivalMrNo(fa) || sett?.mr_no || fa?.final_arrival_no || tempArrivalNo || '').trim();
+          let resolvedMrNo = String(mrSeriesMatch || extractInspectionMrNo(mi) || extractFinalArrivalMrNo(fa) || sett?.mr_no || fa?.final_arrival_no || '').trim();
           if (!resolvedMrNo) return;
 
           // Match against Mill Inspection / Settlement by core digits if not already MR series
@@ -1115,7 +1115,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
 
           const uniqueByMr = new Map<string, any>();
           matchedInsps.forEach((insp: any) => {
-            const rawMr = String(insp.mr_no || insp.arrival_no || '').trim();
+            const rawMr = extractInspectionMrNo(insp) || String(insp.mr_no || '').trim();
             if (!rawMr || rawMr.toUpperCase() === 'NO' || rawMr.toUpperCase() === 'N/A' || rawMr === '-') return;
             const mKey = canonicalMrKey(rawMr);
             const existing = uniqueByMr.get(mKey);
@@ -1159,7 +1159,7 @@ export const NewCustomReportsView: React.FC<NewCustomReportsViewProps> = ({ init
             const isMulti = sortedInsps.length > 1;
             sortedInsps.forEach((insp: any, idx: number) => {
               const isLast = idx === sortedInsps.length - 1;
-              const mrNoStr = toMillInspectionMrNo(insp.mr_no || insp.arrival_no || '');
+              const mrNoStr = extractInspectionMrNo(insp) || toMillInspectionMrNo(insp.mr_no || '');
               const mKey = canonicalMrKey(mrNoStr);
               const mrDateStr = normalizeDateYmd(insp.arrival_date || insp.mr_date || insp.inspection_date || insp.date || insp.created_at || '');
 

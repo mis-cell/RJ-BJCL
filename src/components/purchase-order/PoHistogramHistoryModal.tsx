@@ -250,26 +250,21 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
           return false;
         };
 
-        // STEP B: Build Final Arrivals strictly keyed by Final M.R. No. (with backfill for MRs whose final_arrival.po_no is stale/blank)
+        // STEP B: Build Final Arrivals strictly keyed by Final Arrival M.R. No. (`final_arrival_no`)
         const arrivalMap = new Map<string, any>();
-        const tempByMrOrLorry = new Map<string, any>();
+        const tempByMr = new Map<string, any>();
         allTempArrivalsPool.forEach((t: any) => {
           if (!t) return;
           const tMr = extractFinalArrivalMrNo(t);
-          if (tMr && !tempByMrOrLorry.has(tMr)) tempByMrOrLorry.set(tMr, t);
-          if (isExactPoMatch(t)) {
-            const lorry = String(t.lorry_number || t.lorry_no || '').trim().toUpperCase();
-            if (lorry && !tempByMrOrLorry.has(`LORRY:${lorry}`)) {
-              tempByMrOrLorry.set(`LORRY:${lorry}`, t);
-            }
+          if (tMr && !hasDifferentExplicitPo(t) && !tempByMr.has(tMr)) {
+            tempByMr.set(tMr, t);
           }
         });
 
         const putArrival = (a: any, mrKey: string) => {
           if (!mrKey) return;
           const existing = arrivalMap.get(mrKey);
-          const lorry = String(a.lorry_number || a.lorry_no || '').trim().toUpperCase();
-          const matchedTemp = tempByMrOrLorry.get(mrKey) || (lorry ? tempByMrOrLorry.get(`LORRY:${lorry}`) : null);
+          const matchedTemp = tempByMr.get(mrKey) || null;
           const enriched = {
             ...(matchedTemp || {}),
             ...a,
@@ -297,19 +292,12 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
             if (mrKey) putArrival(a, mrKey);
           }
         });
-        // Pass 2: backfill any MR already proven to belong to this PO via material_inspection / payment / settlement
+        // Pass 2: backfill only final_arrival rows with blank/missing PO whose M.R. No. is proven to belong to this PO
         allFinalArrivalsPool.forEach((a: any) => {
+          if (hasDifferentExplicitPo(a)) return;
           const mrKey = extractFinalArrivalMrNo(a);
           if (mrKey && isMrInSet(mrKey) && !arrivalMap.has(mrKey)) {
             putArrival(a, mrKey);
-          }
-        });
-        // Pass 3: if an MR in mrSet is still missing from final_arrival, backfill from exact-PO temp arrival
-        allTempArrivalsPool.forEach((t: any) => {
-          if (!isExactPoMatch(t)) return;
-          const mrKey = extractFinalArrivalMrNo(t);
-          if (mrKey && isMrInSet(mrKey) && !arrivalMap.has(mrKey)) {
-            putArrival(t, mrKey);
           }
         });
 
@@ -414,7 +402,7 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         const dbMismatchSeen = new Set<string>();
         rawDbMismatches.forEach((m: any, idx: number) => {
           const fieldText = String(m.field_name || m.field || m.mismatched_fields || m.mismatch_type || 'General').trim();
-          const mrText = extractRecordMrNo(m) || String(m.mr_no || m.arrival_no || '').trim();
+          const mrText = extractRecordMrNo(m);
           const dedupKey = String(m.id || `${mrText}_${fieldText}_${idx}`).trim().toUpperCase();
           if (dbMismatchSeen.has(dedupKey)) return;
           dbMismatchSeen.add(dedupKey);
@@ -553,21 +541,13 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     };
   }, [isOpen, po, allArrivals, allInspections, allPayments, allSettlements]);
 
-  // Derived Multi-MR list strictly using Final M.R. Numbers (MR... only, sorted ascending)
+  // Derived Multi-MR list strictly using valid Final M.R. Numbers (MR... only, sorted ascending)
   const linkedMrs = useMemo(() => {
     const mrSet = new Set<string>();
     dbArrivals.forEach((a: any) => {
       const mr = extractFinalArrivalMrNo(a);
       if (mr) mrSet.add(mr);
     });
-    if (po?.mr_no && isValidFinalMrNo(po.mr_no)) {
-      mrSet.add(normalizeFinalMrNo(po.mr_no));
-    }
-    if (Array.isArray(po?.linked_mrs)) {
-      po.linked_mrs.forEach((m: any) => {
-        if (m && isValidFinalMrNo(m)) mrSet.add(normalizeFinalMrNo(m));
-      });
-    }
     dbSettlements.forEach((s: any) => {
       const mr = extractRecordMrNo(s);
       if (mr) mrSet.add(mr);
@@ -581,7 +561,7 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
       if (mr) mrSet.add(mr);
     });
     return sortByMrAsc(Array.from(mrSet), (m) => m);
-  }, [dbArrivals, dbInspections, dbSettlements, dbPayments, po]);
+  }, [dbArrivals, dbInspections, dbSettlements, dbPayments]);
 
   // Authoritative received weight for top summary bar (matches Sauda Check Point)
   const topReceivedWeightMt = useMemo(() => {
@@ -611,7 +591,10 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     const activeInspections = dbInspections.filter(matchesSelectedMr);
     const activePayments = dbPayments.filter(matchesSelectedMr);
     const activeSettlements = dbSettlements.filter(matchesSelectedMr);
-    const activeMrs = isSingleMr ? [selectedMrTab] : linkedMrs;
+    const activeArrivalMrs = sortByMrAsc(
+      Array.from(new Set(activeArrivals.map((a) => extractFinalArrivalMrNo(a)).filter(Boolean))),
+      (m) => m
+    );
 
     // Aggregate Arrival metrics
     const totalArrivalWeight = activeArrivals.reduce((sum, a) => sum + getArrivalWeightMt(a), 0);
@@ -806,10 +789,10 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         name: 'Linked Arrival MRs',
         referenceValue: isSingleMr ? selectedMrTab : `${poHeader.lorries} Expected`,
         actualValue:
-          activeMrs.length > 0
-            ? `${activeMrs.length} MR (${activeMrs.join(', ')})`
+          activeArrivalMrs.length > 0
+            ? `${activeArrivalMrs.length} MR (${activeArrivalMrs.join(', ')})`
             : 'Not Arrived',
-        status: activeMrs.length === 0 ? 'not_available' : 'match',
+        status: activeArrivalMrs.length === 0 ? 'not_available' : 'match',
         isCritical: false,
       },
       {

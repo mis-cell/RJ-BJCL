@@ -54,7 +54,8 @@ import {
 } from "../../lib/poAutoClosure";
 import {
   extractFinalArrivalMrNo,
-  extractInspectionMrNo
+  extractInspectionMrNo,
+  extractRecordMrNo
 } from "../../lib/mrNumberUtils";
 
 export interface LoadedSystemReportData {
@@ -2242,7 +2243,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
 
     const dedupedInspMap = new Map<string, any>();
     (inspections || []).forEach((insp: any, idx: number) => {
-      const rawMr = String(insp.mr_no || insp.arrival_no || '').trim();
+      const rawMr = extractInspectionMrNo(insp) || String(insp.mr_no || '').trim();
       const mk = canonicalMrKey(rawMr) || `INSP_ROW_${insp.id || idx}`;
       const existing = dedupedInspMap.get(mk);
       const hasGrid = Boolean(insp.grid_details || insp.details);
@@ -2459,7 +2460,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       const cleanVoucher = normalizePayEngineKey(voucherNoStr);
       const paymentIdStr = String(resolvedPay?.payment_id || resolvedPay?.id || det.payment_id || det.master_id || '').trim();
       const cleanPayId = normalizePayEngineKey(paymentIdStr);
-      const mrNoStr = String(resolvedPay?.mr_no || resolvedPay?.arrival_no || det.mr_no || '').trim().toUpperCase();
+      const mrNoStr = extractRecordMrNo(resolvedPay) || extractRecordMrNo(det) || String(resolvedPay?.mr_no || det.mr_no || '').trim().toUpperCase();
       const cleanMr = normalizePayEngineKey(mrNoStr);
       const canonMr = canonicalMrKey(mrNoStr);
 
@@ -3151,8 +3152,8 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!f || f.archived_at) return;
       const st = String(f?.status || '').trim().toUpperCase();
       if (st === 'CANCELLED' || st === 'VOID' || st === 'DELETED' || st === 'REJECTED') return;
-      const rawFinalNo = String(f.final_arrival_no || f.mr_no || f.arrival_no || '').trim().toUpperCase();
-      if (!rawFinalNo || rawFinalNo === '-' || rawFinalNo === 'N/A' || rawFinalNo === 'NA') return;
+      const rawFinalNo = extractFinalArrivalMrNo(f);
+      if (!rawFinalNo) return;
       const dedupeKey = rawFinalNo.replace(/[\s\-_]/g, '');
       const tempNoRaw = String(f.temporary_arrival_no || '').trim().toUpperCase();
       if (tempNoRaw) finalByTempNo.set(normKey(tempNoRaw), rawFinalNo);
@@ -3346,7 +3347,7 @@ export async function loadAndProcessSystemReportData(forceRefresh = false): Prom
       if (!s) return;
       const st = String(s.status || '').trim().toUpperCase();
       if (st === 'CANCELLED' || st === 'VOID' || st === 'DELETED' || st === 'REJECTED') return;
-      const rawMr = String(s.mr_no || s.arrival_no || '').trim().toUpperCase();
+      const rawMr = extractRecordMrNo(s) || String(s.mr_no || '').trim().toUpperCase();
       if (!rawMr || rawMr === '-' || rawMr === 'N/A') return;
       const mk = canonicalMrKey(rawMr) || rawMr;
       if (seenSettRegMr.has(mk)) return;

@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, Truck } from 'lucide-react';
+import { extractFinalArrivalMrNo } from '../../lib/mrNumberUtils';
 
 interface PoConsignmentModalProps {
   po: any;
@@ -111,7 +112,7 @@ export const PoConsignmentModal: React.FC<PoConsignmentModalProps> = ({
                   return (
                     <tr key={`final_${idx}`} className="hover:bg-slate-50 bg-emerald-50/30">
                       <td className="p-2 font-semibold text-emerald-700">Final MR Inward</td>
-                      <td className="p-2 font-mono font-bold">{f.arrival_no || f.mr_no || 'N/A'}</td>
+                      <td className="p-2 font-mono font-bold">{extractFinalArrivalMrNo(f) || 'N/A'}</td>
                       <td className="p-2 font-mono">{f.lorry_number || 'N/A'}</td>
                       <td className="p-2">{f.arrival_date || f.date || 'N/A'}</td>
                       <td className="p-2 text-right font-mono font-bold text-emerald-800">{wt}</td>
