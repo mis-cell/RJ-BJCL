@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   BarChart3,
+  BookOpen,
   Briefcase,
   ClipboardCheck,
   ClipboardList,
   Clock,
   DollarSign,
   Droplets,
+  FileSpreadsheet,
   History,
   LayoutGrid,
   Percent,
@@ -53,6 +55,8 @@ import { CustomReportBuilderView } from '../components/system-reports/CustomRepo
 import { ArrivalReportView, CustomExportHandlers } from '../components/system-reports/ArrivalReportView';
 import { MoistureReportView } from '../components/system-reports/MoistureReportView';
 import { ArrCumInspReportView } from '../components/system-reports/ArrCumInspReportView';
+import { BrokerLedgerReportView } from '../components/system-reports/BrokerLedgerReportView';
+import { MisReportView } from '../components/system-reports/MisReportView';
 import { DrillDownNode, EnterpriseDrillDownModal } from '../components/system-reports/EnterpriseDrillDownModal';
 
 interface ReportsProps {
@@ -463,7 +467,9 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
       { id: 'broker_ranking', label: 'Broker Ranking', icon: Award },
       { id: 'premium_analysis', label: 'Premium', icon: Percent },
       { id: 'procurement_pipeline', label: 'Checkpoints Pipeline', icon: Truck },
-      { id: 'arr_cum_insp', label: 'ARR Cum INSP', icon: ClipboardCheck }
+      { id: 'arr_cum_insp', label: 'ARR Cum INSP', icon: ClipboardCheck },
+      { id: 'broker_ledger', label: 'Broker Ledger', icon: BookOpen },
+      { id: 'mis_report', label: 'MIS Report', icon: FileSpreadsheet }
     ].filter(tab => ANALYTICS_REPORT_IDS.includes(tab.id)),
     [filteredTransactions.length]
   );
@@ -512,14 +518,14 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
           onToggleFullScreen={() => setIsFullScreen(fs => !fs)}
         />
 
-        {/* Top 2-Row Horizontal Navigation (5 Analytics + 8 Operations) */}
+        {/* Top 2-Row Horizontal Navigation (8 Analytics on single line + 8 Operations) */}
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5 shadow-xs">
           {/* Row 1: ANALYTICS */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <span className="text-[11px] font-extrabold tracking-wider text-[#64748B] uppercase w-24 shrink-0">
               ANALYTICS
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 flex-1">
+            <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto">
               {analyticsTabs.map(tab => {
                 const isActive = activeReport.id === tab.id;
                 const Icon = tab.icon;
@@ -528,14 +534,14 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
                     key={tab.id}
                     type="button"
                     onClick={() => handleSelectReport(tab.id)}
-                    className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 min-w-fit shrink-0 px-2.5 py-2 text-[11px] font-semibold rounded-lg border transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1 cursor-pointer ${
                       isActive
                         ? 'bg-[#D94B5A] text-white border-[#D94B5A] shadow-xs'
                         : 'bg-[#FFFFFF] text-[#262626] border-[#E5E7EB] hover:bg-[#FDE7E6] hover:border-[#FBCFCB] hover:text-[#D94B5A]'
                     }`}
                   >
                     <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#D94B5A]'}`} />
-                    <span className="truncate">{tab.label}</span>
+                    <span>{tab.label}</span>
                     {tab.count !== undefined && (
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
@@ -728,6 +734,26 @@ export default function Reports({ onClose, initialReportType }: ReportsProps) {
                 onRefresh={() => loadData(true)}
                 onOpenDrillDown={pushDrillDown}
                 onRegisterCustomExport={handleRegisterCustomExport}
+              />
+            )}
+
+            {activeReport.workspace === 'broker_ledger' && (
+              <BrokerLedgerReportView
+                dataset={dataset}
+                financialUnit={financialUnit}
+                reportingPeriodLabel={reportingPeriodLabel}
+                onOpenDrillDown={pushDrillDown}
+                onExportReady={handleExportReady}
+              />
+            )}
+
+            {activeReport.workspace === 'mis_report' && (
+              <MisReportView
+                dataset={dataset}
+                financialUnit={financialUnit}
+                reportingPeriodLabel={reportingPeriodLabel}
+                onOpenDrillDown={pushDrillDown}
+                onExportReady={handleExportReady}
               />
             )}
           </>
