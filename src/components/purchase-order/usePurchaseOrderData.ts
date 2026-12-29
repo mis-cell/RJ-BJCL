@@ -13,7 +13,7 @@ import {
   normalizeSattaBaseRates,
   isManualLockedDeduction
 } from '../../services/excessShortAutoSyncService';
-import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../../lib/mrNumberUtils';
+import { extractFinalArrivalMrNo, extractInspectionMrNo, getCanonicalMrCompareKey } from '../../lib/mrNumberUtils';
 import {
   aggregateFinalizedMrsForPo,
   evaluatePoAutoClosure,
@@ -350,15 +350,17 @@ export function usePurchaseOrderData({
       (finalArrivals || []).forEach((fa: any) => {
         if (!isBlankPoVal(fa?.po_no)) {
           const finalMr = extractFinalArrivalMrNo(fa);
-          if (finalMr && !faPoByFinalMr.has(finalMr)) {
-            faPoByFinalMr.set(finalMr, String(fa.po_no).trim());
+          const mrKey = finalMr ? (getCanonicalMrCompareKey(finalMr) || finalMr) : '';
+          if (mrKey && !faPoByFinalMr.has(mrKey)) {
+            faPoByFinalMr.set(mrKey, String(fa.po_no).trim());
           }
         }
       });
       const allMergedInspections = [...(matInspections || []), ...(inspections || [])].map((insp: any) => {
         if (insp && isBlankPoVal(insp.po_no) && isBlankPoVal(insp.mill_po_no)) {
           const mr = extractInspectionMrNo(insp);
-          const boundPo = mr ? faPoByFinalMr.get(mr) : undefined;
+          const mrKey = mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+          const boundPo = mrKey ? faPoByFinalMr.get(mrKey) : undefined;
           if (boundPo) {
             return { ...insp, po_no: boundPo };
           }
@@ -616,7 +618,10 @@ export function usePurchaseOrderData({
         const rawMatchingFinal = queryRecordIndex(finalArrivalsIndex, poKeys);
         const seenFinalKeys = new Set<string>();
         const matchingFinal = rawMatchingFinal.filter((f: any) => {
-          const key = extractFinalArrivalMrNo(f) || String(f.final_arrival_no || f.id || '').trim().toUpperCase();
+          const finalMr = extractFinalArrivalMrNo(f);
+          const key = finalMr
+            ? (getCanonicalMrCompareKey(finalMr) || finalMr)
+            : String(f.final_arrival_no || f.id || '').trim().toUpperCase();
           if (!key) return true;
           if (seenFinalKeys.has(key)) return false;
           seenFinalKeys.add(key);
@@ -655,13 +660,13 @@ export function usePurchaseOrderData({
           return true;
         });
 
+        // Sauda Check Point uses ONLY Final Arrival (M.R. No.) and Mill Inspection — NEVER Temporary Arrival weight
         const totalFinalMt = matchingFinal.reduce((sum: number, ar: any) => sum + finalWeightOf(ar), 0);
-        const totalTempMt = matchingTemp.reduce((sum: number, ar: any) => sum + tempWeightOf(ar), 0);
-        let totalReceivedMt = totalFinalMt + totalTempMt;
+        let totalReceivedMt = totalFinalMt;
 
-        // If material_inspection records exist for this PO, compute received weight using
-        // the exact Short/Excess lorry weight rules (matching Extra & Short Settlement Modal)
-        const matchingMatReceipts = queryRecordIndex(matInspectionsIndex, poKeys);
+        // If Mill Inspection records exist for this PO (directly or linked via Final Arrival M.R. No.),
+        // compute received weight using the exact Short/Excess lorry weight rules (matching Extra & Short Settlement Modal)
+        const matchingMatReceipts = queryRecordIndex(mergedInspectionsIndex, poKeys);
         let sortedInspsForPo: any[] = [];
         let lastInspMrNo = '';
         let lastInspMrDate = '';
@@ -844,12 +849,12 @@ export function usePurchaseOrderData({
         const isExplicitCompleted = p.status === 'completed' || p.status === 'settled';
         const isWeightCompleted = tol.isCompleted;
 
-        const allMatchedArrivalsSorted = [...matchingFinal, ...matchingTempArrivals].sort((a: any, b: any) => {
+        const allMatchedArrivalsSorted = [...matchingFinal].sort((a: any, b: any) => {
           const dA = normalizeDateYMD(a?.date || a?.arrival_date || a?.created_at || '');
           const dB = normalizeDateYMD(b?.date || b?.arrival_date || b?.created_at || '');
           return dB.localeCompare(dA);
         });
-        const matchedArrivalForWt = allMatchedArrivalsSorted[0] || matchingTempArrivals[0] || matchingTemp[0] || matchingFinal[0];
+        const matchedArrivalForWt = allMatchedArrivalsSorted[0] || matchingFinal[0];
         const saudaDateStr = p.s_date || p.po_date || p.date || p.contract_date || (p.created_at ? p.created_at.slice(0, 10) : '');
         const arrivalDateStr = lastInspMrDate || matchedArrivalForWt?.date || matchedArrivalForWt?.arrival_date || p.last_arrival_date || p.arrival_date || saudaDateStr;
         const normalizedArrivalDate = normalizeDateYMD(arrivalDateStr) || null;
@@ -921,8 +926,8 @@ export function usePurchaseOrderData({
           }
         }
 
-        // Compute header-level inspection match result in the same pass
-        const allMatReceipts = queryRecordIndex(matInspectionsIndex, poKeys);
+        // Compute header-level inspection match result in the same pass (strictly Mill Inspection)
+        const allMatReceipts = queryRecordIndex(mergedInspectionsIndex, poKeys);
         const headerMatchRes = comparePoInspection(p, poDetails, allMatReceipts[0] || null, allMatReceipts);
         if (isCleared) {
           headerMatchRes.status = 'match';

@@ -2,7 +2,7 @@ import { supabase } from '../lib/supabase';
 import { invalidateTableCache } from './dbModule';
 import { normalizeToYMD, formatDisplayDate } from '../components/excess-short/excessShortUtils';
 import { arePoNumbersExactMatch, buildExactPoQueryVariants } from '../lib/contractRelationshipEngine';
-import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../lib/mrNumberUtils';
+import { extractFinalArrivalMrNo, extractInspectionMrNo, getCanonicalMrCompareKey } from '../lib/mrNumberUtils';
 
 export interface NormalizedBaseRate {
   ymd: string;
@@ -156,8 +156,8 @@ export function computeExcessShortPayload(
 
   const uniqueMrMap = new Map<string, { mrNo: string; date: string; rawDate: string; source: any }>();
   matchingInsps.forEach((insp: any) => {
-    const num = String(insp.mr_no || '').trim();
-    if (num && num.toUpperCase() !== 'NO' && num.toUpperCase() !== 'N/A' && num !== '-' && !num.toUpperCase().startsWith('AR')) {
+    const num = extractInspectionMrNo(insp);
+    if (num) {
       const rawD = normalizeToYMD(
         insp.arrival_date || insp.mr_date || insp.inspection_date || insp.date || insp.created_at || ''
       );
@@ -820,16 +820,31 @@ export async function syncExcessShortDeductionForSinglePo(poNo: string): Promise
         arePoNumbersExactMatch(i?.po_no || i?.mill_po_no, cleanTarget)
       );
 
-      // Also include Mill Inspection rows whose po_no is blank in DB but linked via final_arrival.final_arrival_no -> material_inspection.mr_no
+      // Also include Mill Inspection rows whose po_no is blank in DB but linked via Final Arrival M.R. No. -> material_inspection.mr_no
       const alreadyFoundMrs = new Set<string>(
-        combinedInsps.map((i: any) => extractInspectionMrNo(i)).filter(Boolean)
+        combinedInsps
+          .map((i: any) => {
+            const mr = extractInspectionMrNo(i);
+            return mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+          })
+          .filter(Boolean)
       );
       const missingFaMrs = Array.from(
         new Set(
           (faRes as any[])
             .filter((fa: any) => arePoNumbersExactMatch(fa?.po_no, cleanTarget))
             .map((fa: any) => extractFinalArrivalMrNo(fa))
-            .filter((mr: string) => Boolean(mr) && !alreadyFoundMrs.has(mr))
+            .filter((mr: string) => {
+              if (!mr) return false;
+              const key = getCanonicalMrCompareKey(mr) || mr;
+              return !alreadyFoundMrs.has(key);
+            })
+            .flatMap((mr: string) => {
+              const seq = extractMrSeq(mr);
+              return seq > 0
+                ? [mr, `MR${seq}`, `MR${String(seq).padStart(4, '0')}`, `MR${String(seq).padStart(5, '0')}`]
+                : [mr];
+            })
         )
       );
       if (missingFaMrs.length > 0) {
@@ -857,14 +872,14 @@ export async function syncExcessShortDeductionForSinglePo(poNo: string): Promise
         new Set(
           combinedInsps
             .flatMap((i: any) => {
-              const raw = String(i.mr_no || '').trim();
-              if (!raw || raw.toUpperCase() === 'NO' || raw.toUpperCase() === 'N/A' || raw === '-') return [];
+              const raw = extractInspectionMrNo(i);
+              if (!raw) return [];
               const seq = extractMrSeq(raw);
               return [
                 raw,
                 seq > 0 ? `MR${seq}` : '',
-                seq > 0 ? `MR0${seq}` : '',
-                seq > 0 ? `MR00${seq}` : '',
+                seq > 0 ? `MR${String(seq).padStart(4, '0')}` : '',
+                seq > 0 ? `MR${String(seq).padStart(5, '0')}` : '',
               ].filter(Boolean);
             })
         )
@@ -994,7 +1009,7 @@ export async function syncExcessShortDeductionsBatch(params: {
 
       // Check if we already need details (when embedded grid_details is empty)
       matchedInsps.forEach((insp) => {
-        const mr = String(insp?.mr_no || '').trim();
+        const mr = extractInspectionMrNo(insp);
         if (mr && !insp?.grid_details && !insp?.details) {
           candidateMrs.add(mr);
         }

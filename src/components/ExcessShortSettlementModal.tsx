@@ -39,7 +39,7 @@ import {
   isManualLockedDeduction,
   saveDeductionRowRealtime
 } from '../services/excessShortAutoSyncService';
-import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../lib/mrNumberUtils';
+import { extractFinalArrivalMrNo, extractInspectionMrNo, getCanonicalMrCompareKey } from '../lib/mrNumberUtils';
 
 interface ExcessShortSettlementModalProps {
   po: any;
@@ -107,7 +107,6 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
   const [liveBaseRates, setLiveBaseRates] = useState<any[]>(EMPTY_ARRAY);
   const [liveInspections, setLiveInspections] = useState<any[]>(EMPTY_ARRAY);
   const [liveInspectionDetails, setLiveInspectionDetails] = useState<any[]>(EMPTY_ARRAY);
-  const [liveTempArrivals, setLiveTempArrivals] = useState<any[]>(EMPTY_ARRAY);
   const [liveFinalArrivals, setLiveFinalArrivals] = useState<any[]>(EMPTY_ARRAY);
   
   // Sauda Date state (Defaults to PO date or today)
@@ -368,18 +367,16 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
           setSettledAt(null);
         }
 
-        // 3. Only fetch base rates / inspections / arrivals if parent didn't pass them
+        // 3. Only fetch base rates / inspections / final arrivals if parent didn't pass them (NEVER Temporary Arrival)
         const needBaseRates = !sattaBaseRates || sattaBaseRates.length === 0;
         const needInspections = !allInspections || allInspections.length === 0;
-        const needTempArrivals = !allTempArrivals || allTempArrivals.length === 0;
         const needFinalArrivals = !allFinalArrivals || allFinalArrivals.length === 0;
 
         let activeInsps = allInspections;
-        let activeTemp = allTempArrivals;
         let activeFinal = allFinalArrivals;
 
-        if (needBaseRates || needInspections || needTempArrivals || needFinalArrivals) {
-          const [sBases, matInspRes, inspMasterRes, tArrivals, fArrivals] = await Promise.all([
+        if (needBaseRates || needInspections || needFinalArrivals) {
+          const [sBases, matInspRes, inspMasterRes, fArrivals] = await Promise.all([
             needBaseRates
               ? supabase.from('satta_base_rates').select('*').order('start_date', { ascending: false }).order('created_at', { ascending: false }).then(r => r.data || [], () => [])
               : Promise.resolve(EMPTY_ARRAY),
@@ -389,9 +386,6 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
             needInspections && exactPoVariants.length > 0
               ? supabase.from('mill_inspection_master').select('*').in('po_no', exactPoVariants).then(r => r.data || [], () => [])
               : Promise.resolve(EMPTY_ARRAY),
-            needTempArrivals && exactPoVariants.length > 0
-              ? supabase.from('temporary_material_received').select('*').in('po_no', exactPoVariants).then(r => r.data || [], () => [])
-              : Promise.resolve(EMPTY_ARRAY),
             needFinalArrivals && exactPoVariants.length > 0
               ? supabase.from('final_arrival').select('*').in('po_no', exactPoVariants).then(r => r.data || [], () => [])
               : Promise.resolve(EMPTY_ARRAY),
@@ -399,21 +393,22 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
 
           if (cancelled) return;
           if (needBaseRates && sBases.length > 0) setLiveBaseRates(sBases);
-          if (needTempArrivals && tArrivals.length > 0) {
-            activeTemp = tArrivals;
-            setLiveTempArrivals(tArrivals);
-          }
           if (needFinalArrivals && fArrivals.length > 0) {
             activeFinal = fArrivals;
             setLiveFinalArrivals(fArrivals);
           }
 
-          // Also fetch Mill Inspection rows linked via final_arrival.final_arrival_no -> material_inspection.mr_no
+          // Also fetch Mill Inspection rows linked via Final Arrival M.R. No. -> material_inspection.mr_no
           // in case material_inspection.po_no was saved as NULL/blank (e.g. historical rows backfilled in Mill Inspection UI).
           if (needInspections) {
             const combined = [...matInspRes, ...inspMasterRes];
             const existingMrKeys = new Set<string>(
-              combined.map((i: any) => extractInspectionMrNo(i)).filter(Boolean)
+              combined
+                .map((i: any) => {
+                  const mr = extractInspectionMrNo(i);
+                  return mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+                })
+                .filter(Boolean)
             );
             const missingFaMrs = Array.from(
               new Set(
@@ -423,7 +418,18 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
                     (saudaNo && arePoNumbersExactMatch(fa?.po_no, saudaNo))
                   )
                   .map((fa: any) => extractFinalArrivalMrNo(fa))
-                  .filter((mr: string) => Boolean(mr) && !existingMrKeys.has(mr))
+                  .filter((mr: string) => {
+                    if (!mr) return false;
+                    const key = getCanonicalMrCompareKey(mr) || mr;
+                    return !existingMrKeys.has(key);
+                  })
+                  .flatMap((mr: string) => {
+                    const digitsMatch = mr.match(/(\d+)$/);
+                    const num = digitsMatch ? parseInt(digitsMatch[1], 10) : 0;
+                    return num > 0
+                      ? [mr, `MR${num}`, `MR${String(num).padStart(4, '0')}`, `MR${String(num).padStart(5, '0')}`]
+                      : [mr];
+                  })
               )
             );
             if (missingFaMrs.length > 0) {
@@ -452,7 +458,7 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
           }
         }
 
-        // 4. Identify matched MR numbers for this PO first, then fetch ONLY their inspection details
+        // 4. Identify matched MR numbers for this PO first (strictly Mill Inspection & Final Arrival M.R. No.), then fetch ONLY their inspection details
         const matchedMrSet = new Set<string>();
         const isBlankPoVal = (v: any) => {
           const s = String(v || '').trim().toUpperCase();
@@ -464,7 +470,10 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
               (poNo && arePoNumbersExactMatch(fa?.po_no, poNo)) ||
               (saudaNo && arePoNumbersExactMatch(fa?.po_no, saudaNo))
             )
-            .map((fa: any) => extractFinalArrivalMrNo(fa))
+            .map((fa: any) => {
+              const mr = extractFinalArrivalMrNo(fa);
+              return mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+            })
             .filter(Boolean)
         );
         const matchesTarget = (rPo: any, rSauda: any) => {
@@ -478,12 +487,13 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
 
         (activeInsps || []).forEach((insp: any) => {
           const num = extractInspectionMrNo(insp);
+          const key = num ? (getCanonicalMrCompareKey(num) || num) : '';
           const directMatch = matchesTarget(insp.po_no || insp.mill_po_no, insp.sauda_no || insp.contract_po_no || insp.po_contract);
           const blankPoLinkedViaFinalArrival =
-            Boolean(num) &&
+            Boolean(key) &&
             isBlankPoVal(insp.po_no) &&
             isBlankPoVal(insp.mill_po_no) &&
-            linkedFinalMrSet.has(num);
+            linkedFinalMrSet.has(key);
           if ((directMatch || blankPoLinkedViaFinalArrival) && num) {
             matchedMrSet.add(num);
           }
@@ -598,7 +608,10 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
           (poNo && arePoNumbersExactMatch(fa?.po_no, poNo)) ||
           (saudaNo && arePoNumbersExactMatch(fa?.po_no, saudaNo))
         )
-        .map((fa: any) => extractFinalArrivalMrNo(fa))
+        .map((fa: any) => {
+          const mr = extractFinalArrivalMrNo(fa);
+          return mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+        })
         .filter(Boolean)
     );
 
@@ -611,7 +624,8 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
       if (iSauda && (iSauda === targetPo || iSauda === targetSauda)) return true;
       if (isBlankPoVal(insp.po_no) && isBlankPoVal(insp.mill_po_no)) {
         const mr = extractInspectionMrNo(insp);
-        if (mr && linkedFinalMrSet.has(mr)) return true;
+        const key = mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+        if (key && linkedFinalMrSet.has(key)) return true;
       }
       return false;
     });
@@ -985,8 +999,6 @@ export const ExcessShortSettlementModal: React.FC<ExcessShortSettlementModalProp
     liveInspections, 
     allInspections, 
     liveInspectionDetails, 
-    liveTempArrivals, 
-    allTempArrivals, 
     liveFinalArrivals, 
     allFinalArrivals, 
     poNo, 
