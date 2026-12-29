@@ -3,7 +3,6 @@ import {
   extractFinalArrivalMrNo,
   extractInspectionMrNo,
   extractRecordMrNo,
-  normalizeFinalMrNo,
 } from '../../lib/mrNumberUtils';
 
 export const parseGridRows = (raw: any): any[] => {
@@ -213,7 +212,7 @@ export const getArrivalSummary = (a: any) => {
     weightMt;
 
   return {
-    mrNo: extractFinalArrivalMrNo(a) || '—',
+    mrNo: extractFinalArrivalMrNo(a) || String(a?.final_arrival_no || a?.mr_no || a?.temporary_arrival_no || '—').trim(),
     date: String(a?.date || a?.arrival_date || a?.final_arrival_date || a?.lorry_date || '—').trim(),
     supplier: String(a?.supplier || a?.supplier_name || '—').trim(),
     challanSupplier: String(a?.challan_supplier || a?.supplier || a?.supplier_name || '—').trim(),
@@ -406,7 +405,7 @@ export const getPaymentMetrics = (pay: any) => {
     Number(pay?.payable_amt ?? pay?.total_amount ?? pay?.payable_net_amount ?? 0) ||
     paidAmount;
   return {
-    mrNo: extractRecordMrNo(pay) || '—',
+    mrNo: extractRecordMrNo(pay) || String(pay?.mr_no || pay?.arrival_no || '—').trim(),
     voucherNo: String(pay?.voucher_no || pay?.payment_id || '—').trim(),
     paymentDate: String(pay?.payment_date || pay?.sett_date || pay?.date || pay?.created_at?.slice(0, 10) || '—').trim(),
     partyName: String(pay?.party_name || pay?.supplier || pay?.supplier_name || '—').trim(),
@@ -458,7 +457,7 @@ export const getSettlementMetrics = (sett: any) => {
     Number(sett?.final_amount ?? 0);
 
   return {
-    mrNo: extractRecordMrNo(sett) || normalizeFinalMrNo(sett?.mr_number) || '—',
+    mrNo: extractRecordMrNo(sett) || String(sett?.mr_no || sett?.mr_number || sett?.arrival_no || '—').trim(),
     settDate: String(sett?.sett_date || sett?.settlement_date || sett?.created_at?.slice(0, 10) || '—').trim(),
     weightMt: Math.round(weightMt * 1000) / 1000,
     grossValue,

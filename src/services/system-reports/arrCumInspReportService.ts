@@ -12,7 +12,6 @@ import {
 } from './systemReportSanitizers';
 import { BrokerGroupRow, createBrokerGroupResolver } from './brokerGroupResolver';
 import { formatRoundedGradeComposition } from '../../utils/gradePercentageRounding';
-import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../../lib/mrNumberUtils';
 
 export interface ArrCumInspBuildInput {
   inspections: any[];
@@ -340,6 +339,8 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
     const mrNoRaw = String(insp.mr_no || insp.arrival_no || '').trim().toUpperCase();
     if (!mrNoRaw || SENTINEL_UPPER.has(mrNoRaw)) return;
 
+    const mrNoDisplay = mrNoRaw;
+    const mrNumericSort = extractNumericSort(mrNoRaw);
     const mrNorm = normKey(mrNoRaw);
     const arrNorm = normKey(insp.arrival_no);
 
@@ -347,9 +348,6 @@ export function buildArrCumInspReportRows(input: ArrCumInspBuildInput): ArrCumIn
       finalByToken.get(mk) ||
       finalByToken.get(mrNorm) ||
       (arrNorm ? finalByToken.get(arrNorm) : undefined);
-
-    const mrNoDisplay = extractInspectionMrNo(insp) || extractFinalArrivalMrNo(matchedFa) || mrNoRaw;
-    const mrNumericSort = extractNumericSort(mrNoDisplay);
 
     const arrCandidates = [
       cleanString(matchedFa?.temporary_arrival_no),

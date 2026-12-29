@@ -2,7 +2,6 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { isMaterialMismatchApproved } from '../../lib/contractRelationshipEngine';
-import { extractRecordMrNo } from '../../lib/mrNumberUtils';
 
 export interface PoMismatchAuditTabViewProps {
   dbMismatches: any[];
@@ -65,7 +64,7 @@ export const PoMismatchAuditTabView: React.FC<PoMismatchAuditTabViewProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {combined.map((m, idx) => {
                   const approved = isMaterialMismatchApproved(m);
-                  const mrLabel = extractRecordMrNo(m) || 'P.O. Level';
+                  const mrLabel = m.mr_no || m.arrival_no || 'P.O. Level';
                   const fieldLabel = m.field_name || m.field || m.mismatched_fields || m.mismatch_type || 'General';
                   const varianceLabel = m.variance || m.difference || m.mismatchLabel || '—';
                   const statusLabel = approved

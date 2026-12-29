@@ -411,7 +411,6 @@ export default function PurchaseOrder({
             canEditOrDelete={canEditOrDelete}
             sattaBaseRates={sattaBases && sattaBases.length > 0 ? sattaBases : sattaBaseRates}
             allTempArrivals={allTempArrivals}
-            allFinalArrivals={allFinalArrivals}
             allInspections={allInspections}
             settledDeductions={settledDeductions}
           />

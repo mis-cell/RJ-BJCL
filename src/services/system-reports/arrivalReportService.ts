@@ -12,7 +12,6 @@ import {
   normalizeToISODate
 } from './systemReportSanitizers';
 import { BrokerGroupRow, createBrokerGroupResolver, isDirectBrokerName } from './brokerGroupResolver';
-import { extractFinalArrivalMrNo, extractInspectionMrNo } from '../../lib/mrNumberUtils';
 
 export interface ArrivalReportBuildInput {
   inspections: any[];
@@ -355,6 +354,7 @@ export function buildArrivalReportMrGroups(input: ArrivalReportBuildInput): Arri
     const mrNoRaw = String(insp.mr_no || insp.arrival_no || '').trim().toUpperCase();
     if (!mrNoRaw || SENTINEL_UPPER.has(mrNoRaw)) return;
 
+    const { display: arrivalNoDisplay, numericSort: mrNumericSort } = formatArrivalNoDisplay(mrNoRaw);
     const mrNorm = normKey(mrNoRaw);
     const arrNorm = normKey(insp.arrival_no);
 
@@ -362,9 +362,6 @@ export function buildArrivalReportMrGroups(input: ArrivalReportBuildInput): Arri
       finalByToken.get(mk) ||
       finalByToken.get(mrNorm) ||
       (arrNorm ? finalByToken.get(arrNorm) : undefined);
-
-    const canonicalMrNo = extractInspectionMrNo(insp) || extractFinalArrivalMrNo(matchedFa);
-    const { display: arrivalNoDisplay, numericSort: mrNumericSort } = formatArrivalNoDisplay(canonicalMrNo || mrNoRaw);
 
     const arrCandidates = [
       cleanString(matchedFa?.temporary_arrival_no),

@@ -10,9 +10,7 @@ export type ReportWorkspaceType =
   | 'custom_builder'
   | 'arrival_report'
   | 'moisture_skeleton'
-  | 'arr_cum_insp'
-  | 'broker_ledger'
-  | 'mis_report';
+  | 'arr_cum_insp';
 
 export type FilterFieldKey =
   | 'financialYear'
@@ -220,9 +218,7 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
       { id: 'purchase_rate_analysis', categoryId: 'purchase', title: 'Purchase Rate Analysis', workspace: 'subject_analytics', subjectKey: 'purchase_rate', allowedGroupBy: STANDARD_PURCHASE_DIMS, defaultGroupBy: 'grade', filterKeys: CORE_FILTERS },
       { id: 'contract_completion', categoryId: 'purchase', title: 'Contract Completion', workspace: 'subject_analytics', subjectKey: 'contract_completion', allowedGroupBy: ['broker', 'supplier', 'area', 'grade', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
       { id: 'procurement_pipeline', categoryId: 'purchase', title: 'Checkpoints Pipeline', workspace: 'subject_analytics', subjectKey: 'procurement_pipeline', allowedGroupBy: ['broker', 'supplier', 'month', 'poNo'], defaultGroupBy: 'broker', filterKeys: CORE_FILTERS },
-      { id: 'arr_cum_insp', categoryId: 'purchase', title: 'ARR Cum INSP', workspace: 'arr_cum_insp', subjectKey: 'arr_cum_insp', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: [] },
-      { id: 'broker_ledger', categoryId: 'purchase', title: 'Broker Ledger', workspace: 'broker_ledger', subjectKey: 'broker_ledger', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: ['financialYear', 'dateRange', 'broker', 'individualBroker', 'supplier', 'area', 'agency', 'grade'] },
-      { id: 'mis_report', categoryId: 'purchase', title: 'MIS Report', workspace: 'mis_report', subjectKey: 'mis_report', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: ['financialYear', 'dateRange', 'broker', 'individualBroker', 'supplier', 'area', 'agency', 'grade'] }
+      { id: 'arr_cum_insp', categoryId: 'purchase', title: 'ARR Cum INSP', workspace: 'arr_cum_insp', subjectKey: 'arr_cum_insp', allowedGroupBy: [], defaultGroupBy: 'broker', filterKeys: [] }
     ]
   },
   {
@@ -438,9 +434,7 @@ export const ANALYTICS_REPORT_IDS: string[] = [
   'broker_ranking',
   'premium_analysis',
   'procurement_pipeline',
-  'arr_cum_insp',
-  'broker_ledger',
-  'mis_report'
+  'arr_cum_insp'
 ];
 
 export const OPERATIONS_REPORT_IDS: string[] = [

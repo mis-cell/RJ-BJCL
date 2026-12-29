@@ -76,13 +76,13 @@ export function normalizeFinalMrNo(val: unknown): string {
 
 /**
  * Authoritative M.R. Number extractor for `final_arrival` table rows.
- * Reads `final_arrival_no` FIRST, then `mr_no` — strictly requiring valid `MR...`.
+ * Reads `final_arrival_no` FIRST, then `arrival_no`, then `mr_no` — strictly requiring valid `MR...`.
  * Guarantees corrupted legacy rows (where `final_arrival.mr_no` holds `AR...` or `NULL`)
- * always resolve cleanly to `final_arrival.final_arrival_no` (never `arrival_no` / `AR...`).
+ * always resolve cleanly to `final_arrival.final_arrival_no`.
  */
 export function extractFinalArrivalMrNo(row: any): string {
   if (!row || typeof row !== 'object') return '';
-  const candidates = [row.final_arrival_no, row.mr_no];
+  const candidates = [row.final_arrival_no, row.arrival_no, row.mr_no];
   for (const c of candidates) {
     if (isValidFinalMrNo(c)) {
       return cleanMrToken(c).toUpperCase();

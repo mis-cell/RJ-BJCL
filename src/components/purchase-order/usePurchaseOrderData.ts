@@ -616,8 +616,8 @@ export function usePurchaseOrderData({
         const rawMatchingFinal = queryRecordIndex(finalArrivalsIndex, poKeys);
         const seenFinalKeys = new Set<string>();
         const matchingFinal = rawMatchingFinal.filter((f: any) => {
-          const key = extractFinalArrivalMrNo(f);
-          if (!key) return false;
+          const key = extractFinalArrivalMrNo(f) || String(f.final_arrival_no || f.id || '').trim().toUpperCase();
+          if (!key) return true;
           if (seenFinalKeys.has(key)) return false;
           seenFinalKeys.add(key);
           return true;
@@ -1040,8 +1040,6 @@ export function usePurchaseOrderData({
           excess_short_summary: effectiveDedSummary,
           contract_lorries: contractLorries,
           received_lorries: receivedLorries,
-          lorry_mr_nos: finalizedAgg.mrNos,
-          final_arrival_mrs: finalizedAgg.mrNos,
           is_closed: isClosed,
           is_auto_closed: closureResult.isAutoClosed,
           auto_closure_rule: closureResult.closureRule,

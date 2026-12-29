@@ -571,14 +571,13 @@ export const ExecutiveOverviewView: React.FC<ExecutiveOverviewViewProps> = ({
             primaryLabel="Received MT"
             primaryValue={`${formatQuantityMT(kpis.receivedQty)} MT`}
             secondaryLabel="Outstanding MT"
-            secondaryValue={`${formatQuantityMT(actionPending.pendingArrivalMt)} MT`}
+            secondaryValue={`${formatQuantityMT(kpis.pendingMt)} MT`}
             onClick={() =>
               onOpenDrillDown({
                 type: 'transactions',
-                title: 'PENDING ARRIVAL — OPEN PO BALANCES',
+                title: 'OUTSTANDING PO BALANCES',
                 reportingPeriod: reportingPeriodLabel,
-                records: actionPending.pendingArrivalTxns,
-                viewMode: 'pending_po'
+                records: actionPending.pendingArrivalTxns
               })
             }
           />

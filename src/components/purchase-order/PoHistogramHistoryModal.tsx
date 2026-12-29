@@ -146,15 +146,15 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
             ? Promise.resolve(supabase.from('sauda_check_point_details').select('*').eq('po_no', po.po_no)).catch(() => ({ data: [] }))
             : Promise.resolve({ data: [] }),
           dbModule.fetchAll('sauda_check_point_details').catch(() => []),
-          Promise.resolve({ data: [] }),
-          Promise.resolve({ data: [] }),
+          supabase ? Promise.resolve(supabase.from('temporary_material_received').select('*')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+          supabase ? Promise.resolve(supabase.from('final_arrival').select('*')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('temporary_material_received').catch(() => []),
           dbModule.fetchAll('final_arrival').catch(() => []),
           supabase ? Promise.resolve(supabase.from('material_inspection').select('*, material_inspection_details(*)')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('material_inspection').catch(() => []),
           supabase ? Promise.resolve(supabase.from('mill_inspection_master').select('*, mill_inspection_detail(*)')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('mill_inspection_master').catch(() => []),
-          Promise.resolve({ data: [] }),
+          supabase ? Promise.resolve(supabase.from('payment_master').select('*')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('payment_master').catch(() => []),
           supabase ? Promise.resolve(supabase.from('mr_settlement_master').select('*, mr_settlement_detail(*)')).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
           dbModule.fetchAll('mr_settlement_master').catch(() => []),
@@ -178,11 +178,11 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         });
         const matchedPoDetails = Array.from(poDetailsMap.values());
 
-        // Pool all raw Final Arrival records (strictly valid Final M.R. No. rows only; never temp arrivals)
+        // Pool all raw records
         const allFinalArrivalsPool = [
           ...((finalArrDbRes as any)?.data || []),
           ...(Array.isArray(finalArrModuleRes) ? finalArrModuleRes : []),
-          ...(Array.isArray(allArrivals) ? allArrivals.filter((a: any) => Boolean(extractFinalArrivalMrNo(a))) : []),
+          ...(Array.isArray(allArrivals) ? allArrivals : []),
         ].filter(Boolean);
 
         const allTempArrivalsPool = [
@@ -221,6 +221,11 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
           }
         };
 
+        if (po.mr_no) addMr(po.mr_no);
+        if (Array.isArray(po.linked_mrs)) {
+          po.linked_mrs.forEach((m: any) => addMr(m));
+        }
+
         allFinalArrivalsPool.forEach((a: any) => {
           if (isExactPoMatch(a)) addMr(extractFinalArrivalMrNo(a));
         });
@@ -245,21 +250,26 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
           return false;
         };
 
-        // STEP B: Build Final Arrivals strictly keyed by Final Arrival M.R. No. (`final_arrival_no`)
+        // STEP B: Build Final Arrivals strictly keyed by Final M.R. No. (with backfill for MRs whose final_arrival.po_no is stale/blank)
         const arrivalMap = new Map<string, any>();
-        const tempByMr = new Map<string, any>();
+        const tempByMrOrLorry = new Map<string, any>();
         allTempArrivalsPool.forEach((t: any) => {
           if (!t) return;
           const tMr = extractFinalArrivalMrNo(t);
-          if (tMr && !hasDifferentExplicitPo(t) && !tempByMr.has(tMr)) {
-            tempByMr.set(tMr, t);
+          if (tMr && !tempByMrOrLorry.has(tMr)) tempByMrOrLorry.set(tMr, t);
+          if (isExactPoMatch(t)) {
+            const lorry = String(t.lorry_number || t.lorry_no || '').trim().toUpperCase();
+            if (lorry && !tempByMrOrLorry.has(`LORRY:${lorry}`)) {
+              tempByMrOrLorry.set(`LORRY:${lorry}`, t);
+            }
           }
         });
 
         const putArrival = (a: any, mrKey: string) => {
           if (!mrKey) return;
           const existing = arrivalMap.get(mrKey);
-          const matchedTemp = tempByMr.get(mrKey) || null;
+          const lorry = String(a.lorry_number || a.lorry_no || '').trim().toUpperCase();
+          const matchedTemp = tempByMrOrLorry.get(mrKey) || (lorry ? tempByMrOrLorry.get(`LORRY:${lorry}`) : null);
           const enriched = {
             ...(matchedTemp || {}),
             ...a,
@@ -287,12 +297,19 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
             if (mrKey) putArrival(a, mrKey);
           }
         });
-        // Pass 2: backfill only final_arrival rows with blank/missing PO whose M.R. No. is proven to belong to this PO
+        // Pass 2: backfill any MR already proven to belong to this PO via material_inspection / payment / settlement
         allFinalArrivalsPool.forEach((a: any) => {
-          if (hasDifferentExplicitPo(a)) return;
           const mrKey = extractFinalArrivalMrNo(a);
           if (mrKey && isMrInSet(mrKey) && !arrivalMap.has(mrKey)) {
             putArrival(a, mrKey);
+          }
+        });
+        // Pass 3: if an MR in mrSet is still missing from final_arrival, backfill from exact-PO temp arrival
+        allTempArrivalsPool.forEach((t: any) => {
+          if (!isExactPoMatch(t)) return;
+          const mrKey = extractFinalArrivalMrNo(t);
+          if (mrKey && isMrInSet(mrKey) && !arrivalMap.has(mrKey)) {
+            putArrival(t, mrKey);
           }
         });
 
@@ -397,7 +414,7 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         const dbMismatchSeen = new Set<string>();
         rawDbMismatches.forEach((m: any, idx: number) => {
           const fieldText = String(m.field_name || m.field || m.mismatched_fields || m.mismatch_type || 'General').trim();
-          const mrText = extractRecordMrNo(m);
+          const mrText = extractRecordMrNo(m) || String(m.mr_no || m.arrival_no || '').trim();
           const dedupKey = String(m.id || `${mrText}_${fieldText}_${idx}`).trim().toUpperCase();
           if (dbMismatchSeen.has(dedupKey)) return;
           dbMismatchSeen.add(dedupKey);
@@ -536,24 +553,27 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     };
   }, [isOpen, po, allArrivals, allInspections, allPayments, allSettlements]);
 
-  // Derived Multi-MR list strictly using Final Arrival "M.R. No." column when present
-  // (falling back to valid MR... from inspections/settlements/payments only if Final Arrival has none).
+  // Derived Multi-MR list strictly using Final M.R. Numbers (MR... only, sorted ascending)
   const linkedMrs = useMemo(() => {
-    const finalMrSet = new Set<string>();
+    const mrSet = new Set<string>();
     dbArrivals.forEach((a: any) => {
       const mr = extractFinalArrivalMrNo(a);
-      if (mr) finalMrSet.add(mr);
-    });
-    if (finalMrSet.size > 0) {
-      return sortByMrAsc(Array.from(finalMrSet), (m) => m);
-    }
-    const mrSet = new Set<string>();
-    dbInspections.forEach((i: any) => {
-      const mr = extractInspectionMrNo(i);
       if (mr) mrSet.add(mr);
     });
+    if (po?.mr_no && isValidFinalMrNo(po.mr_no)) {
+      mrSet.add(normalizeFinalMrNo(po.mr_no));
+    }
+    if (Array.isArray(po?.linked_mrs)) {
+      po.linked_mrs.forEach((m: any) => {
+        if (m && isValidFinalMrNo(m)) mrSet.add(normalizeFinalMrNo(m));
+      });
+    }
     dbSettlements.forEach((s: any) => {
       const mr = extractRecordMrNo(s);
+      if (mr) mrSet.add(mr);
+    });
+    dbInspections.forEach((i: any) => {
+      const mr = extractInspectionMrNo(i);
       if (mr) mrSet.add(mr);
     });
     dbPayments.forEach((p: any) => {
@@ -561,7 +581,7 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
       if (mr) mrSet.add(mr);
     });
     return sortByMrAsc(Array.from(mrSet), (m) => m);
-  }, [dbArrivals, dbInspections, dbSettlements, dbPayments]);
+  }, [dbArrivals, dbInspections, dbSettlements, dbPayments, po]);
 
   // Authoritative received weight for top summary bar (matches Sauda Check Point)
   const topReceivedWeightMt = useMemo(() => {
@@ -591,10 +611,7 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     const activeInspections = dbInspections.filter(matchesSelectedMr);
     const activePayments = dbPayments.filter(matchesSelectedMr);
     const activeSettlements = dbSettlements.filter(matchesSelectedMr);
-    const activeArrivalMrs = sortByMrAsc(
-      Array.from(new Set(activeArrivals.map((a) => extractFinalArrivalMrNo(a)).filter(Boolean))),
-      (m) => m
-    );
+    const activeMrs = isSingleMr ? [selectedMrTab] : linkedMrs;
 
     // Aggregate Arrival metrics
     const totalArrivalWeight = activeArrivals.reduce((sum, a) => sum + getArrivalWeightMt(a), 0);
@@ -789,10 +806,10 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         name: 'Linked Arrival MRs',
         referenceValue: isSingleMr ? selectedMrTab : `${poHeader.lorries} Expected`,
         actualValue:
-          activeArrivalMrs.length > 0
-            ? `${activeArrivalMrs.length} MR (${activeArrivalMrs.join(', ')})`
+          activeMrs.length > 0
+            ? `${activeMrs.length} MR (${activeMrs.join(', ')})`
             : 'Not Arrived',
-        status: activeArrivalMrs.length === 0 ? 'not_available' : 'match',
+        status: activeMrs.length === 0 ? 'not_available' : 'match',
         isCritical: false,
       },
       {

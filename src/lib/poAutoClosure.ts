@@ -19,8 +19,6 @@
  * for closure evaluation.
  */
 
-import { extractFinalArrivalMrNo } from './mrNumberUtils';
-
 export const PO_AUTO_CLOSE_BALANCE_THRESHOLD_MT = 8;
 
 export type PoClosureStatus = 'OPEN' | 'CLOSED' | 'CANCELLED';
@@ -244,7 +242,6 @@ export interface AggregatedPoFinalizedMrs {
   receivedLorries: number;
   netReceivedQtyMt: number;
   mrKeys: string[];
-  mrNos: string[];
   perMrNetMt: Record<string, number>;
 }
 
@@ -269,22 +266,13 @@ export function aggregateFinalizedMrsForPo(params: {
   const inspByMr = new Map<string, number>();
   const settByMr = new Map<string, number>();
   const faByMr = new Map<string, number>();
-  const inspMrKeys = new Set<string>();
-  const inspMrDisplayMap = new Map<string, string>();
-  const finalArrivalMrKeys = new Set<string>();
-  const finalArrivalMrDisplayMap = new Map<string, string>();
   const allMrKeys = new Set<string>();
 
   (params.inspections || []).forEach((insp: any, idx: number) => {
     if (!isValidFinalizedMrRecord(insp)) return;
-    const rawMr = String(insp.mr_no || insp.final_arrival_no || insp.arrival_no || '').trim().replace(/^#+/, '').toUpperCase();
     const mk =
       resolveClosureMrKey(insp.mr_no, insp.final_arrival_no, insp.arrival_no) ||
       (insp.id ? `INSP_${String(insp.id).trim().toUpperCase()}` : `INSP_${idx}`);
-    inspMrKeys.add(mk);
-    if (rawMr && rawMr.startsWith('MR') && !inspMrDisplayMap.has(mk)) {
-      inspMrDisplayMap.set(mk, rawMr);
-    }
     allMrKeys.add(mk);
     const detailRows = params.inspectionDetailsByMr?.get(mk) || [];
     const netMt = extractInspectionNetWeightMt(insp, detailRows);
@@ -306,15 +294,11 @@ export function aggregateFinalizedMrsForPo(params: {
     }
   });
 
-  (params.finals || []).forEach((fa: any) => {
+  (params.finals || []).forEach((fa: any, idx: number) => {
     if (!isValidFinalizedMrRecord(fa)) return;
-    const finalMrNo = extractFinalArrivalMrNo(fa);
-    const mk = finalMrNo ? resolveClosureMrKey(finalMrNo) : '';
-    if (!mk) return;
-    finalArrivalMrKeys.add(mk);
-    if (!finalArrivalMrDisplayMap.has(mk)) {
-      finalArrivalMrDisplayMap.set(mk, finalMrNo);
-    }
+    const mk =
+      resolveClosureMrKey(fa.final_arrival_no, fa.arrival_no, fa.mr_no) ||
+      (fa.final_arrival_id || fa.id ? `FA_${String(fa.final_arrival_id || fa.id).trim().toUpperCase()}` : `FA_${idx}`);
     allMrKeys.add(mk);
     const netMt = extractFinalArrivalNetWeightMt(fa);
     if (netMt > 0) {
@@ -331,20 +315,10 @@ export function aggregateFinalizedMrsForPo(params: {
     totalNetMt += netMt;
   });
 
-  // Authoritative Lorry Status MR count & MR numbers come strictly from Final Arrival "M.R. No." column
-  // (falling back to Mill Inspection MR numbers only when no Final Arrival MR exists for the PO).
-  const useFinalArrival = finalArrivalMrKeys.size > 0;
-  const lorryMrKeys = useFinalArrival ? finalArrivalMrKeys : inspMrKeys;
-  const displayMap = useFinalArrival ? finalArrivalMrDisplayMap : inspMrDisplayMap;
-  const mrNos = Array.from(displayMap.values()).sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true })
-  );
-
   return {
-    receivedLorries: lorryMrKeys.size,
+    receivedLorries: allMrKeys.size,
     netReceivedQtyMt: roundMt3(totalNetMt),
-    mrKeys: Array.from(lorryMrKeys),
-    mrNos,
+    mrKeys: Array.from(allMrKeys),
     perMrNetMt
   };
 }
@@ -470,13 +444,9 @@ export function extractPoClosureFlags(po: any, nowMs: number = Date.now()): {
   );
   const isExplicitlyReopened = hasReopenFlag && !isReopenExpired;
 
-  const autoReasonStr = String(po?.auto_closure_reason || '').trim();
-  const isPersistedBalanceAutoClose = /^Auto-closed:\s*Remaining balance\b/i.test(autoReasonStr);
-
   const isManuallyClosed =
     !isCancelled &&
     !isExplicitlyReopened &&
-    !isPersistedBalanceAutoClose &&
     (po?.is_closed === true || po?.sauda_closed === true || statusLower === 'closed');
 
   return {
@@ -587,10 +557,8 @@ export function evaluatePoAutoClosure(input: PoAutoClosureInput): PoAutoClosureR
     };
   }
 
-  // Condition 2: Pending balance strictly less than 8 MT — ONLY after at least 1 lorry/receipt has arrived
-  // (so new POs under 8 MT with 0/1 lorries and 0.000 MT received stay OPEN / Pending instead of auto-closing).
-  const hasReceipt = receivedLorries > 0 || netReceivedQtyMt > 0;
-  if (hasReceipt && contractQtyMt > 0 && balanceQtyMt < thresholdMt) {
+  // Condition 2: Pending balance strictly less than 8 MT (8.000 MT remains OPEN; 7.999 MT closes)
+  if (contractQtyMt > 0 && balanceQtyMt < thresholdMt) {
     return {
       ...base,
       status: 'CLOSED',
@@ -607,8 +575,6 @@ export function evaluatePoAutoClosure(input: PoAutoClosureInput): PoAutoClosureR
     isClosed: false,
     isAutoClosed: false,
     closureRule: 'OPEN',
-    reason: hasReceipt
-      ? `Open: ${receivedLorries}/${contractLorries} lorries received, ${pendingQtyMt.toFixed(3)} MT pending (≥ ${thresholdMt} MT)`
-      : `Open: Pending arrival (${receivedLorries}/${contractLorries} lorries received, ${pendingQtyMt.toFixed(3)} MT pending)`
+    reason: `Open: ${receivedLorries}/${contractLorries} lorries received, ${pendingQtyMt.toFixed(3)} MT pending (≥ ${thresholdMt} MT)`
   };
 }

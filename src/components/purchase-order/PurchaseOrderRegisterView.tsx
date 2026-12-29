@@ -95,7 +95,6 @@ export interface PurchaseOrderRegisterViewProps {
   canEditOrDelete: () => boolean;
   sattaBaseRates?: any[];
   allTempArrivals?: any[];
-  allFinalArrivals?: any[];
   allInspections?: any[];
   settledDeductions?: Record<string, any>;
 }
@@ -161,7 +160,6 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
   canEditOrDelete,
   sattaBaseRates = [],
   allTempArrivals = [],
-  allFinalArrivals = [],
   allInspections = [],
   settledDeductions = {}
 }) => {
@@ -720,11 +718,6 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
 
               const contractLorries = item.contract_lorries || item.total_no_of_lorries || 1;
               const receivedLorries = item.received_lorries || 0;
-              const lorryMrNos: string[] = Array.isArray(item.lorry_mr_nos)
-                ? item.lorry_mr_nos
-                : Array.isArray(item.final_arrival_mrs)
-                ? item.final_arrival_mrs
-                : [];
               const isClosed = !item.is_reopened && Boolean(item.is_closed || String(item.status || '').trim().toLowerCase() === 'closed');
               const isCompleted = isClosed;
 
@@ -883,9 +876,8 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                     )}
                   </td>
 
-                  {/* 9. Lorry Status (OPEN (0/1), CLOSED (1/1) + Final Arrival M.R. No.) */}
+                  {/* 9. Lorry Status (OPEN (0/1), CLOSED (1/1) — Force Close/Reopen moved to Actions) */}
                   <td className="px-1.5 py-1 text-center whitespace-nowrap border-r border-slate-200/80">
-                    <div className="flex flex-col items-center justify-center gap-0.5">
                     <div className="inline-flex items-center justify-center gap-1">
                       {isClosed ? (
                         <span
@@ -894,7 +886,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                             setClosedNoticePo(item);
                           }}
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono tabular-nums font-bold bg-slate-800 text-amber-300 border border-slate-700 hover:bg-slate-700 transition-colors"
-                          title={`${item.auto_closure_reason || `CLOSED (${receivedLorries}/${contractLorries} Lorries)`}${lorryMrNos.length > 0 ? ` | M.R. No.: ${lorryMrNos.join(', ')}` : ''}. Use Actions menu to Reopen.`}
+                          title={`${item.auto_closure_reason || `CLOSED (${receivedLorries}/${contractLorries} Lorries)`}. Use Actions menu to Reopen.`}
                         >
                           <Lock className="w-2.5 h-2.5 text-amber-400 shrink-0" />
                           <span>CLOSED ({receivedLorries}/{contractLorries})</span>
@@ -902,7 +894,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                       ) : (
                         <span
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono tabular-nums font-bold bg-emerald-50 text-emerald-800 border border-emerald-300"
-                          title={`${item.auto_closure_reason || `OPEN (${receivedLorries}/${contractLorries} Lorries)`}${lorryMrNos.length > 0 ? ` | M.R. No.: ${lorryMrNos.join(', ')}` : ''}. Use Actions menu to Force Close.`}
+                          title={`${item.auto_closure_reason || `OPEN (${receivedLorries}/${contractLorries} Lorries)`}. Use Actions menu to Force Close.`}
                         >
                           <Unlock className="w-2.5 h-2.5 text-emerald-700 shrink-0" />
                           <span>OPEN ({receivedLorries}/{contractLorries})</span>
@@ -925,15 +917,6 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                           <UserCheck className="w-2.5 h-2.5" />
                         </button>
                       )}
-                    </div>
-                    {lorryMrNos.length > 0 && (
-                      <span
-                        className="text-[8.5px] font-mono font-bold text-emerald-800 max-w-[115px] truncate leading-tight"
-                        title={`Final Arrival M.R. No.: ${lorryMrNos.join(', ')}`}
-                      >
-                        {lorryMrNos.join(', ')}
-                      </span>
-                    )}
                     </div>
                   </td>
 
@@ -1242,11 +1225,6 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
 
           const contractLorries = item.contract_lorries || item.total_no_of_lorries || 1;
           const receivedLorries = item.received_lorries || 0;
-          const cardLorryMrNos: string[] = Array.isArray(item.lorry_mr_nos)
-            ? item.lorry_mr_nos
-            : Array.isArray(item.final_arrival_mrs)
-            ? item.final_arrival_mrs
-            : [];
           const isClosed =
             !item.is_reopened &&
             Boolean(item.is_closed || item.status === 'closed' || (contractLorries > 0 && receivedLorries >= contractLorries));
@@ -1353,10 +1331,8 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
                       ? 'bg-slate-800 text-amber-300 border-slate-700'
                       : 'bg-emerald-50 text-emerald-800 border-emerald-300'
                   )}
-                  title={cardLorryMrNos.length > 0 ? `Final Arrival M.R. No.: ${cardLorryMrNos.join(', ')}` : undefined}
                 >
                   {isClosed ? `CLOSED (${receivedLorries}/${contractLorries})` : `OPEN (${receivedLorries}/${contractLorries})`}
-                  {cardLorryMrNos.length > 0 ? ` · ${cardLorryMrNos.join(', ')}` : ''}
                 </span>
 
                 <span
@@ -1511,7 +1487,7 @@ export const PurchaseOrderRegisterView: React.FC<PurchaseOrderRegisterViewProps>
           po={histogramModalPo}
           allPayments={allPayments}
           allSettlements={allSettlements}
-          allArrivals={allFinalArrivals}
+          allArrivals={allTempArrivals}
           allInspections={allInspections}
         />
       )}
