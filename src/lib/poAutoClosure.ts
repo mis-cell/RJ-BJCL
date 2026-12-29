@@ -311,16 +311,16 @@ export function aggregateFinalizedMrsForPo(params: {
 
   // Authoritative single-source MR set (never union Final Arrival + Mill Inspection MRs,
   // which double-counts a re-numbered MR like MR00422 -> MR00818 as 3/2):
-  //   1. Mill Inspection M.R. No. (when inspections exist for this PO)
-  //   2. Settlement M.R. No. (only when no Mill Inspection exists)
-  //   3. Final Arrival M.R. No. (only when no Mill Inspection / Settlement exists)
+  //   1. Final Arrival M.R. No. (authoritative for Sauda Check Point Lorry Status & Weight)
+  //   2. Mill Inspection M.R. No. (only when no Final Arrival rows exist)
+  //   3. Settlement M.R. No. (only when no Final Arrival / Mill Inspection rows exist)
   const authoritativeKeys =
-    inspKeys.size > 0 ? inspKeys : settKeys.size > 0 ? settKeys : faKeys;
+    faKeys.size > 0 ? faKeys : inspKeys.size > 0 ? inspKeys : settKeys;
 
   const perMrNetMt: Record<string, number> = {};
   let totalNetMt = 0;
   authoritativeKeys.forEach((mk) => {
-    const netMt = inspByMr.get(mk) ?? settByMr.get(mk) ?? faByMr.get(mk) ?? 0;
+    const netMt = faByMr.get(mk) ?? inspByMr.get(mk) ?? settByMr.get(mk) ?? 0;
     perMrNetMt[mk] = roundMt3(netMt);
     totalNetMt += netMt;
   });

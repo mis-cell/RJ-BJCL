@@ -774,7 +774,8 @@ export function usePurchaseOrderData({
               (roundedShortClaimMt >= contractWeight - 0.0001 ||
                 (roundedExcessClaimMt - contractWeight) >= (contractWeight - roundedShortClaimMt));
             const inspSumMt = isClaimExcess ? roundedExcessClaimMt : roundedShortClaimMt;
-            if (inspSumMt > 0) {
+            // Sauda Check Point WEIGHT comes from Final Arrival; only fall back to Mill Inspection if Final Arrival weight is 0
+            if (totalFinalMt <= 0 && inspSumMt > 0) {
               totalReceivedMt = Math.round(inspSumMt * 1000) / 1000;
             }
           }
@@ -801,7 +802,7 @@ export function usePurchaseOrderData({
             : null;
 
         const effectiveDedSummary = liveExcessShort?.payload || existingDed || null;
-        if (liveExcessShort?.payload && Number(liveExcessShort.payload.total_received_mt || 0) > 0) {
+        if (totalFinalMt <= 0 && liveExcessShort?.payload && Number(liveExcessShort.payload.total_received_mt || 0) > 0) {
           totalReceivedMt = Number(liveExcessShort.payload.total_received_mt);
         }
 
@@ -1147,7 +1148,10 @@ export function usePurchaseOrderData({
                 const synced = syncedByKey.get(k1) || syncedByKey.get(k2) || (k3 ? syncedByKey.get(k3) : null);
                 if (!synced) return row;
                 const cWt = parseFloat(row.total_contract_mt || synced.contract_weight_mt || 0) || 0;
-                const rWt = Number(synced.total_received_mt || row.received_weight_mt || 0);
+                const keepFinalArrivalWt = row.has_final_arrival && Number(row.received_weight_mt || 0) > 0;
+                const rWt = keepFinalArrivalWt
+                  ? Number(row.received_weight_mt)
+                  : Number(synced.total_received_mt || row.received_weight_mt || 0);
                 const u = row.purchase_unit_name || row.unit_type || row.unit || 'BALES';
                 const baseTol = calculateWeightTolerance(cWt, rWt, u);
                 const vType = String(synced.variation_type || '').toLowerCase();

@@ -114,6 +114,13 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         return recTokens.some((rt) => poTokens.some((pt) => arePoNumbersExactMatch(rt, pt)));
       };
 
+      const isStrictPoNoMatch = (rec: any): boolean => {
+        if (!rec) return false;
+        const recPo = String(rec.po_no || '').trim();
+        if (!recPo) return false;
+        return poTokens.some((pt) => arePoNumbersExactMatch(recPo, pt));
+      };
+
       const hasDifferentExplicitPo = (rec: any): boolean => {
         if (!rec) return false;
         const recPo = String(rec.po_no || rec.mill_po_no || '').trim();
@@ -193,13 +200,16 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         const allMatInspPool = [
           ...((matInspectionsDbRes as any)?.data || []),
           ...(Array.isArray(matInspectionsModuleRes) ? matInspectionsModuleRes : []),
-          ...(Array.isArray(allInspections) ? allInspections : []),
         ].filter(Boolean);
 
-        const allMillInspFallbackPool = [
-          ...((millInspDbRes as any)?.data || []),
-          ...(Array.isArray(millInspModuleRes) ? millInspModuleRes : []),
-        ].filter(Boolean);
+        // Only keep mill_inspection_master strictly as empty-table fallback if material_inspection returned zero rows overall
+        const allMillInspFallbackPool =
+          allMatInspPool.length === 0
+            ? [
+                ...((millInspDbRes as any)?.data || []),
+                ...(Array.isArray(millInspModuleRes) ? millInspModuleRes : []),
+              ].filter(Boolean)
+            : [];
 
         const allPaymentsPool = [
           ...((paymentsMasterDbRes as any)?.data || []),
@@ -224,8 +234,9 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         allFinalArrivalsPool.forEach((a: any) => {
           if (isExactPoMatch(a)) addMr(extractFinalArrivalMrNo(a));
         });
+        const finalArrivalMrSet = new Set<string>(Array.from(mrSet));
         allMatInspPool.forEach((i: any) => {
-          if (isExactPoMatch(i)) addMr(extractInspectionMrNo(i));
+          if (isStrictPoNoMatch(i)) addMr(extractInspectionMrNo(i));
         });
         allPaymentsPool.forEach((p: any) => {
           if (isExactPoMatch(p)) addMr(extractRecordMrNo(p));
@@ -303,23 +314,34 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
           }
         };
 
+        const isMrInFinalArrivalSet = (rawMr: string | null | undefined): boolean => {
+          if (!rawMr) return false;
+          const norm = normalizeFinalMrNo(rawMr);
+          if (!norm) return false;
+          if (finalArrivalMrSet.has(norm)) return true;
+          for (const existing of finalArrivalMrSet) {
+            if (areMrNumbersEqual(existing, norm)) return true;
+          }
+          return false;
+        };
+
         allMatInspPool.forEach((i: any) => {
           const mrKey = extractInspectionMrNo(i);
           if (!mrKey) return;
-          if (isExactPoMatch(i)) {
+          if (isStrictPoNoMatch(i)) {
             putInspection(i, mrKey, 4);
             addMr(mrKey);
-          } else if (!hasDifferentExplicitPo(i) && isMrInSet(mrKey)) {
+          } else if (!String(i.po_no || '').trim() && isMrInFinalArrivalSet(mrKey)) {
             putInspection(i, mrKey, 3);
           }
         });
         allMillInspFallbackPool.forEach((i: any) => {
           const mrKey = extractInspectionMrNo(i);
           if (!mrKey) return;
-          if (isExactPoMatch(i)) {
+          if (isStrictPoNoMatch(i)) {
             putInspection(i, mrKey, 2);
             addMr(mrKey);
-          } else if (!hasDifferentExplicitPo(i) && isMrInSet(mrKey)) {
+          } else if (!String(i.po_no || '').trim() && isMrInFinalArrivalSet(mrKey)) {
             putInspection(i, mrKey, 1);
           }
         });
@@ -545,23 +567,23 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     return sortByMrAsc(Array.from(mrSet), (m) => m);
   }, [dbArrivals, dbInspections, dbSettlements, dbPayments]);
 
-  // Authoritative received weight & M.R. list for top summary bar (Mill Inspection M.R. No. first, matching Sauda Check Point)
+  // Authoritative received weight & M.R. list for top summary bar (strictly Final Arrival M.R. No. & weight first, matching Sauda Check Point)
   const topBarMrs = useMemo(() => {
-    const inspMrs = sortByMrAsc(
-      Array.from(new Set(dbInspections.map((i: any) => extractInspectionMrNo(i)).filter(Boolean))),
+    const faMrs = sortByMrAsc(
+      Array.from(new Set(dbArrivals.map((a: any) => extractFinalArrivalMrNo(a)).filter(Boolean))),
       (m) => m
     );
-    if (inspMrs.length > 0) return inspMrs;
+    if (faMrs.length > 0) return faMrs;
     return sortByMrAsc(
-      Array.from(new Set(dbArrivals.map((a: any) => extractFinalArrivalMrNo(a)).filter(Boolean))),
+      Array.from(new Set(dbInspections.map((i: any) => extractInspectionMrNo(i)).filter(Boolean))),
       (m) => m
     );
   }, [dbArrivals, dbInspections]);
 
   const topReceivedWeightMt = useMemo(() => {
-    const inspSum = dbInspections.reduce((s, i) => s + getInspectionWeightMt(i, dbArrivals), 0);
-    if (inspSum > 0) return inspSum;
-    return dbArrivals.reduce((s, a) => s + getArrivalWeightMt(a), 0);
+    const faSum = dbArrivals.reduce((s, a) => s + getArrivalWeightMt(a), 0);
+    if (faSum > 0) return faSum;
+    return dbInspections.reduce((s, i) => s + getInspectionWeightMt(i, dbArrivals), 0);
   }, [dbArrivals, dbInspections]);
 
   // Comprehensive Comparison Engine (honors selectedMrTab when user clicks an individual MR pill)
