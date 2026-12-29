@@ -187,9 +187,16 @@ export const generatePoHtmlEmail = (po: any): string => {
       return m;
     })
   );
+  const uniqueCropYr = getUniqueNames(
+    allItems.map((item: any) => {
+      const cp = String(item?.crop || '').trim();
+      return cp;
+    })
+  );
 
   const agencyDisplay = uniqueAgencies.join(', ');
   const markaDisplay = uniqueMarkas.length > 0 ? uniqueMarkas.join(', ') : 'NO MARKA';
+  const crpoYrDisplay = uniqueCropYr.length > 0 ? uniqueCropYr.join(', ') : '';
 
   // Generate specification rows.
   const detailRowsHtml = displayItems.map((q: any, idx: number) => {
@@ -206,9 +213,7 @@ export const generatePoHtmlEmail = (po: any): string => {
           ${idx + 1}
         </td>
 
-        <td style="border: 1px solid #000; padding: 4px; font-size: 11px; font-weight: bold;">
-          ${q?.crop || ''}
-        </td>
+        
 
         ${
           isFirstRow
@@ -219,6 +224,10 @@ export const generatePoHtmlEmail = (po: any): string => {
 
               <td rowspan="${displayItems.length}" style="border: 1px solid #000; padding: 4px; font-size: 11px; vertical-align: top;">
                 ${markaDisplay}
+              </td>
+
+              <td style="border: 1px solid #000; padding: 4px; font-size: 11px; font-weight: bold;">
+                ${crpoYrDisplay}
               </td>
             `
             : ''
