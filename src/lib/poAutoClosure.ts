@@ -266,6 +266,7 @@ export function aggregateFinalizedMrsForPo(params: {
   const inspByMr = new Map<string, number>();
   const settByMr = new Map<string, number>();
   const faByMr = new Map<string, number>();
+  const inspMrKeys = new Set<string>();
   const allMrKeys = new Set<string>();
 
   (params.inspections || []).forEach((insp: any, idx: number) => {
@@ -273,6 +274,7 @@ export function aggregateFinalizedMrsForPo(params: {
     const mk =
       resolveClosureMrKey(insp.mr_no, insp.final_arrival_no, insp.arrival_no) ||
       (insp.id ? `INSP_${String(insp.id).trim().toUpperCase()}` : `INSP_${idx}`);
+    inspMrKeys.add(mk);
     allMrKeys.add(mk);
     const detailRows = params.inspectionDetailsByMr?.get(mk) || [];
     const netMt = extractInspectionNetWeightMt(insp, detailRows);
@@ -316,9 +318,10 @@ export function aggregateFinalizedMrsForPo(params: {
   });
 
   return {
-    receivedLorries: allMrKeys.size,
+    // Lorry Status MR count comes strictly from Mill Inspection records only
+    receivedLorries: inspMrKeys.size,
     netReceivedQtyMt: roundMt3(totalNetMt),
-    mrKeys: Array.from(allMrKeys),
+    mrKeys: Array.from(inspMrKeys),
     perMrNetMt
   };
 }

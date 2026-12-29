@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   FinancialUnit,
+  MillInspectionQualityRecord,
   ReportExportColumn,
   ReportTransactionLine,
   SystemReportDataset,
@@ -23,6 +24,7 @@ import {
   isDirectBrokerName,
   resolveConsolidatedBrokerBucket
 } from '../../services/systemReportEngine';
+import { resolveClosureMrKey } from '../../lib/poAutoClosure';
 import { EnterpriseDataTable, EnterpriseTableColumn } from './EnterpriseDataTable';
 import { DrillDownNode } from './EnterpriseDrillDownModal';
 import { ActiveReportExportPayload } from './ExecutiveOverviewView';
@@ -82,21 +84,79 @@ export interface BrokerLedgerRow {
 
 const EPS = 0.001;
 
-const isTxnOpen = (t: ReportTransactionLine) => !t.isClosed && t.saudaStatus !== 'COMPLETED';
+const NON_PO_TOKENS = new Set([
+  '', '20262027', '20252026', '202627', '202526', 'normal', 'special',
+  'pending', 'temp', 'final', 'finalpo', 'direct', 'no', 'yes', 'mr', 'bales', 'loose',
+  'na', 'none', 'null', 'undefined'
+]);
 
-const getTxnExcessMt = (t: ReportTransactionLine) => {
-  const diff = Number(t.arrivedWeightMT || 0) - Number(t.quantityMT || 0);
-  return diff > EPS ? diff : 0;
+const cleanPoToken = (v: any): string =>
+  String(v || '').trim().replace(/[^a-z0-9]/gi, '').toLowerCase();
+
+const getLedgerPoMatchKeys = (candidates: any[]): string[] => {
+  const keys = new Set<string>();
+  for (const cand of candidates) {
+    const raw = String(cand || '').trim().replace(/^#+/, '').trim().toUpperCase();
+    if (!raw || raw === '-' || raw === 'N/A' || raw === 'UNDEFINED' || raw === 'PENDING P.O.') continue;
+    const clean = cleanPoToken(raw);
+    if (!clean || NON_PO_TOKENS.has(clean)) continue;
+    keys.add(`R:${raw}`);
+    keys.add(`C:${clean}`);
+    const hasTrailingPtfTag = /\s*\(\s*PTF\s*\)\s*$/i.test(raw);
+    const noPtf = raw.replace(/\s*\(\s*PTF\s*\)\s*$/i, '').trim();
+    if (noPtf && noPtf !== raw) {
+      keys.add(`R:${noPtf}`);
+      const cleanNoPtf = cleanPoToken(noPtf);
+      if (cleanNoPtf && !NON_PO_TOKENS.has(cleanNoPtf)) keys.add(`C:${cleanNoPtf}`);
+    }
+    const isStandalonePtf = !hasTrailingPtfTag && /^PTF[-/\s]/i.test(noPtf);
+    const fyMatch = noPtf.match(/(20\d{2})[-/](20\d{2})/);
+    const fyTag = fyMatch ? `${fyMatch[1]}_${fyMatch[2]}` : '';
+    const withoutPrefix = noPtf
+      .replace(/^BJCL\//i, '')
+      .replace(/^BJC\//i, '')
+      .replace(/^BJC/i, '')
+      .replace(/^PO[-/]/i, '')
+      .replace(/^PTF[-/]/i, '')
+      .replace(/\(PTF\)/gi, '');
+    const withoutYear = withoutPrefix
+      .replace(/20\d{2}-20\d{2}/g, '')
+      .replace(/20\d{2}\/20\d{2}/g, '')
+      .replace(/20\d{2}20\d{2}/g, '')
+      .replace(/\/\d{2}-\d{2}$/g, '')
+      .replace(/^\d{2}-\d{2}\//g, '')
+      .replace(/[^0-9A-Z]/g, '');
+    const strippedZeros = withoutYear.replace(/^0+/, '') || '';
+    if (strippedZeros && !NON_PO_TOKENS.has(strippedZeros.toLowerCase())) {
+      const core = isStandalonePtf ? `PTF_${strippedZeros}` : strippedZeros;
+      keys.add(fyTag ? `S:${fyTag}:${core}` : `S:${core}`);
+    }
+  }
+  return Array.from(keys);
 };
+
+interface MillInspPoSummary {
+  receivedMt: number;
+  mrCount: number;
+  hasMillInsp: boolean;
+}
+
+const isTxnOpen = (t: ReportTransactionLine) => !t.isClosed && t.saudaStatus !== 'COMPLETED';
 
 const getTxnOpenPendingMt = (t: ReportTransactionLine) => {
   if (!isTxnOpen(t)) return 0;
   return Math.max(0, Number(t.pendingWeightMT || 0));
 };
 
-const getTxnShortClosedMt = (t: ReportTransactionLine) => {
-  if (isTxnOpen(t)) return 0;
-  const diff = Number(t.quantityMT || 0) - Number(t.arrivedWeightMT || 0);
+const getTxnMillExcessMt = (contractMt: number, millInsp: MillInspPoSummary) => {
+  if (!millInsp.hasMillInsp) return 0;
+  const diff = millInsp.receivedMt - contractMt;
+  return diff > EPS ? diff : 0;
+};
+
+const getTxnMillShortClosedMt = (open: boolean, contractMt: number, millInsp: MillInspPoSummary) => {
+  if (open || !millInsp.hasMillInsp) return 0;
+  const diff = contractMt - millInsp.receivedMt;
   return diff > EPS ? diff : 0;
 };
 
@@ -111,6 +171,49 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [expandViewByKey, setExpandViewByKey] = useState<Record<string, ExpandTabMode>>({});
   const [poTabFilterByKey, setPoTabFilterByKey] = useState<Record<string, 'ALL' | 'OPEN' | 'EXCESS' | 'SHORT_CLOSED'>>({});
+
+  // Index Mill Inspection records strictly from dataset.filteredMillInspections by canonical PO keys
+  const millInspIndexByPoKey = useMemo(() => {
+    const idx = new Map<string, MillInspectionQualityRecord[]>();
+    (dataset.filteredMillInspections || []).forEach(rec => {
+      if (!rec) return;
+      const keys = getLedgerPoMatchKeys([rec.poNo, rec.saudaNo]);
+      keys.forEach(k => {
+        const list = idx.get(k);
+        if (!list) idx.set(k, [rec]);
+        else if (!list.includes(rec)) list.push(rec);
+      });
+    });
+    return idx;
+  }, [dataset.filteredMillInspections]);
+
+  const getMillInspForTxn = useMemo(() => {
+    return (t: ReportTransactionLine): MillInspPoSummary => {
+      const keys = getLedgerPoMatchKeys([t.poNo, t.saudaNo]);
+      const mrWeightMap = new Map<string, number>();
+      const seenRecs = new Set<MillInspectionQualityRecord>();
+      keys.forEach(k => {
+        const list = millInspIndexByPoKey.get(k);
+        if (!list) return;
+        list.forEach(rec => {
+          if (seenRecs.has(rec)) return;
+          seenRecs.add(rec);
+          const mk = resolveClosureMrKey(rec.mrNo) || `MI_${rec.id}`;
+          const wt = Math.max(0, Number(rec.receivedMt || 0));
+          const prev = mrWeightMap.get(mk) || 0;
+          if (wt > prev) mrWeightMap.set(mk, wt);
+        });
+      });
+      let sum = 0;
+      mrWeightMap.forEach(w => { sum += w; });
+      const receivedMt = Math.round(sum * 1000) / 1000;
+      return {
+        receivedMt,
+        mrCount: mrWeightMap.size,
+        hasMillInsp: mrWeightMap.size > 0
+      };
+    };
+  }, [millInspIndexByPoKey]);
 
   const ledgerRows: BrokerLedgerRow[] = useMemo(() => {
     const mainBrokerByUpper = new Map<string, string>();
@@ -188,10 +291,12 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
 
       const open = isTxnOpen(t);
       const contract = Number(t.quantityMT || 0);
-      const received = Number(t.arrivedWeightMT || 0);
+      const millInsp = getMillInspForTxn(t);
+      // Strictly use Mill Inspection section net received MT for Excess / Short / Received MT
+      const received = millInsp.receivedMt;
       const openPending = getTxnOpenPendingMt(t);
-      const excess = getTxnExcessMt(t);
-      const shortClosed = getTxnShortClosedMt(t);
+      const excess = getTxnMillExcessMt(contract, millInsp);
+      const shortClosed = getTxnMillShortClosedMt(open, contract, millInsp);
 
       b.allTxns.push(t);
       b.poSet.add(poKey);
@@ -309,7 +414,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
         };
       })
       .sort((a, z) => z.openPendingMt - a.openPendingMt || z.excessMt - a.excessMt || z.contractMt - a.contractMt);
-  }, [dataset.filtered, dataset.brokerGroupMap]);
+  }, [dataset.filtered, dataset.brokerGroupMap, getMillInspForTxn]);
 
   const filteredRows = useMemo(() => {
     switch (filterMode) {
@@ -488,7 +593,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       },
       {
         key: 'receivedMt',
-        label: 'Received MT',
+        label: 'Mill Insp. MT',
         type: 'mt',
         align: 'right',
         totalMode: 'sum',
@@ -674,7 +779,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
       { key: 'openPos', label: 'Open POs', type: 'count', totalMode: 'sum', getValue: r => r.openPos },
       { key: 'closedPos', label: 'Closed POs', type: 'count', totalMode: 'sum', getValue: r => r.closedPos },
       { key: 'contractMt', label: 'Contract MT', type: 'mt', totalMode: 'sum', getValue: r => r.contractMt },
-      { key: 'receivedMt', label: 'Received MT', type: 'mt', totalMode: 'sum', getValue: r => r.receivedMt },
+      { key: 'receivedMt', label: 'Mill Insp. MT', type: 'mt', totalMode: 'sum', getValue: r => r.receivedMt },
       { key: 'openPendingMt', label: 'Pending MT (Open)', type: 'mt', totalMode: 'sum', getValue: r => r.openPendingMt },
       { key: 'excessPos', label: 'Excess POs', type: 'count', totalMode: 'sum', getValue: r => r.excessPos },
       { key: 'excessMt', label: 'Excess MT', type: 'mt', totalMode: 'sum', getValue: r => r.excessMt },
@@ -743,7 +848,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
 
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3">
           <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748B]">
-            <span>Received MT</span>
+            <span>Mill Insp. MT</span>
             <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" />
           </div>
           <div className="text-lg font-bold text-[#171717] tabular-nums mt-1">
@@ -1044,7 +1149,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
                         <th className="text-left px-2.5 py-2 font-semibold">Area</th>
                         <th className="text-left px-2.5 py-2 font-semibold">Grade</th>
                         <th className="text-right px-2.5 py-2 font-semibold">Contract MT</th>
-                        <th className="text-right px-2.5 py-2 font-semibold">Received MT</th>
+                        <th className="text-right px-2.5 py-2 font-semibold">Mill Insp. MT</th>
                         <th className="text-right px-2.5 py-2 font-semibold">Open Pending</th>
                         <th className="text-right px-2.5 py-2 font-semibold">Excess MT</th>
                         <th className="text-right px-2.5 py-2 font-semibold">Closed Short</th>
@@ -1054,9 +1159,10 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
                     <tbody className="divide-y divide-[#F1F5F9]">
                       {detailTxns.slice(0, 100).map(t => {
                         const open = isTxnOpen(t);
+                        const millInsp = getMillInspForTxn(t);
                         const openPend = getTxnOpenPendingMt(t);
-                        const exc = getTxnExcessMt(t);
-                        const shrt = getTxnShortClosedMt(t);
+                        const exc = getTxnMillExcessMt(Number(t.quantityMT || 0), millInsp);
+                        const shrt = getTxnMillShortClosedMt(open, Number(t.quantityMT || 0), millInsp);
                         return (
                           <tr key={t.txnId} className="hover:bg-[#FFF5F5]">
                             <td className="px-3 py-1.5 font-semibold text-[#D94B5A] whitespace-nowrap">{t.poNo}</td>
@@ -1065,7 +1171,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
                             <td className="px-2.5 py-1.5 text-[#475569]">{t.area || '-'}</td>
                             <td className="px-2.5 py-1.5 text-[#475569]">{t.grade || '-'}</td>
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{formatQuantityMT(t.quantityMT)}</td>
-                            <td className="px-2.5 py-1.5 text-right tabular-nums">{formatQuantityMT(t.arrivedWeightMT)}</td>
+                            <td className="px-2.5 py-1.5 text-right tabular-nums">{formatQuantityMT(millInsp.receivedMt)}</td>
                             <td className={`px-2.5 py-1.5 text-right tabular-nums font-semibold ${openPend > EPS ? 'text-[#B45309]' : 'text-[#94A3B8]'}`}>
                               {formatQuantityMT(openPend)}
                             </td>
@@ -1079,7 +1185,7 @@ export const BrokerLedgerReportView: React.FC<BrokerLedgerReportViewProps> = ({
                               <span className={`inline-flex items-center gap-1 text-[10px] font-semibold ${open ? 'text-[#92400E]' : 'text-[#475569]'}`}>
                                 <span className={`w-1.5 h-1.5 rounded-full ${open ? 'bg-[#D97706]' : 'bg-[#64748B]'}`} />
                                 {open ? 'Open' : 'Closed'}
-                                {t.contractLorries ? ` (${t.receivedLorries ?? 0}/${t.contractLorries})` : ''}
+                                {t.contractLorries ? ` (${millInsp.mrCount}/${t.contractLorries})` : ''}
                               </span>
                             </td>
                           </tr>
