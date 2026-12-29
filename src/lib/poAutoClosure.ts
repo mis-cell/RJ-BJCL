@@ -444,9 +444,13 @@ export function extractPoClosureFlags(po: any, nowMs: number = Date.now()): {
   );
   const isExplicitlyReopened = hasReopenFlag && !isReopenExpired;
 
+  const autoReasonStr = String(po?.auto_closure_reason || '').trim();
+  const isPersistedBalanceAutoClose = /^Auto-closed:\s*Remaining balance\b/i.test(autoReasonStr);
+
   const isManuallyClosed =
     !isCancelled &&
     !isExplicitlyReopened &&
+    !isPersistedBalanceAutoClose &&
     (po?.is_closed === true || po?.sauda_closed === true || statusLower === 'closed');
 
   return {
@@ -557,8 +561,10 @@ export function evaluatePoAutoClosure(input: PoAutoClosureInput): PoAutoClosureR
     };
   }
 
-  // Condition 2: Pending balance strictly less than 8 MT (8.000 MT remains OPEN; 7.999 MT closes)
-  if (contractQtyMt > 0 && balanceQtyMt < thresholdMt) {
+  // Condition 2: Pending balance strictly less than 8 MT — ONLY after at least 1 lorry/receipt has arrived
+  // (so new POs under 8 MT with 0/1 lorries and 0.000 MT received stay OPEN / Pending instead of auto-closing).
+  const hasReceipt = receivedLorries > 0 || netReceivedQtyMt > 0;
+  if (hasReceipt && contractQtyMt > 0 && balanceQtyMt < thresholdMt) {
     return {
       ...base,
       status: 'CLOSED',
@@ -575,6 +581,8 @@ export function evaluatePoAutoClosure(input: PoAutoClosureInput): PoAutoClosureR
     isClosed: false,
     isAutoClosed: false,
     closureRule: 'OPEN',
-    reason: `Open: ${receivedLorries}/${contractLorries} lorries received, ${pendingQtyMt.toFixed(3)} MT pending (≥ ${thresholdMt} MT)`
+    reason: hasReceipt
+      ? `Open: ${receivedLorries}/${contractLorries} lorries received, ${pendingQtyMt.toFixed(3)} MT pending (≥ ${thresholdMt} MT)`
+      : `Open: Pending arrival (${receivedLorries}/${contractLorries} lorries received, ${pendingQtyMt.toFixed(3)} MT pending)`
   };
 }
