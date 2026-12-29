@@ -545,7 +545,19 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     return sortByMrAsc(Array.from(mrSet), (m) => m);
   }, [dbArrivals, dbInspections, dbSettlements, dbPayments]);
 
-  // Authoritative received weight for top summary bar (matches Sauda Check Point)
+  // Authoritative received weight & M.R. list for top summary bar (Mill Inspection M.R. No. first, matching Sauda Check Point)
+  const topBarMrs = useMemo(() => {
+    const inspMrs = sortByMrAsc(
+      Array.from(new Set(dbInspections.map((i: any) => extractInspectionMrNo(i)).filter(Boolean))),
+      (m) => m
+    );
+    if (inspMrs.length > 0) return inspMrs;
+    return sortByMrAsc(
+      Array.from(new Set(dbArrivals.map((a: any) => extractFinalArrivalMrNo(a)).filter(Boolean))),
+      (m) => m
+    );
+  }, [dbArrivals, dbInspections]);
+
   const topReceivedWeightMt = useMemo(() => {
     const inspSum = dbInspections.reduce((s, i) => s + getInspectionWeightMt(i, dbArrivals), 0);
     if (inspSum > 0) return inspSum;
@@ -575,7 +587,13 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     const activeSettlements = dbSettlements.filter(matchesSelectedMr);
     const activeMrs = isSingleMr ? [selectedMrTab] : linkedMrs;
 
-    // Aggregate Arrival metrics
+    // Final Arrival M.R. No. list strictly from Final Arrival section (never mixed with Mill Inspection MRs)
+    const activeFinalArrivalMrs = sortByMrAsc(
+      Array.from(new Set(activeArrivals.map((a: any) => extractFinalArrivalMrNo(a)).filter(Boolean))),
+      (m) => m
+    );
+
+    // Aggregate Arrival metrics (strictly Final Arrival records)
     const totalArrivalWeight = activeArrivals.reduce((sum, a) => sum + getArrivalWeightMt(a), 0);
     const totalInspWeight = activeInspections.reduce((sum, i) => sum + getInspectionWeightMt(i, dbArrivals), 0);
     const effectiveReceivedWeight = totalInspWeight > 0 ? totalInspWeight : totalArrivalWeight;
@@ -590,8 +608,11 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
     const arrivalAreas = uniqueJoined(arrivalSummaries.map((a) => a.area), '');
     const arrivalGrades = uniqueJoined(arrivalSummaries.map((a) => a.grades), '');
 
-    // Tolerance Calculation (against full contract in All-MR mode, or per-lorry target in single-MR mode)
+    // Tolerance Calculation:
+    // - Final Arrival section strictly compares Final Arrival weight vs contract
+    // - Overall / downstream uses effectiveReceivedWeight (Mill Inspection first)
     const targetWeightMt = isSingleMr ? poHeader.weightPerLorry : poHeader.contractMt;
+    const finalArrivalWeightTol = calculateWeightTolerance(targetWeightMt, totalArrivalWeight, poHeader.unit);
     const weightTol = calculateWeightTolerance(targetWeightMt, effectiveReceivedWeight, poHeader.unit);
 
     // Satta Rate Reference
@@ -768,10 +789,10 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
         name: 'Linked Arrival MRs',
         referenceValue: isSingleMr ? selectedMrTab : `${poHeader.lorries} Expected`,
         actualValue:
-          activeMrs.length > 0
-            ? `${activeMrs.length} MR (${activeMrs.join(', ')})`
+          activeFinalArrivalMrs.length > 0
+            ? `${activeFinalArrivalMrs.length} MR (${activeFinalArrivalMrs.join(', ')})`
             : 'Not Arrived',
-        status: activeMrs.length === 0 ? 'not_available' : 'match',
+        status: activeFinalArrivalMrs.length === 0 ? 'not_available' : 'match',
         isCritical: false,
       },
       {
@@ -824,21 +845,21 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
       {
         name: 'Received vs Contract Weight',
         referenceValue: `${targetWeightMt.toFixed(3)} MT`,
-        actualValue: `${effectiveReceivedWeight.toFixed(3)} MT`,
+        actualValue: `${totalArrivalWeight.toFixed(3)} MT`,
         variance:
-          weightTol.diffMt !== 0
-            ? `${weightTol.diffMt >= 0 ? '+' : ''}${weightTol.diffMt.toFixed(3)} MT`
+          finalArrivalWeightTol.diffMt !== 0
+            ? `${finalArrivalWeightTol.diffMt >= 0 ? '+' : ''}${finalArrivalWeightTol.diffMt.toFixed(3)} MT`
             : '0.000 MT',
         status:
-          activeArrivals.length === 0 && activeInspections.length === 0
+          activeArrivals.length === 0
             ? 'not_available'
-            : weightTol.isWithinTolerance || weightTol.isAcceptable
+            : finalArrivalWeightTol.isWithinTolerance || finalArrivalWeightTol.isAcceptable
               ? 'match'
               : 'mismatch',
         notes:
-          weightTol.isWithinTolerance || weightTol.isAcceptable
-            ? `Within allowed tolerance (±${weightTol.toleranceMt.toFixed(3)} MT)`
-            : `Beyond allowed tolerance of ±${weightTol.toleranceMt.toFixed(3)} MT`,
+          finalArrivalWeightTol.isWithinTolerance || finalArrivalWeightTol.isAcceptable
+            ? `Within allowed tolerance (±${finalArrivalWeightTol.toleranceMt.toFixed(3)} MT)`
+            : `Beyond allowed tolerance of ±${finalArrivalWeightTol.toleranceMt.toFixed(3)} MT`,
         isCritical: true,
       },
     ];
@@ -1417,7 +1438,7 @@ export const PoHistogramHistoryModal: React.FC<PoHistogramHistoryModalProps> = (
             <div>
               <span className="text-[9px] font-bold uppercase text-slate-400 block">Total M.R.s:</span>
               <strong className="text-blue-900 font-mono font-black text-[11px]">
-                {linkedMrs.length} / {poHeaderTop.lorries} ({linkedMrs.join(', ') || 'None'})
+                {topBarMrs.length} / {poHeaderTop.lorries} ({topBarMrs.join(', ') || 'None'})
               </strong>
             </div>
           </div>

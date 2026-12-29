@@ -266,14 +266,16 @@ export function aggregateFinalizedMrsForPo(params: {
   const inspByMr = new Map<string, number>();
   const settByMr = new Map<string, number>();
   const faByMr = new Map<string, number>();
-  const allMrKeys = new Set<string>();
+  const inspKeys = new Set<string>();
+  const settKeys = new Set<string>();
+  const faKeys = new Set<string>();
 
   (params.inspections || []).forEach((insp: any, idx: number) => {
     if (!isValidFinalizedMrRecord(insp)) return;
     const mk =
       resolveClosureMrKey(insp.mr_no, insp.final_arrival_no, insp.arrival_no) ||
       (insp.id ? `INSP_${String(insp.id).trim().toUpperCase()}` : `INSP_${idx}`);
-    allMrKeys.add(mk);
+    inspKeys.add(mk);
     const detailRows = params.inspectionDetailsByMr?.get(mk) || [];
     const netMt = extractInspectionNetWeightMt(insp, detailRows);
     if (netMt > 0) {
@@ -286,7 +288,7 @@ export function aggregateFinalizedMrsForPo(params: {
     if (!isValidFinalizedMrRecord(s)) return;
     const mk = resolveClosureMrKey(s.mr_no, s.final_arrival_no, s.arrival_no);
     if (!mk) return;
-    allMrKeys.add(mk);
+    settKeys.add(mk);
     const netMt = extractSettlementNetWeightMt(s);
     if (netMt > 0) {
       const prev = settByMr.get(mk) || 0;
@@ -299,7 +301,7 @@ export function aggregateFinalizedMrsForPo(params: {
     const mk =
       resolveClosureMrKey(fa.final_arrival_no, fa.arrival_no, fa.mr_no) ||
       (fa.final_arrival_id || fa.id ? `FA_${String(fa.final_arrival_id || fa.id).trim().toUpperCase()}` : `FA_${idx}`);
-    allMrKeys.add(mk);
+    faKeys.add(mk);
     const netMt = extractFinalArrivalNetWeightMt(fa);
     if (netMt > 0) {
       const prev = faByMr.get(mk) || 0;
@@ -307,18 +309,26 @@ export function aggregateFinalizedMrsForPo(params: {
     }
   });
 
+  // Authoritative single-source MR set (never union Final Arrival + Mill Inspection MRs,
+  // which double-counts a re-numbered MR like MR00422 -> MR00818 as 3/2):
+  //   1. Mill Inspection M.R. No. (when inspections exist for this PO)
+  //   2. Settlement M.R. No. (only when no Mill Inspection exists)
+  //   3. Final Arrival M.R. No. (only when no Mill Inspection / Settlement exists)
+  const authoritativeKeys =
+    inspKeys.size > 0 ? inspKeys : settKeys.size > 0 ? settKeys : faKeys;
+
   const perMrNetMt: Record<string, number> = {};
   let totalNetMt = 0;
-  allMrKeys.forEach((mk) => {
+  authoritativeKeys.forEach((mk) => {
     const netMt = inspByMr.get(mk) ?? settByMr.get(mk) ?? faByMr.get(mk) ?? 0;
     perMrNetMt[mk] = roundMt3(netMt);
     totalNetMt += netMt;
   });
 
   return {
-    receivedLorries: allMrKeys.size,
+    receivedLorries: authoritativeKeys.size,
     netReceivedQtyMt: roundMt3(totalNetMt),
-    mrKeys: Array.from(allMrKeys),
+    mrKeys: Array.from(authoritativeKeys),
     perMrNetMt
   };
 }
