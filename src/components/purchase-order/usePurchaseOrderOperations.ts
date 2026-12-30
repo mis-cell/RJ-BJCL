@@ -342,7 +342,7 @@ export function usePurchaseOrderOperations({
         poHeader,
         recipientTo: emailRecipientsList.join(', '),
         recipientCc: '',
-        subject: `📋 SAUDA CHECK POINT / PURCHASE ORDER: #${poHeader.po_no} - [${poHeader.broker || 'N/A'}]`,
+        subject: `📋 PURCHASE ORDER: #${poHeader.po_no} - [${poHeader.broker || 'N/A'}]`,
         emailHtml,
         pdfBase64: poPdfBase64 || undefined,
         filename: `Purchase_Order_${poHeader.po_no || 'Document'}.pdf`,
