@@ -38,6 +38,7 @@ import {
 import { ClubbingHistoryModal } from "../components/club-pomr/ClubbingHistoryModal";
 import { ManualClubbingBindModal } from "../components/club-pomr/ManualClubbingBindModal";
 import { extractFinalArrivalMrNo, extractInspectionMrNo, getCanonicalMrCompareKey } from "../lib/mrNumberUtils";
+import { fetchAllReturnLorries } from "../services/returnLorryService";
 
 export type { ClubbingRecord };
 
@@ -221,7 +222,8 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
         allFinalArrivals,
         allTempArrivals,
         allInspections,
-        allClubbed
+        allClubbed,
+        allReturnLorries
       ] = await Promise.all([
         dbModule.fetchAll('purchase_master', 'created_at', false).catch(() => []),
         dbModule.fetchAll('sauda_check_point', 'created_at', false).catch(() => []),
@@ -229,7 +231,8 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
         dbModule.fetchAll('final_arrival', 'created_at', false).catch(() => []),
         dbModule.fetchAll('temporary_material_received', 'created_at', false).catch(() => []),
         dbModule.fetchAll('material_inspection', 'created_at', false).catch(() => []),
-        dbModule.fetchAll('clubbed_pomr', 'created_at', false).catch(() => [])
+        dbModule.fetchAll('clubbed_pomr', 'created_at', false).catch(() => []),
+        fetchAllReturnLorries().catch(() => [])
       ]);
 
       // Build Supplier filter options
@@ -245,13 +248,14 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
       setSuppliers(suppliersList);
 
       // History ONLY includes records manually clubbed and stored in clubbed_pomr
-      const manualHistory = (allClubbed || [])
-        .filter((row: any) => String(row.status || 'ACTIVE').toUpperCase() !== 'DELETED')
+      const activeClubbedRows = (allClubbed || [])
+        .filter((row: any) => String(row.status || 'ACTIVE').toUpperCase() !== 'DELETED');
+      const manualHistory = activeClubbedRows
         .map((row: any) => mapDbRowToClubRecord(row, allFinalArrivals, allPos, allSaudaCheck));
 
       setClubbingHistory(manualHistory);
 
-      // Compute unbound Final Arrivals & Open Multi-Lorry P.Os
+      // Compute unbound MRs & Open Multi-Lorry P.Os
       computeOpenArrivalsAndPOs(
         selectedSupplier || 'ALL',
         allPos || [],
@@ -259,7 +263,9 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
         allSaudaMaster || [],
         allFinalArrivals || [],
         allTempArrivals || [],
-        allInspections || []
+        allInspections || [],
+        activeClubbedRows,
+        allReturnLorries || []
       );
     } catch (err) {
       console.error('Error loading Club P.O & Arrival data:', err);
@@ -275,7 +281,9 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
     allSaudaMaster: any[],
     allFinalArrivals: any[],
     allTempArrivals: any[],
-    allInspections: any[] = []
+    allInspections: any[] = [],
+    activeClubbedRows: any[] = [],
+    allReturnLorries: any[] = []
   ) => {
     const isAll = !supplierName || supplierName === 'ALL';
 
@@ -288,6 +296,11 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
       });
     });
 
+    const isValidPoVal = (val: any): boolean => {
+      const s = normalize(val);
+      return Boolean(s) && s !== 'NO' && s !== 'N/A' && s !== 'NONE' && s !== 'NULL';
+    };
+
     // Build index of Final Arrivals strictly by canonical M.R. No. for metadata enrichment only
     const finalByMrKey = new Map<string, any>();
     (allFinalArrivals || []).forEach((fa: any) => {
@@ -296,10 +309,35 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
       if (mrKey && !finalByMrKey.has(mrKey)) finalByMrKey.set(mrKey, fa);
     });
 
+    // Build Return Lorry (4000-series P.O.) & active Clubbed P.O. lookups keyed by canonical M.R. No.
+    const returnLorryPoByMr = new Map<string, string>();
+    (allReturnLorries || []).forEach((rl: any) => {
+      const mr = extractInspectionMrNo(rl) || extractFinalArrivalMrNo(rl);
+      const mrKey = mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+      const rlPo = [rl.new_po_no, rl.po_no, rl.reference_po_no].find(isValidPoVal);
+      if (mrKey && rlPo && !returnLorryPoByMr.has(mrKey)) {
+        returnLorryPoByMr.set(mrKey, String(rlPo).trim());
+      }
+    });
+
+    const clubbedPoByMr = new Map<string, string>();
+    (activeClubbedRows || []).forEach((cb: any) => {
+      const mr = extractFinalArrivalMrNo(cb) || extractInspectionMrNo(cb);
+      const mrKey = mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+      const cbPo = [cb.po_no].find(isValidPoVal);
+      if (mrKey && cbPo && !clubbedPoByMr.has(mrKey)) {
+        clubbedPoByMr.set(mrKey, String(cbPo).trim());
+      }
+    });
+
     const enrichInspectionAsMrRow = (insp: any) => {
       const mrNo = extractInspectionMrNo(insp);
       const mrKey = mrNo ? (getCanonicalMrCompareKey(mrNo) || mrNo) : '';
       const linkedFinal = mrKey ? finalByMrKey.get(mrKey) : null;
+      const returnPo = mrKey ? returnLorryPoByMr.get(mrKey) : '';
+      const clubbedPo = mrKey ? clubbedPoByMr.get(mrKey) : '';
+      const resolvedPoNo =
+        [insp.po_no, insp.mill_po_no, linkedFinal?.po_no, returnPo, clubbedPo].find(isValidPoVal) || '';
       const tempKey = normalize(
         insp.temporary_arrival_no ||
           linkedFinal?.temporary_arrival_no ||
@@ -322,7 +360,7 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
           linkedTemp?.temporary_arrival_no ||
           linkedTemp?.amad_no ||
           '',
-        po_no: insp.po_no || '',
+        po_no: resolvedPoNo ? String(resolvedPoNo).trim() : '',
         date:
           insp.arrival_date ||
           insp.mr_date ||
