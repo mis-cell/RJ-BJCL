@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { LogEntry } from '../components/admin-desk/adminDeskTypes';
 import { useAdminDeskData } from '../components/admin-desk/useAdminDeskData';
 import { AdminDeskLoginModal } from '../components/admin-desk/AdminDeskLoginModal';
 import { AdminDeskRowEditorModal } from '../components/admin-desk/AdminDeskRowEditorModal';
 import { AdminDeskClassicLayout } from '../components/admin-desk/AdminDeskClassicLayout';
+import {
+  hasTableAccess,
+  hasAnyExplicitTablePermission,
+  getCurrentUserContext
+} from '../lib/permissions';
 
 interface AdminDeskProps {
   isAdmin?: boolean;
@@ -18,7 +23,26 @@ export default function AdminDesk({
   isAdmin = false,
   onClose
 }: AdminDeskProps) {
-  const [isAuthenticated, setIsAuthenticated] = useState(isAdmin);
+  const [permTick, setPermTick] = useState(0);
+  const [adminOverride, setAdminOverride] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    () => isAdmin || hasAnyExplicitTablePermission()
+  );
+
+  useEffect(() => {
+    const onPermUpdated = () => setPermTick((t) => t + 1);
+    window.addEventListener('bally-permissions-updated', onPermUpdated);
+    return () => window.removeEventListener('bally-permissions-updated', onPermUpdated);
+  }, []);
+
+  const canAccessTable = React.useCallback(
+    (tableName: string) => {
+      if (adminOverride) return true;
+      const ctx = getCurrentUserContext();
+      return hasTableAccess(tableName, ctx.allowedModules, isAdmin);
+    },
+    [adminOverride, isAdmin, permTick]
+  );
 
   // Data & Master Hook
   const {
@@ -41,13 +65,36 @@ export default function AdminDesk({
     handleCsvImport,
     handleDatabaseExport,
     isExporting
-  } = useAdminDeskData({ isAuthenticated });
+  } = useAdminDeskData({ isAuthenticated, canAccessTable });
+
+  const visibleTables = useMemo(() => {
+    if (adminOverride) return tables;
+    const ctx = getCurrentUserContext();
+    return tables.filter((t) =>
+      hasTableAccess(t.name, ctx.allowedModules, isAdmin)
+    );
+  }, [tables, isAdmin, adminOverride, permTick]);
+
+  // Keep selectedTable strictly inside the user's allowed tables
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (visibleTables.length === 0) {
+      if (selectedTable !== null) setSelectedTable(null);
+      return;
+    }
+    if (!selectedTable || !visibleTables.some((t) => t.name === selectedTable.name)) {
+      setSelectedTable(visibleTables[0]);
+    }
+  }, [isAuthenticated, visibleTables, selectedTable, setSelectedTable]);
 
   // Authentication Guard
   if (!isAuthenticated) {
     return (
       <AdminDeskLoginModal
-        onSuccess={() => setIsAuthenticated(true)}
+        onSuccess={(isFullAdmin) => {
+          if (isFullAdmin) setAdminOverride(true);
+          setIsAuthenticated(true);
+        }}
       />
     );
   }
@@ -67,15 +114,16 @@ export default function AdminDesk({
           loading={loading}
           onSave={handleSave}
           onClose={() => setEditingRow(null)}
+          allTables={tables}
         />
       )}
 
       {/* 2. Main Row Data Browser Console */}
       <AdminDeskClassicLayout
-        tables={tables}
+        tables={visibleTables}
         selectedTable={selectedTable}
         setSelectedTable={setSelectedTable}
-        data={data}
+        data={selectedTable ? data : []}
         loading={loading}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}

@@ -10,9 +10,10 @@ import { Database } from 'lucide-react';
 
 interface UseAdminDeskDataProps {
   isAuthenticated: boolean;
+  canAccessTable?: (tableName: string) => boolean;
 }
 
-export function useAdminDeskData({ isAuthenticated }: UseAdminDeskDataProps) {
+export function useAdminDeskData({ isAuthenticated, canAccessTable }: UseAdminDeskDataProps) {
   const [tables, setTables] = useState<TableDef[]>([]);
   const [selectedTable, setSelectedTable] = useState<TableDef | null>(null);
   const [data, setData] = useState<any[]>([]);
@@ -343,6 +344,11 @@ export function useAdminDeskData({ isAuthenticated }: UseAdminDeskDataProps) {
 
   const fetchData = async () => {
     if (!selectedTable) return;
+    if (canAccessTable && !canAccessTable(selectedTable.name)) {
+      setData([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       let remoteRecords: any[] = [];

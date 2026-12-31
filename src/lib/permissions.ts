@@ -493,11 +493,24 @@ const EXACT_CANONICAL_MAP: Record<string, string> = {
   'override_settled_mr': 'edit_settled_mr',
 };
 
+export const TABLE_PERM_PREFIX = 'table:';
+
+export function getTablePermissionId(tableName: string): string {
+  const clean = String(tableName || '').trim().toLowerCase();
+  if (!clean) return '';
+  return clean.startsWith(TABLE_PERM_PREFIX) ? clean : `${TABLE_PERM_PREFIX}${clean}`;
+}
+
+export function isTablePermissionId(id: string): boolean {
+  return String(id || '').trim().toLowerCase().startsWith(TABLE_PERM_PREFIX);
+}
+
 // Resolves any page name, route alias, label, or legacy ID to its exact primary Module ID
 export function getCanonicalModuleId(idOrAlias: string): string {
   if (!idOrAlias) return '';
   const clean = String(idOrAlias).toLowerCase().trim();
   if (clean === '*' || clean === 'all') return '*';
+  if (clean.startsWith(TABLE_PERM_PREFIX)) return clean;
 
   // 1. Direct fast lookup in exact alias map
   if (EXACT_CANONICAL_MAP[clean]) {
@@ -1104,6 +1117,83 @@ export function canAccess(
 export const hasModulePermission = canAccess;
 
 /**
+ * Returns the list of Admin Desk table names explicitly granted via `table:<name>` entries.
+ * Returns `['*']` if the user has full access (`*` or strict admin role).
+ */
+export function getAllowedTableNames(
+  allowedModulesOverride?: string[] | string | null,
+  isAdminOverride?: boolean
+): string[] {
+  const ctx = getCurrentUserContext();
+  const rawAllowed = allowedModulesOverride !== undefined
+    ? allowedModulesOverride
+    : (ctx.allowedModules || []);
+  const cleanAllowed = normalizeAllowedModules(rawAllowed);
+
+  if (cleanAllowed.includes('*')) return ['*'];
+
+  const role = String(ctx?.userRole || (ctx as any)?.role || '').trim().toUpperCase();
+  const level = String(ctx?.userLevel || (ctx as any)?.level || '').trim().toUpperCase();
+  const username = String(ctx?.username || ctx?.userName || (ctx as any)?.userId || '').trim().toUpperCase();
+  const isStrictAdmin =
+    Boolean((ctx as any)?.isAdmin || (ctx as any)?.is_admin) ||
+    role === 'ADMIN' ||
+    role === 'ADMINISTRATOR' ||
+    role === 'SUPER_ADMIN' ||
+    level === 'ADMIN' ||
+    level === 'ADMINISTRATOR' ||
+    level === 'MAX' ||
+    username === 'ADMIN';
+
+  if (isAdminOverride === true || isStrictAdmin) {
+    // Only grant wildcard when strict admin or explicit '*' is set; if a non-admin caller
+    // passes isAdminOverride=true with explicit table: entries, respect those entries.
+    const explicitTables = cleanAllowed
+      .filter(isTablePermissionId)
+      .map((id) => id.slice(TABLE_PERM_PREFIX.length))
+      .filter(Boolean);
+    if (isStrictAdmin && explicitTables.length === 0) return ['*'];
+    if (isStrictAdmin) return ['*'];
+    if (explicitTables.length > 0) return explicitTables;
+    return ['*'];
+  }
+
+  return cleanAllowed
+    .filter(isTablePermissionId)
+    .map((id) => id.slice(TABLE_PERM_PREFIX.length))
+    .filter(Boolean);
+}
+
+/**
+ * Returns true if the current user can view/use the given Admin Desk database table.
+ */
+export function hasTableAccess(
+  tableName: string,
+  allowedModulesOverride?: string[] | string | null,
+  isAdminOverride?: boolean
+): boolean {
+  const cleanTable = String(tableName || '').trim().toLowerCase();
+  if (!cleanTable) return false;
+  const allowedTables = getAllowedTableNames(allowedModulesOverride, isAdminOverride);
+  if (allowedTables.includes('*')) return true;
+  return allowedTables.includes(cleanTable);
+}
+
+/**
+ * Returns true if the user has at least one explicit `table:<name>` permission entry.
+ */
+export function hasAnyExplicitTablePermission(
+  allowedModulesOverride?: string[] | string | null
+): boolean {
+  const ctx = getCurrentUserContext();
+  const rawAllowed = allowedModulesOverride !== undefined
+    ? allowedModulesOverride
+    : (ctx.allowedModules || []);
+  const cleanAllowed = normalizeAllowedModules(rawAllowed);
+  return cleanAllowed.some(isTablePermissionId);
+}
+
+/**
  * Filter an array of navigation menus by user permissions.
  * 
  * Rules:
@@ -1165,7 +1255,7 @@ export function getFirstAllowedPage(
   if (allowedList.includes('*')) return 'dashboard';
   if (canAccess('dashboard', allowedList, false)) return 'dashboard';
 
-  // Find the first registered module that is permitted (skip non-page Special Rights)
+  // Find the first registered module that is permitted (skip non-page Special Rights & table permissions)
   for (const mod of ALL_SYSTEM_MODULES) {
     if (mod.id === 'edit_settled_mr') continue;
     if (canAccess(mod.id, allowedList, false)) {
@@ -1175,8 +1265,11 @@ export function getFirstAllowedPage(
 
   // If nothing matched, check if any string in allowedList matches a module
   if (allowedList.length > 0) {
-    const first = allowedList[0].trim();
-    if (first && first !== '*' && getCanonicalModuleId(first) !== 'edit_settled_mr') {
+    const first = allowedList.find((item) => {
+      const clean = String(item || '').trim();
+      return clean && clean !== '*' && !isTablePermissionId(clean) && getCanonicalModuleId(clean) !== 'edit_settled_mr';
+    });
+    if (first) {
       const canonical = getCanonicalModuleId(first);
       const found = ALL_SYSTEM_MODULES.find(m => m.id === canonical && m.id !== 'edit_settled_mr');
       if (found) return found.pageId;

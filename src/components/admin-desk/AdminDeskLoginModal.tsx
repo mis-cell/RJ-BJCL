@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Lock } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { dbModule } from '../../services/dbModule';
+import { hasAnyExplicitTablePermission } from '../../lib/permissions';
 
 interface AdminDeskLoginModalProps {
-  onSuccess: () => void;
+  onSuccess: (isFullAdmin?: boolean) => void;
   onLogin?: () => void;
 }
 
@@ -57,16 +58,17 @@ export const AdminDeskLoginModal: React.FC<AdminDeskLoginModalProps> = ({
         const role = String(matchedUser.role || '').toUpperCase();
         const level = String(matchedUser.level || '').toUpperCase();
         const isAdminPrivileged = role === 'ADMIN' || role === 'ADMINISTRATOR' || level === 'ADMIN' || level === 'L5';
+        const hasAssignedTables = hasAnyExplicitTablePermission(matchedUser.allowed_modules);
 
-        if (!isAdminPrivileged) {
+        if (!isAdminPrivileged && !hasAssignedTables) {
           setError('AUTHENTICATION DENIED: ADMIN PRIVILEGES REQUIRED.');
           setIsVerifying(false);
           return;
         }
 
         if (String(matchedUser.password || '') === cleanPass) {
-          onSuccess();
-          if (onLogin) onLogin();
+          onSuccess(isAdminPrivileged);
+          if (isAdminPrivileged && onLogin) onLogin();
           setIsVerifying(false);
           return;
         } else {
@@ -79,7 +81,7 @@ export const AdminDeskLoginModal: React.FC<AdminDeskLoginModalProps> = ({
       // Fallback for Master Admin
       if (cleanUser.toUpperCase() === 'ADMIN') {
         if (cleanPass === 'Admin@1234' || cleanPass === 'Admin@4321' || cleanPass === 'ADMIN') {
-          onSuccess();
+          onSuccess(true);
           if (onLogin) onLogin();
           setIsVerifying(false);
           return;

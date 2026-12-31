@@ -235,17 +235,22 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
                 <span className="text-xs font-black text-slate-700">Select Table:</span>
                 <select
                   value={selectedTable?.name || ""}
+                  disabled={tables.length === 0}
                   onChange={(e) => {
                     const t = tables.find((x) => x.name === e.target.value);
                     if (t) setSelectedTable(t);
                   }}
-                  className="bg-white border border-slate-400 p-1 text-xs font-bold outline-none cursor-pointer"
+                  className="bg-white border border-slate-400 p-1 text-xs font-bold outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {tables.map((t) => (
-                    <option key={t.name} value={t.name}>
-                      {t.label} ({t.name})
-                    </option>
-                  ))}
+                  {tables.length === 0 ? (
+                    <option value="">No tables assigned</option>
+                  ) : (
+                    tables.map((t) => (
+                      <option key={t.name} value={t.name}>
+                        {t.label} ({t.name})
+                      </option>
+                    ))
+                  )}
                 </select>
                 <button
                   onClick={fetchData}
@@ -449,6 +454,12 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
                         Querying table records...
                       </td>
                     </tr>
+                  ) : !selectedTable ? (
+                    <tr>
+                      <td colSpan={Math.max(currentColumns.length + 1, 2)} className="p-8 text-center text-slate-500 font-sans italic font-bold">
+                        No tables assigned. Ask an Administrator to allow tables for your account.
+                      </td>
+                    </tr>
                   ) : filteredData.length === 0 ? (
                     <tr>
                       <td colSpan={currentColumns.length + 1} className="p-8 text-center text-slate-500 font-sans italic font-bold">
@@ -495,7 +506,9 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
             {/* Bottom Status */}
             <div className="flex justify-between items-center text-xs font-bold text-slate-600 bg-[#FBCFCB] px-2 py-1 border border-slate-400">
               <span>
-                Showing {filteredData.length} records in {selectedTable?.name}
+                {selectedTable
+                  ? `Showing ${filteredData.length} records in ${selectedTable.name}`
+                  : 'No table selected'}
               </span>
               <span>Total Tables: {tables.length}</span>
             </div>

@@ -1,11 +1,13 @@
 import React from 'react';
 import { Save, X, ShieldAlert, Sparkles } from 'lucide-react';
-import { TableDef } from './adminDeskTypes';
+import { TableDef, TABLES } from './adminDeskTypes';
 import {
   ALL_SYSTEM_MODULES,
   normalizeAllowedModules,
   getCanonicalModuleId,
-  getCurrentUserContext
+  getCurrentUserContext,
+  getTablePermissionId,
+  isTablePermissionId
 } from '../../lib/permissions';
 
 interface AdminDeskRowEditorModalProps {
@@ -19,6 +21,7 @@ interface AdminDeskRowEditorModalProps {
   loading: boolean;
   onSave: () => void;
   onClose: () => void;
+  allTables?: TableDef[];
 }
 
 export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = ({
@@ -31,8 +34,15 @@ export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = (
   data,
   loading,
   onSave,
-  onClose
+  onClose,
+  allTables
 }) => {
+  const [tableSearch, setTableSearch] = React.useState('');
+  const availableTables = React.useMemo(
+    () => (allTables && allTables.length > 0 ? allTables : TABLES),
+    [allTables]
+  );
+
   // Populate defaults when opening editor for new row without triggering render loops
   React.useEffect(() => {
     if (!editingRow || !selectedTable) return;
@@ -255,23 +265,49 @@ export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = (
 
     if (col === "allowed_modules") {
       const allModulesList = ALL_SYSTEM_MODULES;
+      const allTablePermIds = availableTables.map((t) => getTablePermissionId(t.name));
 
       const currentVal = (String(val) || "").trim();
       const isAll = currentVal === "*";
-      const selectedList = isAll 
-        ? allModulesList.map(m => m.id) 
-        : normalizeAllowedModules(currentVal);
+      const rawNormalized = isAll ? [] : normalizeAllowedModules(currentVal);
+      const selectedModuleList = isAll
+        ? allModulesList.map((m) => getCanonicalModuleId(m.id))
+        : rawNormalized.filter((x) => !isTablePermissionId(x));
+      const selectedTableList = isAll
+        ? allTablePermIds
+        : rawNormalized.filter((x) => isTablePermissionId(x));
+
+      const persistSelection = (nextModules: string[], nextTables: string[]) => {
+        const uniqueModules = Array.from(new Set(nextModules.filter(Boolean)));
+        const uniqueTables = Array.from(new Set(nextTables.filter(Boolean)));
+        const hasAllModules = uniqueModules.length >= allModulesList.length;
+        const hasAllTables = allTablePermIds.length > 0 && uniqueTables.length >= allTablePermIds.length;
+        const valToSave = hasAllModules && hasAllTables ? "*" : [...uniqueModules, ...uniqueTables].join(",");
+        setEditingRow((prev: any) => ({ ...prev, [col]: valToSave }));
+      };
 
       const handleToggle = (id: string) => {
         const canonicalId = getCanonicalModuleId(id);
-        let newList: string[];
-        if (selectedList.includes(canonicalId)) {
-          newList = selectedList.filter(x => x !== canonicalId);
-        } else {
-          newList = [...selectedList, canonicalId];
-        }
-        const valToSave = newList.length === allModulesList.length ? "*" : newList.join(",");
-        setEditingRow((prev: any) => ({ ...prev, [col]: valToSave }));
+        const nextModules = selectedModuleList.includes(canonicalId)
+          ? selectedModuleList.filter((x) => x !== canonicalId)
+          : [...selectedModuleList, canonicalId];
+        persistSelection(nextModules, selectedTableList);
+      };
+
+      const handleToggleTable = (tableName: string) => {
+        const permId = getTablePermissionId(tableName);
+        const nextTables = selectedTableList.includes(permId)
+          ? selectedTableList.filter((x) => x !== permId)
+          : [...selectedTableList, permId];
+        persistSelection(selectedModuleList, nextTables);
+      };
+
+      const handleSelectAllTables = () => {
+        persistSelection(selectedModuleList, allTablePermIds);
+      };
+
+      const handleClearAllTables = () => {
+        persistSelection(selectedModuleList, []);
       };
 
       const handleToggleAll = () => {
@@ -283,15 +319,25 @@ export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = (
       };
 
       const handleApplyPreset = (presetModules: string[]) => {
-        const normalizedPresets = normalizeAllowedModules(presetModules);
-        const valToSave = normalizedPresets.join(",");
-        setEditingRow((prev: any) => ({ ...prev, [col]: valToSave }));
+        const normalizedPresets = normalizeAllowedModules(presetModules).filter((x) => !isTablePermissionId(x));
+        persistSelection(normalizedPresets, selectedTableList);
       };
 
       const categories = Array.from(new Set(allModulesList.map(m => m.category)));
+      const q = tableSearch.trim().toLowerCase();
+      const filteredTables = q
+        ? availableTables.filter(
+            (t) =>
+              t.name.toLowerCase().includes(q) ||
+              t.label.toLowerCase().includes(q)
+          )
+        : availableTables;
+      const selectedTableCount = isAll
+        ? availableTables.length
+        : availableTables.filter((t) => selectedTableList.includes(getTablePermissionId(t.name))).length;
 
       return (
-        <div className="border border-slate-300 p-3 rounded-lg bg-slate-50 space-y-3 max-h-[320px] overflow-y-auto w-full text-left font-sans shadow-inner col-span-2">
+        <div className="border border-slate-300 p-3 rounded-lg bg-slate-50 space-y-3 max-h-[420px] overflow-y-auto w-full text-left font-sans shadow-inner col-span-2">
           {/* Quick Select Presets Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <div className="flex items-center gap-2">
@@ -354,7 +400,7 @@ export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {catModules.map((m) => {
                       const canonicalId = getCanonicalModuleId(m.id);
-                      const isChecked = isAll || selectedList.includes(canonicalId);
+                      const isChecked = isAll || selectedModuleList.includes(canonicalId);
                       const isSpecialRight = m.category === 'Special Rights';
                       return (
                         <label
@@ -391,6 +437,80 @@ export const AdminDeskRowEditorModal: React.FC<AdminDeskRowEditorModalProps> = (
                 </div>
               );
             })}
+
+            {/* Allowed Admin Desk Tables Section */}
+            <div className="bg-white p-2.5 rounded border border-slate-200 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-widest">
+                    Allowed Tables (Admin Desk)
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">
+                    {selectedTableCount} / {availableTables.length}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={tableSearch}
+                    onChange={(e) => setTableSearch(e.target.value)}
+                    placeholder="Search tables..."
+                    className="px-2 py-0.5 text-[10px] font-semibold bg-slate-50 border border-slate-300 rounded outline-none focus:border-indigo-500 w-36"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSelectAllTables}
+                    className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded transition cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearAllTables}
+                    className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded transition cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              {filteredTables.length === 0 ? (
+                <div className="text-[11px] text-slate-500 italic py-2 px-1">
+                  No tables match &ldquo;{tableSearch}&rdquo;.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                  {filteredTables.map((t) => {
+                    const permId = getTablePermissionId(t.name);
+                    const isChecked = isAll || selectedTableList.includes(permId);
+                    return (
+                      <label
+                        key={t.name}
+                        title={`${t.label} (${t.name})`}
+                        className={`flex items-start gap-1.5 text-[11px] font-semibold cursor-pointer p-1.5 rounded transition ${
+                          isChecked
+                            ? 'bg-indigo-50/80 text-indigo-900 border border-indigo-200'
+                            : 'text-slate-600 hover:bg-slate-100 border border-transparent'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => handleToggleTable(t.name)}
+                          className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer mt-0.5 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="block truncate">{t.label}</span>
+                          <span className="block text-[9.5px] font-mono font-normal text-slate-500 truncate">
+                            {t.name}
+                          </span>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       );
