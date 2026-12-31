@@ -37,7 +37,7 @@ import {
 } from "../types/clubPomr.types";
 import { ClubbingHistoryModal } from "../components/club-pomr/ClubbingHistoryModal";
 import { ManualClubbingBindModal } from "../components/club-pomr/ManualClubbingBindModal";
-import { extractFinalArrivalMrNo, extractInspectionMrNo } from "../lib/mrNumberUtils";
+import { extractFinalArrivalMrNo, extractInspectionMrNo, getCanonicalMrCompareKey } from "../lib/mrNumberUtils";
 
 export type { ClubbingRecord };
 
@@ -288,49 +288,111 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
       });
     });
 
-    const enrichFinalArrival = (fa: any) => {
-      const tempKey = normalize(fa.temporary_arrival_no || fa.amad_no);
+    // Build index of Final Arrivals strictly by canonical M.R. No. for metadata enrichment only
+    const finalByMrKey = new Map<string, any>();
+    (allFinalArrivals || []).forEach((fa: any) => {
+      const mr = extractFinalArrivalMrNo(fa);
+      const mrKey = mr ? (getCanonicalMrCompareKey(mr) || mr) : '';
+      if (mrKey && !finalByMrKey.has(mrKey)) finalByMrKey.set(mrKey, fa);
+    });
+
+    const enrichInspectionAsMrRow = (insp: any) => {
+      const mrNo = extractInspectionMrNo(insp);
+      const mrKey = mrNo ? (getCanonicalMrCompareKey(mrNo) || mrNo) : '';
+      const linkedFinal = mrKey ? finalByMrKey.get(mrKey) : null;
+      const tempKey = normalize(
+        insp.temporary_arrival_no ||
+          linkedFinal?.temporary_arrival_no ||
+          linkedFinal?.amad_no
+      );
       const linkedTemp = tempKey ? tempByNo.get(tempKey) : null;
+      const inspWeightMt = getInspectionWeightMtForClub(insp);
+      const resolvedWeightMt = inspWeightMt > 0 ? inspWeightMt : getArrivalWeightMt(linkedFinal);
+
       return {
-        ...fa,
+        ...(linkedFinal || {}),
+        ...insp,
+        final_arrival_id: linkedFinal?.final_arrival_id || insp.final_arrival_id || undefined,
+        mr_no: mrNo,
+        final_arrival_no: mrNo,
         temporary_arrival_no:
-          fa.temporary_arrival_no ||
+          insp.temporary_arrival_no ||
+          linkedFinal?.temporary_arrival_no ||
+          linkedFinal?.amad_no ||
           linkedTemp?.temporary_arrival_no ||
           linkedTemp?.amad_no ||
           '',
-        supplier: fa.supplier || fa.challan_supplier || linkedTemp?.supplier || 'N/A',
-        broker: fa.broker || linkedTemp?.broker || 'N/A',
+        po_no: insp.po_no || '',
+        date:
+          insp.arrival_date ||
+          insp.mr_date ||
+          insp.inspection_date ||
+          insp.date ||
+          linkedFinal?.date ||
+          linkedFinal?.final_arrival_date ||
+          '',
+        supplier:
+          insp.supplier_name ||
+          insp.supplier ||
+          linkedFinal?.supplier ||
+          linkedFinal?.challan_supplier ||
+          linkedTemp?.supplier ||
+          'N/A',
+        broker:
+          insp.broker_name ||
+          insp.broker ||
+          linkedFinal?.broker ||
+          linkedTemp?.broker ||
+          'N/A',
         area:
-          fa.area ||
-          fa.arrival_area_name ||
-          fa.arrival_area ||
+          insp.arrival_area_name ||
+          insp.area ||
+          insp.station ||
+          linkedFinal?.area ||
+          linkedFinal?.arrival_area_name ||
+          linkedFinal?.arrival_area ||
           linkedTemp?.arrival_area_name ||
           linkedTemp?.arrival_area ||
           'N/A',
         lorry_number:
-          fa.lorry_number ||
-          fa.lorry_no ||
-          fa.vehicle_no ||
+          insp.lorry_number ||
+          insp.lorry_no ||
+          insp.vehicle_no ||
+          linkedFinal?.lorry_number ||
+          linkedFinal?.lorry_no ||
+          linkedFinal?.vehicle_no ||
           linkedTemp?.lorry_number ||
           'N/A',
         challan_rr_no:
-          fa.challan_rr_no ||
-          fa.challan_no ||
+          insp.challan_rr_no ||
+          insp.challan_no ||
+          linkedFinal?.challan_rr_no ||
+          linkedFinal?.challan_no ||
           linkedTemp?.challan_rr_no ||
           linkedTemp?.challan_railway_receipt_no ||
-          'N/A'
+          'N/A',
+        total_packets:
+          Number(insp.total_packets || insp.packets || insp.total_quantity || 0) ||
+          Number(linkedFinal?.total_packets || linkedFinal?.packets || 0),
+        final_weight_mt: resolvedWeightMt,
+        received_weight_mt: resolvedWeightMt
       };
     };
 
-    const dedupeByFaNo = (rows: any[]) => {
-      const seen = new Set<string>();
-      return rows.filter((r: any) => {
-        const key = normalize(r.final_arrival_no || r.mr_no || r.final_arrival_id || '');
-        if (!key) return true;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
+    const dedupeByInspMrNo = (rows: any[]) => {
+      const seen = new Map<string, any>();
+      rows.forEach((r: any) => {
+        const mrNo = extractInspectionMrNo(r);
+        if (!mrNo) return;
+        const key = getCanonicalMrCompareKey(mrNo) || mrNo;
+        const existing = seen.get(key);
+        const hasGrid = Boolean(r.grid_details || r.details);
+        const existingHasGrid = Boolean(existing?.grid_details || existing?.details);
+        if (!existing || (!existingHasGrid && hasGrid)) {
+          seen.set(key, r);
+        }
       });
+      return Array.from(seen.values());
     };
 
     const parseDateSortMs = (raw: any): number => {
@@ -344,54 +406,42 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
     };
 
     const sortArrivalsOldestFirst = (a: any, b: any): number => {
-      const ta = parseDateSortMs(a?.date || a?.final_arrival_date || a?.mr_date || a?.created_at);
-      const tb = parseDateSortMs(b?.date || b?.final_arrival_date || b?.mr_date || b?.created_at);
+      const ta = parseDateSortMs(a?.date || a?.arrival_date || a?.mr_date || a?.inspection_date || a?.created_at);
+      const tb = parseDateSortMs(b?.date || b?.arrival_date || b?.mr_date || b?.inspection_date || b?.created_at);
       if (ta !== tb) return ta - tb;
       const ca = a?.created_at ? new Date(a.created_at).getTime() : 0;
       const cb = b?.created_at ? new Date(b.created_at).getTime() : 0;
       if (ca !== cb && Number.isFinite(ca) && Number.isFinite(cb)) return ca - cb;
-      const mrA = String(a?.final_arrival_no || a?.mr_no || '').trim();
-      const mrB = String(b?.final_arrival_no || b?.mr_no || '').trim();
+      const mrA = String(a?.mr_no || a?.final_arrival_no || '').trim();
+      const mrB = String(b?.mr_no || b?.final_arrival_no || '').trim();
       return mrA.localeCompare(mrB, undefined, { numeric: true, sensitivity: 'base' });
     };
 
-    // 1. Untagged Final Arrivals: records in final_arrival where po_no is blank/empty/NO/N/A (Oldest to Latest)
-    const filteredFinalArrivals = dedupeByFaNo(
-      (allFinalArrivals || [])
-        .filter((fa: any) => {
-          const hasCore = Boolean(fa.supplier || fa.challan_supplier || fa.lorry_no || fa.lorry_number || fa.grid_details || Number(fa.weight_qtl || 0) > 0 || Number(fa.total_packets || 0) > 0);
-          if (!hasCore) return false;
-          const poNoStr = normalize(fa.po_no);
-          const isPoBlank = !poNoStr || poNoStr === 'NO' || poNoStr === 'N/A' || poNoStr === 'NONE';
-          if (!isPoBlank) return false;
+    const inspectionMrRows = dedupeByInspMrNo(allInspections || []).map(enrichInspectionAsMrRow);
 
-          const matchesSupplier =
-            isAll ||
-            normalize(fa.supplier) === normalize(supplierName) ||
-            normalize(fa.challan_supplier) === normalize(supplierName);
-          return matchesSupplier;
-        })
-        .map(enrichFinalArrival)
-    ).sort(sortArrivalsOldestFirst);
+    const matchesSupplierFilter = (row: any) =>
+      isAll ||
+      normalize(row.supplier) === normalize(supplierName) ||
+      normalize(row.supplier_name) === normalize(supplierName) ||
+      normalize(row.challan_supplier) === normalize(supplierName);
 
-    // 1b. Already Tagged / Merged Final Arrivals (for Edit / Re-Merge Mode, Oldest to Latest)
-    const filteredTaggedArrivals = dedupeByFaNo(
-      (allFinalArrivals || [])
-        .filter((fa: any) => {
-          const hasCore = Boolean(fa.supplier || fa.challan_supplier || fa.lorry_no || fa.lorry_number || fa.grid_details || Number(fa.weight_qtl || 0) > 0 || Number(fa.total_packets || 0) > 0);
-          if (!hasCore) return false;
-          const poNoStr = normalize(fa.po_no);
-          const isPoBlank = !poNoStr || poNoStr === 'NO' || poNoStr === 'N/A' || poNoStr === 'NONE';
-          if (isPoBlank) return false;
+    // 1. Untagged MRs: strictly from Mill Inspection (material_inspection) where po_no is blank/empty/NO/N/A (Oldest to Latest)
+    const filteredFinalArrivals = inspectionMrRows
+      .filter((row: any) => {
+        const poNoStr = normalize(row.po_no);
+        const isPoBlank = !poNoStr || poNoStr === 'NO' || poNoStr === 'N/A' || poNoStr === 'NONE';
+        return isPoBlank && matchesSupplierFilter(row);
+      })
+      .sort(sortArrivalsOldestFirst);
 
-          const matchesSupplier =
-            isAll ||
-            normalize(fa.supplier) === normalize(supplierName) ||
-            normalize(fa.challan_supplier) === normalize(supplierName);
-          return matchesSupplier;
-        })
-        .map(enrichFinalArrival)
-    ).sort(sortArrivalsOldestFirst);
+    // 1b. Already Tagged / Merged MRs from Mill Inspection (for Edit / Re-Merge Mode, Oldest to Latest)
+    const filteredTaggedArrivals = inspectionMrRows
+      .filter((row: any) => {
+        const poNoStr = normalize(row.po_no);
+        const isPoBlank = !poNoStr || poNoStr === 'NO' || poNoStr === 'N/A' || poNoStr === 'NONE';
+        return !isPoBlank && matchesSupplierFilter(row);
+      })
+      .sort(sortArrivalsOldestFirst);
 
     // 2. Build fast lookup indices for Final Arrivals & Temp Arrivals by PO keys (same logic as Sauda Check Point)
     const buildPoRecordIndex = (records: any[], getCands: (r: any) => any[]) => {
@@ -1273,13 +1323,13 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
               <div>
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
                   {viewMode === 'untagged'
-                    ? 'Untagged Final Arrivals (Merge MR with P.O)'
-                    : 'Merged / Tagged Arrivals (Edit Mode — Update Only)'}
+                    ? 'Untagged Mill Inspection MRs (Merge MR with P.O)'
+                    : 'Merged / Tagged Mill Inspection MRs (Edit Mode — Update Only)'}
                 </h3>
                 <p className="text-[9.5px] font-semibold text-slate-400 uppercase">
                   {viewMode === 'untagged'
-                    ? `Merge Arrival (MR) with Open P.O Contracts (${unboundPOs.length} Open P.Os) • Updates Existing Rows Only`
-                    : `Open any existing merged MR in Edit Mode to update P.O Number without inserting duplicate rows`}
+                    ? `Merge Mill Inspection (M.R. No.) with Open P.O Contracts (${unboundPOs.length} Open P.Os) • Updates Existing Rows Only`
+                    : `Open any existing merged Mill Inspection MR in Edit Mode to update P.O Number without inserting duplicate rows`}
                 </p>
               </div>
             </div>
@@ -1321,10 +1371,14 @@ export default function ClubPOMR({ onClose }: { onClose?: () => void }) {
             {filteredArrivals.length === 0 ? (
               <div className="p-10 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
                 <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                  No Untagged Final Arrival Records Found
+                  {viewMode === 'untagged'
+                    ? 'No Untagged Mill Inspection MR Records Found'
+                    : 'No Tagged Mill Inspection MR Records Found'}
                 </p>
                 <p className="text-[9.5px] font-semibold text-slate-400 mt-1">
-                  All lorry final arrivals are bound with P.O contracts
+                  {viewMode === 'untagged'
+                    ? 'All Mill Inspection MRs are bound with P.O contracts'
+                    : 'No Mill Inspection MRs match the current filter'}
                 </p>
               </div>
             ) : (
