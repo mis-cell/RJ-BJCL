@@ -29,6 +29,14 @@ import {
   normalizeMrLookupKey,
   resolveSettlementFinancialYear,
 } from "../../services/tdsService";
+import {
+  FinancialYearSelection,
+  getCurrentFinancialYearStart,
+  getFinancialYearStartFromParts,
+  formatFinancialYearLabel,
+  isDateInFinancialYear,
+  formatFinancialYearScopeLabel
+} from "../../lib/financialYear";
 import { cn, formatIndianCurrency } from "../../lib/utils";
 
 export interface SettlementRegisterViewProps {
@@ -177,16 +185,17 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
     return map;
   }, [settledList, tdsRows]);
 
-  const availableYears = useMemo(() => {
+  const currentFyStart = getCurrentFinancialYearStart();
+  const availableFyYears = useMemo(() => {
     const years = new Set<number>();
-    const currentYr = new Date().getFullYear();
-    years.add(currentYr);
+    years.add(currentFyStart);
+    years.add(currentFyStart + 1);
 
     settledList.forEach(s => {
       const d = getSettlementDate(s);
       const parsed = parseRecordDate(d);
       if (parsed.isValid && parsed.year >= 2000 && parsed.year <= 2100) {
-        years.add(parsed.year);
+        years.add(getFinancialYearStartFromParts(parsed.year, parsed.month));
       }
     });
 
@@ -194,36 +203,37 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
       const d = getInspectionDate(i);
       const parsed = parseRecordDate(d);
       if (parsed.isValid && parsed.year >= 2000 && parsed.year <= 2100) {
-        years.add(parsed.year);
+        years.add(getFinancialYearStartFromParts(parsed.year, parsed.month));
       }
     });
 
     return Array.from(years).sort((a, b) => b - a);
-  }, [settledList, inspections]);
+  }, [settledList, inspections, currentFyStart]);
 
-  // Year and Month selection state
-  const [selectedYear, setSelectedYear] = useState<number>(() => {
-    return availableYears.length > 0 ? availableYears[0] : new Date().getFullYear();
-  });
+  // Financial Year and Month selection state (defaults to active Indian FY, e.g. FY2026-2027)
+  const [selectedFy, setSelectedFy] = useState<FinancialYearSelection>(currentFyStart);
 
-  const activeYear = availableYears.includes(selectedYear) ? selectedYear : (availableYears[0] || new Date().getFullYear());
+  const activeFy: FinancialYearSelection =
+    selectedFy === 'ALL' || availableFyYears.includes(selectedFy)
+      ? selectedFy
+      : currentFyStart;
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
 
-  // Filter records based on selected Year & Month
+  // Filter records based on selected Financial Year & Month
   const yearMonthFilteredSettles = useMemo(() => {
     return settledList.filter(s => {
       const d = getSettlementDate(s);
       const parsed = parseRecordDate(d);
-      
+
       if (!parsed.isValid || parsed.year === 0) {
         return selectedMonth === null;
       }
 
-      if (parsed.year !== activeYear) return false;
+      if (activeFy !== 'ALL' && !isDateInFinancialYear(parsed.year, parsed.month, activeFy)) return false;
       if (selectedMonth !== null && parsed.month !== selectedMonth) return false;
       return true;
     });
-  }, [settledList, activeYear, selectedMonth]);
+  }, [settledList, activeFy, selectedMonth]);
 
   // Filter inspections in active scope for pending audits calculation
   const scopedInspections = useMemo(() => {
@@ -233,11 +243,11 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
       if (!parsed.isValid || parsed.year === 0) {
         return selectedMonth === null;
       }
-      if (parsed.year !== activeYear) return false;
+      if (activeFy !== 'ALL' && !isDateInFinancialYear(parsed.year, parsed.month, activeFy)) return false;
       if (selectedMonth !== null && parsed.month !== selectedMonth) return false;
       return true;
     });
-  }, [inspections, activeYear, selectedMonth]);
+  }, [inspections, activeFy, selectedMonth]);
 
   // Scoped metrics for top KPI cards
   const totalSettledOutflow = useMemo(() => {
@@ -329,9 +339,8 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
     endDateFilter
   ]);
 
-  const activeScopeLabel = selectedMonth !== null
-    ? `${MONTH_NAMES[selectedMonth]} ${activeYear}`
-    : `FY / Year ${activeYear} (All Months)`;
+  const activeScopeLabel = formatFinancialYearScopeLabel(activeFy, selectedMonth, MONTH_NAMES);
+  const activeFyShortLabel = activeFy === 'ALL' ? 'All FY' : formatFinancialYearLabel(activeFy);
 
   return (
     <LegacyLayout title="Settlement" subtitle="" onClose={onClose}>
@@ -355,7 +364,7 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
                 className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-lg border border-emerald-300 transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <X className="w-3 h-3" />
-                Reset to All Months ({activeYear})
+                Reset to All Months ({activeFyShortLabel})
               </button>
             )}
           </div> */}
@@ -465,7 +474,33 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
               <Search className="h-4 w-4 text-white" />
             </button>
           </div>
-          <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            {/* Financial Year Selector */}
+            <div className="flex items-center gap-1.5 bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 shadow-sm">
+              <Calendar className="w-3.5 h-3.5 text-[#D94B5A] shrink-0" />
+              <span className="text-[10px] font-black text-slate-600 uppercase">FY:</span>
+              <select
+                id="settlement_fy_select"
+                name="settlement_fy_select"
+                aria-label="Financial Year"
+                value={activeFy === 'ALL' ? 'ALL' : String(activeFy)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setSelectedFy(v === 'ALL' ? 'ALL' : Number(v));
+                  setSelectedMonth(null);
+                  setCurrentPage(1);
+                }}
+                className="bg-transparent text-xs font-extrabold text-slate-900 outline-none cursor-pointer"
+              >
+                {availableFyYears.map((fyStart) => (
+                  <option key={fyStart} value={String(fyStart)}>
+                    {formatFinancialYearLabel(fyStart)}
+                  </option>
+                ))}
+                <option value="ALL">All FY</option>
+              </select>
+            </div>
+
             <div className="flex items-center gap-1.5 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-2.5 py-1.5">
               
               <span className="text-[10px] font-bold text-slate-500 uppercase">
@@ -553,7 +588,7 @@ export const SettlementRegisterView: React.FC<SettlementRegisterViewProps> = ({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-700" />
               <span>
-                Showing {MONTH_NAMES[selectedMonth]} {activeYear} ({finalFilteredSettles.length} Settlements found)
+                Showing {activeScopeLabel} ({finalFilteredSettles.length} Settlements found)
               </span>
             </div>
             <button

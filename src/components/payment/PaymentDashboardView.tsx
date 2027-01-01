@@ -25,7 +25,15 @@ import { PaymentMaster } from '../../types/payment.types';
 import { SettledMrRegistry } from '../../lib/settledMrLock';
 import { cn, formatIndianCurrency, formatIndianCompactCurrency } from '../../lib/utils';
 import { parseRecordDate } from '../../services/dashboardCalculationService';
-import { aggregatePremiumsFromTables, filterAggregatedPremiums, normalizeKey } from '../../services/paymentCalculationEngine';
+import { aggregatePremiumsFromTables, normalizeKey } from '../../services/paymentCalculationEngine';
+import {
+  FinancialYearSelection,
+  getCurrentFinancialYearStart,
+  getFinancialYearStartFromParts,
+  formatFinancialYearLabel,
+  isDateInFinancialYear,
+  formatFinancialYearScopeLabel
+} from '../../lib/financialYear';
 import { PaginationControls } from '../PaginationControls';
 
 export interface PaymentDashboardViewProps {
@@ -87,17 +95,18 @@ export function PaymentDashboardView({
   settledMrRegistry,
   canOverrideSettledLock
 }: PaymentDashboardViewProps) {
-  // Extract all available years from payment records and arrivals
-  const availableYears = useMemo(() => {
+  // Extract all available Indian Financial Years (01-04 to 31-03)
+  const currentFyStart = getCurrentFinancialYearStart();
+  const availableFyYears = useMemo(() => {
     const years = new Set<number>();
-    const currentYr = new Date().getFullYear();
-    years.add(currentYr);
+    years.add(currentFyStart);
+    years.add(currentFyStart + 1);
 
     paymentList.forEach(p => {
       const d = getPaymentDate(p);
       const parsed = parseRecordDate(d);
       if (parsed.isValid && parsed.year >= 2000 && parsed.year <= 2100) {
-        years.add(parsed.year);
+        years.add(getFinancialYearStartFromParts(parsed.year, parsed.month));
       }
     });
 
@@ -105,41 +114,43 @@ export function PaymentDashboardView({
       const d = getArrivalDate(a);
       const parsed = parseRecordDate(d);
       if (parsed.isValid && parsed.year >= 2000 && parsed.year <= 2100) {
-        years.add(parsed.year);
+        years.add(getFinancialYearStartFromParts(parsed.year, parsed.month));
       }
     });
 
     return Array.from(years).sort((a, b) => b - a);
-  }, [paymentList, verifiedArrivals]);
+  }, [paymentList, verifiedArrivals, currentFyStart]);
+
   const [startDateFilter, setStartDateFilter] = useState("");
   const [endDateFilter, setEndDateFilter] = useState("");
-  // Year and Month selection state
-  const [selectedYear, setSelectedYear] = useState<number>(() => {
-    return availableYears.length > 0 ? availableYears[0] : new Date().getFullYear();
-  });
+  // Financial Year & Month selection state (defaults to active Indian FY, e.g. FY2026-2027)
+  const [selectedFy, setSelectedFy] = useState<FinancialYearSelection>(currentFyStart);
 
-  // Keep selectedYear synced if availableYears updates
-  const activeYear = availableYears.includes(selectedYear) ? selectedYear : (availableYears[0] || new Date().getFullYear());
+  // Keep selectedFy valid if availableFyYears updates
+  const activeFy: FinancialYearSelection =
+    selectedFy === 'ALL' || availableFyYears.includes(selectedFy)
+      ? selectedFy
+      : currentFyStart;
 
-  // Month filter: null = All Months in activeYear, 0-11 = specific month
+  // Month filter: null = All Months in activeFy, 0-11 = specific month
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
 
-  // Filter records based on selected Year & Month
+  // Filter records based on selected Financial Year & Month
   const yearMonthFilteredPayments = useMemo(() => {
     return paymentList.filter(p => {
       const d = getPaymentDate(p);
       const parsed = parseRecordDate(d);
-      
-      // If date is unparseable or year 0, we include it when no specific month is selected or keep in current year
+
+      // If date is unparseable or year 0, keep when no specific month is selected
       if (!parsed.isValid || parsed.year === 0) {
         return selectedMonth === null;
       }
 
-      if (parsed.year !== activeYear) return false;
+      if (activeFy !== 'ALL' && !isDateInFinancialYear(parsed.year, parsed.month, activeFy)) return false;
       if (selectedMonth !== null && parsed.month !== selectedMonth) return false;
       return true;
     });
-  }, [paymentList, activeYear, selectedMonth]);
+  }, [paymentList, activeFy, selectedMonth]);
 
   // Verified arrivals in active scope
   const scopedVerifiedArrivals = useMemo(() => {
@@ -149,11 +160,11 @@ export function PaymentDashboardView({
       if (!parsed.isValid || parsed.year === 0) {
         return selectedMonth === null;
       }
-      if (parsed.year !== activeYear) return false;
+      if (activeFy !== 'ALL' && !isDateInFinancialYear(parsed.year, parsed.month, activeFy)) return false;
       if (selectedMonth !== null && parsed.month !== selectedMonth) return false;
       return true;
     });
-  }, [verifiedArrivals, activeYear, selectedMonth]);
+  }, [verifiedArrivals, activeFy, selectedMonth]);
 
   // Calculate active scope totals (displayed on the top KPI cards)
   const totalPaidSum = useMemo(() => {
@@ -198,8 +209,19 @@ export function PaymentDashboardView({
   }, [paymentList]);
 
   const totalPremiumData = useMemo(() => {
-    return filterAggregatedPremiums(aggregatedPremiums, activeYear, selectedMonth);
-  }, [aggregatedPremiums, activeYear, selectedMonth]);
+    const filtered = aggregatedPremiums.mrsWithPremium.filter(m => {
+      if (activeFy !== 'ALL' && !isDateInFinancialYear(m.year, m.month, activeFy)) return false;
+      if (selectedMonth !== null && m.month !== selectedMonth) return false;
+      return true;
+    });
+    let sum = 0;
+    filtered.forEach(m => { sum += m.totalPremiumAmount; });
+    return {
+      sum: Number(sum.toFixed(2)),
+      count: filtered.length,
+      mrs: filtered
+    };
+  }, [aggregatedPremiums, activeFy, selectedMonth]);
 
   // Combined with text search for the data table
   /* const finalFilteredPayments = useMemo(() => {
@@ -269,9 +291,8 @@ export function PaymentDashboardView({
   ]);
 
   // Scope label for UI badges
-  const activeScopeLabel = selectedMonth !== null 
-    ? `${MONTH_NAMES[selectedMonth]} ${activeYear}` 
-    : `FY / Year ${activeYear} (All Months)`;
+  const activeScopeLabel = formatFinancialYearScopeLabel(activeFy, selectedMonth, MONTH_NAMES);
+  const activeFyShortLabel = activeFy === 'ALL' ? 'All FY' : formatFinancialYearLabel(activeFy);
 
   const handleExportCsv = () => {
     if (finalFilteredPayments.length === 0) {
@@ -363,7 +384,7 @@ export function PaymentDashboardView({
     link.setAttribute('href', encodedUri);
     const dateSuffix = new Date().toISOString().split('T')[0];
     const monthSuffix = selectedMonth !== null ? `_${MONTH_NAMES[selectedMonth]}` : '';
-    link.setAttribute('download', `Payment_Operations_${activeYear}${monthSuffix}_${dateSuffix}.csv`);
+    link.setAttribute('download', `Payment_Operations_${activeFyShortLabel.replace(/\s+/g, '_')}${monthSuffix}_${dateSuffix}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -380,7 +401,7 @@ export function PaymentDashboardView({
               className="text-[11px] font-bold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded-lg border border-purple-200 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3 h-3" />
-              Reset to All Months ({activeYear})
+              Reset to All Months ({activeFyShortLabel})
             </button>
           )}
         </div>
@@ -483,7 +504,7 @@ export function PaymentDashboardView({
               className="text-[10px] font-bold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded-lg border border-purple-200 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3 h-3" />
-              Reset to All Months ({activeYear})
+              Reset to All Months ({activeFyShortLabel})
             </button>
           )}
         </div>
@@ -609,7 +630,33 @@ export function PaymentDashboardView({
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
           />
         </div>
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+          {/* Financial Year Selector */}
+          <div className="flex items-center gap-1.5 bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5">
+            <Calendar className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+            <span className="text-[10px] font-black text-purple-900 uppercase">FY:</span>
+            <select
+              id="payment_fy_select"
+              name="payment_fy_select"
+              aria-label="Financial Year"
+              value={activeFy === 'ALL' ? 'ALL' : String(activeFy)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSelectedFy(v === 'ALL' ? 'ALL' : Number(v));
+                setSelectedMonth(null);
+                setCurrentPage(1);
+              }}
+              className="bg-transparent text-xs font-extrabold text-purple-950 outline-none cursor-pointer"
+            >
+              {availableFyYears.map((fyStart) => (
+                <option key={fyStart} value={String(fyStart)}>
+                  {formatFinancialYearLabel(fyStart)}
+                </option>
+              ))}
+              <option value="ALL">All FY</option>
+            </select>
+          </div>
+
           <div className="flex items-center gap-1.5 bg-[#FDE7E6] border border-[#FBCFCB] rounded-lg px-2.5 py-1.5">
             
             <span className="text-[10px] font-bold text-slate-500 uppercase">
@@ -682,7 +729,7 @@ export function PaymentDashboardView({
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-purple-700" />
             <span>
-              Showing {MONTH_NAMES[selectedMonth]} {activeYear} ({finalFilteredPayments.length} Payment Vouchers found)
+              Showing {activeScopeLabel} ({finalFilteredPayments.length} Payment Vouchers found)
             </span>
           </div>
           <button
