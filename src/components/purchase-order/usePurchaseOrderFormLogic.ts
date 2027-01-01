@@ -1156,13 +1156,41 @@ export function usePurchaseOrderFormLogic({
       return;
     }
 
-    const upperSupplier = (formData.supplier || '').trim().toUpperCase();
+    /* const upperSupplier = (formData.supplier || '').trim().toUpperCase();
     const isValidSupplier = supplierList.length > 0
       ? supplierList.some(s => (s.supp_name && s.supp_name.toUpperCase() === upperSupplier) || (s.supp_code && s.supp_code.toUpperCase() === (formData.supplier_code || '').trim().toUpperCase()))
       : Boolean(upperSupplier);
 
     if (!upperSupplier || !isValidSupplier) {
       alert("Please select a valid option for Supplier.");
+      return;
+    }
+    if (!upperSupplier || !isValidSupplier) {
+      alert("Please select a valid option for Supplier.");
+      return;
+    } */
+    
+    const upperSupplier = (formData.supplier || '').trim().toUpperCase();
+    const upperSupplierCode = (formData.supplier_code || '').trim().toUpperCase();
+
+    const selectedSupplier = supplierList.find(
+      s =>
+        (s.supp_name && s.supp_name.toUpperCase() === upperSupplier) ||
+        (s.supp_code && s.supp_code.toUpperCase() === upperSupplierCode)
+    );
+
+    const isValidSupplier = supplierList.length > 0
+      ? Boolean(selectedSupplier)
+      : Boolean(upperSupplier);
+
+    if (!upperSupplier || !isValidSupplier) {
+      alert("Please select a valid option for Supplier.");
+      return;
+    }
+
+    // Validate Supplier Account Number
+    if (!selectedSupplier?.acc_no || !String(selectedSupplier.acc_no).trim()) {
+      alert("Supplier Account Number missing. Please update the Supplier Acc No.");
       return;
     }
 
