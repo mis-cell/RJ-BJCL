@@ -30,6 +30,7 @@ interface AdminDeskClassicLayoutProps {
   isExporting: boolean;
   fetchData: () => void;
   onClose?: () => void;
+  isFullAdmin?: boolean;
 }
 
 export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
@@ -49,7 +50,8 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
   handleDatabaseExport,
   isExporting,
   fetchData,
-  onClose
+  onClose,
+  isFullAdmin = true
 }) => {
   const [maintenanceEnabled, setMaintenanceEnabled] = React.useState(false);
   const [showBackupModal, setShowBackupModal] = React.useState(false);
@@ -64,6 +66,7 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
   const [actionFeedback, setActionFeedback] = React.useState<string | null>(null);
 
   const loadAdminServerState = React.useCallback(async () => {
+    if (!isFullAdmin) return;
     try {
       const [mRes, bRes] = await Promise.all([
         fetch("/api/maintenance"),
@@ -80,14 +83,15 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
         if (bJson?.dbConnection) setDbConnInfo(bJson.dbConnection);
       }
     } catch (_e) {}
-  }, []);
+  }, [isFullAdmin]);
 
   React.useEffect(() => {
+    if (!isFullAdmin) return;
     loadAdminServerState();
     const onMaintChanged = () => loadAdminServerState();
     window.addEventListener("maintenance-mode-changed", onMaintChanged);
     return () => window.removeEventListener("maintenance-mode-changed", onMaintChanged);
-  }, [loadAdminServerState]);
+  }, [isFullAdmin, loadAdminServerState]);
 
   const handleToggleMaintenance = async () => {
     try {
@@ -194,9 +198,11 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
           <span className="text-[11px] font-black uppercase tracking-wider italic">
             System Administration Console - Relational Schema &amp; Business Policy Desk
           </span>
-          <span className="hidden md:inline-block ml-2 px-2 py-0.5 rounded bg-black/25 text-[10px] font-mono font-bold">
-            PostgreSQL: {dbConnInfo.host}:{dbConnInfo.port}/{dbConnInfo.database}
-          </span>
+          {isFullAdmin && (
+            <span className="hidden md:inline-block ml-2 px-2 py-0.5 rounded bg-black/25 text-[10px] font-mono font-bold">
+              PostgreSQL: {dbConnInfo.host}:{dbConnInfo.port}/{dbConnInfo.database}
+            </span>
+          )}
         </div>
         {onClose && (
           <button
@@ -260,42 +266,47 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
                   Refresh
                 </button>
 
-                {/* Maintenance Mode Toggle Button */}
-                <button
-                  type="button"
-                  onClick={handleToggleMaintenance}
-                  disabled={busyAction === "maintenance"}
-                  className={`px-2.5 py-1 font-black text-xs border cursor-pointer transition-colors ${
-                    maintenanceEnabled
-                      ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-950"
-                      : "bg-slate-800 hover:bg-slate-900 text-white border-black"
-                  }`}
-                >
-                  {maintenanceEnabled ? "● Maintenance Mode: ON (Click to Turn OFF)" : "Maintenance Mode: OFF"}
-                </button>
+                {/* Admin-Only Server Controls */}
+                {isFullAdmin && (
+                  <>
+                    {/* Maintenance Mode Toggle Button */}
+                    <button
+                      type="button"
+                      onClick={handleToggleMaintenance}
+                      disabled={busyAction === "maintenance"}
+                      className={`px-2.5 py-1 font-black text-xs border cursor-pointer transition-colors ${
+                        maintenanceEnabled
+                          ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-950"
+                          : "bg-slate-800 hover:bg-slate-900 text-white border-black"
+                      }`}
+                    >
+                      {maintenanceEnabled ? "● Maintenance Mode: ON (Click to Turn OFF)" : "Maintenance Mode: OFF"}
+                    </button>
 
-                {/* PostgreSQL Backups & Restore Modal Trigger */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    loadAdminServerState();
-                    setShowBackupModal(true);
-                  }}
-                  className="px-2.5 py-1 bg-teal-700 hover:bg-teal-800 text-white font-black text-xs border border-teal-950 cursor-pointer transition-colors"
-                >
-                  <Database className="h-3.5 w-3.5 inline mr-1" />
-                  PG Backups ({backupList.length})
-                </button>
+                    {/* PostgreSQL Backups & Restore Modal Trigger */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        loadAdminServerState();
+                        setShowBackupModal(true);
+                      }}
+                      className="px-2.5 py-1 bg-teal-700 hover:bg-teal-800 text-white font-black text-xs border border-teal-950 cursor-pointer transition-colors"
+                    >
+                      <Database className="h-3.5 w-3.5 inline mr-1" />
+                      PG Backups ({backupList.length})
+                    </button>
 
-                {/* Recover Missing Data Button */}
-                <button
-                  type="button"
-                  onClick={handleRecoverMissingData}
-                  disabled={busyAction === "recover"}
-                  className="px-2.5 py-1 bg-purple-700 hover:bg-purple-800 text-white font-black text-xs border border-purple-950 cursor-pointer transition-colors disabled:opacity-50"
-                >
-                  {busyAction === "recover" ? "Recovering..." : "Recover Missing Data"}
-                </button>
+                    {/* Recover Missing Data Button */}
+                    <button
+                      type="button"
+                      onClick={handleRecoverMissingData}
+                      disabled={busyAction === "recover"}
+                      className="px-2.5 py-1 bg-purple-700 hover:bg-purple-800 text-white font-black text-xs border border-purple-950 cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      {busyAction === "recover" ? "Recovering..." : "Recover Missing Data"}
+                    </button>
+                  </>
+                )}
               </div>
 
               {/* Right Controls: Search, New Record, Export, Import */}
@@ -311,39 +322,44 @@ export const AdminDeskClassicLayout: React.FC<AdminDeskClassicLayoutProps> = ({
                   />
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (!selectedTable) return;
-                    const emptyRow: any = {};
-                    editorColumns.forEach((c) => (emptyRow[c] = ""));
-                    if (setIsNewRow) setIsNewRow(true);
-                    setEditingRow(emptyRow);
-                  }}
-                  className="px-3 py-1 bg-[#D94B5A] text-white font-black text-xs border-t-blue-400 border-l-blue-400 border-b-blue-950 border-r-blue-950 border cursor-pointer hover:bg-blue-900 transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5 inline mr-1" />
-                  + New Record
-                </button>
+                {selectedTable && (
+                  <button
+                    onClick={() => {
+                      const emptyRow: any = {};
+                      editorColumns.forEach((c) => (emptyRow[c] = ""));
+                      if (setIsNewRow) setIsNewRow(true);
+                      setEditingRow(emptyRow);
+                    }}
+                    className="px-3 py-1 bg-[#D94B5A] text-white font-black text-xs border-t-blue-400 border-l-blue-400 border-b-blue-950 border-r-blue-950 border cursor-pointer hover:bg-blue-900 transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5 inline mr-1" />
+                    + New Record
+                  </button>
+                )}
 
-                <button
-                  onClick={handleDatabaseExport}
-                  disabled={isExporting}
-                  className="px-3 py-1 bg-emerald-700 text-white font-black text-xs border-t-emerald-400 border-l-emerald-400 border-b-emerald-950 border-r-emerald-950 border cursor-pointer hover:bg-emerald-800 disabled:opacity-50 transition-colors"
-                >
-                  <Download className="h-3.5 w-3.5 inline mr-1" />
-                  {isExporting ? "Exporting..." : "Export All DB"}
-                </button>
+                {isFullAdmin && (
+                  <>
+                    <button
+                      onClick={handleDatabaseExport}
+                      disabled={isExporting}
+                      className="px-3 py-1 bg-emerald-700 text-white font-black text-xs border-t-emerald-400 border-l-emerald-400 border-b-emerald-950 border-r-emerald-950 border cursor-pointer hover:bg-emerald-800 disabled:opacity-50 transition-colors"
+                    >
+                      <Download className="h-3.5 w-3.5 inline mr-1" />
+                      {isExporting ? "Exporting..." : "Export All DB"}
+                    </button>
 
-                <label className="px-3 py-1 bg-indigo-700 text-white font-black text-xs border-t-indigo-400 border-l-indigo-400 border-b-indigo-950 border-r-indigo-950 border cursor-pointer hover:bg-indigo-800 transition-colors">
-                  <Upload className="h-3.5 w-3.5 inline mr-1" />
-                  Import CSV
-                  <input type="file" accept=".csv" onChange={handleCsvImport} className="hidden" />
-                </label>
+                    <label className="px-3 py-1 bg-indigo-700 text-white font-black text-xs border-t-indigo-400 border-l-indigo-400 border-b-indigo-950 border-r-indigo-950 border cursor-pointer hover:bg-indigo-800 transition-colors">
+                      <Upload className="h-3.5 w-3.5 inline mr-1" />
+                      Import CSV
+                      <input type="file" accept=".csv" onChange={handleCsvImport} className="hidden" />
+                    </label>
+                  </>
+                )}
               </div>
             </div>
 
             {/* PostgreSQL Backups & Restore Modal */}
-            {showBackupModal && (
+            {isFullAdmin && showBackupModal && (
               <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
                 <div className="bg-white border-2 border-slate-800 rounded-lg shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
                   <div className="bg-[#D94B5A] text-white px-4 py-2.5 flex items-center justify-between">

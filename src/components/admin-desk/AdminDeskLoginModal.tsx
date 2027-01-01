@@ -5,7 +5,7 @@ import { dbModule } from '../../services/dbModule';
 import { hasAnyExplicitTablePermission } from '../../lib/permissions';
 
 interface AdminDeskLoginModalProps {
-  onSuccess: (isFullAdmin?: boolean) => void;
+  onSuccess: (isFullAdmin?: boolean, allowedModules?: string) => void;
   onLogin?: () => void;
 }
 
@@ -57,7 +57,17 @@ export const AdminDeskLoginModal: React.FC<AdminDeskLoginModalProps> = ({
       if (matchedUser) {
         const role = String(matchedUser.role || '').toUpperCase();
         const level = String(matchedUser.level || '').toUpperCase();
-        const isAdminPrivileged = role === 'ADMIN' || role === 'ADMINISTRATOR' || level === 'ADMIN' || level === 'L5';
+        const uname = String(matchedUser.username || '').toUpperCase();
+        const rawAllowed = String(matchedUser.allowed_modules || '').trim();
+        const isFullAdmin =
+          role === 'ADMIN' ||
+          role === 'ADMINISTRATOR' ||
+          role === 'SUPER_ADMIN' ||
+          level === 'ADMIN' ||
+          level === 'MAX' ||
+          uname === 'ADMIN' ||
+          rawAllowed === '*';
+        const isAdminPrivileged = isFullAdmin || level === 'L5';
         const hasAssignedTables = hasAnyExplicitTablePermission(matchedUser.allowed_modules);
 
         if (!isAdminPrivileged && !hasAssignedTables) {
@@ -67,8 +77,8 @@ export const AdminDeskLoginModal: React.FC<AdminDeskLoginModalProps> = ({
         }
 
         if (String(matchedUser.password || '') === cleanPass) {
-          onSuccess(isAdminPrivileged);
-          if (isAdminPrivileged && onLogin) onLogin();
+          onSuccess(isFullAdmin, matchedUser.allowed_modules);
+          if (isFullAdmin && onLogin) onLogin();
           setIsVerifying(false);
           return;
         } else {
@@ -81,7 +91,7 @@ export const AdminDeskLoginModal: React.FC<AdminDeskLoginModalProps> = ({
       // Fallback for Master Admin
       if (cleanUser.toUpperCase() === 'ADMIN') {
         if (cleanPass === 'Admin@1234' || cleanPass === 'Admin@4321' || cleanPass === 'ADMIN') {
-          onSuccess(true);
+          onSuccess(true, '*');
           if (onLogin) onLogin();
           setIsVerifying(false);
           return;

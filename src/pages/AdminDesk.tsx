@@ -7,7 +7,8 @@ import { AdminDeskClassicLayout } from '../components/admin-desk/AdminDeskClassi
 import {
   hasTableAccess,
   hasAnyExplicitTablePermission,
-  getCurrentUserContext
+  getCurrentUserContext,
+  normalizeAllowedModules
 } from '../lib/permissions';
 
 interface AdminDeskProps {
@@ -25,6 +26,7 @@ export default function AdminDesk({
 }: AdminDeskProps) {
   const [permTick, setPermTick] = useState(0);
   const [adminOverride, setAdminOverride] = useState(false);
+  const [overrideAllowedModules, setOverrideAllowedModules] = useState<string[] | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => isAdmin || hasAnyExplicitTablePermission()
   );
@@ -35,13 +37,33 @@ export default function AdminDesk({
     return () => window.removeEventListener('bally-permissions-updated', onPermUpdated);
   }, []);
 
+  const isFullAdmin = useMemo(() => {
+    if (adminOverride) return true;
+    const ctx = getCurrentUserContext();
+    const role = String(ctx?.userRole || (ctx as any)?.role || '').trim().toUpperCase();
+    const level = String(ctx?.userLevel || (ctx as any)?.level || '').trim().toUpperCase();
+    const username = String(ctx?.username || ctx?.userName || (ctx as any)?.userId || '').trim().toUpperCase();
+    const activeMods = overrideAllowedModules ?? normalizeAllowedModules(ctx?.allowedModules || []);
+    return (
+      activeMods.includes('*') ||
+      role === 'ADMIN' ||
+      role === 'ADMINISTRATOR' ||
+      role === 'SUPER_ADMIN' ||
+      level === 'ADMIN' ||
+      level === 'MAX' ||
+      username === 'ADMIN' ||
+      isAdmin
+    );
+  }, [adminOverride, isAdmin, overrideAllowedModules, permTick]);
+
   const canAccessTable = React.useCallback(
     (tableName: string) => {
-      if (adminOverride) return true;
+      if (isFullAdmin) return true;
       const ctx = getCurrentUserContext();
-      return hasTableAccess(tableName, ctx.allowedModules, isAdmin);
+      const activeMods = overrideAllowedModules ?? ctx.allowedModules;
+      return hasTableAccess(tableName, activeMods, false);
     },
-    [adminOverride, isAdmin, permTick]
+    [isFullAdmin, overrideAllowedModules, permTick]
   );
 
   // Data & Master Hook
@@ -68,12 +90,13 @@ export default function AdminDesk({
   } = useAdminDeskData({ isAuthenticated, canAccessTable });
 
   const visibleTables = useMemo(() => {
-    if (adminOverride) return tables;
+    if (isFullAdmin) return tables;
     const ctx = getCurrentUserContext();
+    const activeMods = overrideAllowedModules ?? ctx.allowedModules;
     return tables.filter((t) =>
-      hasTableAccess(t.name, ctx.allowedModules, isAdmin)
+      hasTableAccess(t.name, activeMods, false)
     );
-  }, [tables, isAdmin, adminOverride, permTick]);
+  }, [tables, isFullAdmin, overrideAllowedModules, permTick]);
 
   // Keep selectedTable strictly inside the user's allowed tables
   useEffect(() => {
@@ -91,8 +114,13 @@ export default function AdminDesk({
   if (!isAuthenticated) {
     return (
       <AdminDeskLoginModal
-        onSuccess={(isFullAdmin) => {
-          if (isFullAdmin) setAdminOverride(true);
+        onSuccess={(fullAdminFlag, matchedAllowedMods) => {
+          if (fullAdminFlag) {
+            setAdminOverride(true);
+            setOverrideAllowedModules(['*']);
+          } else if (matchedAllowedMods !== undefined) {
+            setOverrideAllowedModules(normalizeAllowedModules(matchedAllowedMods));
+          }
           setIsAuthenticated(true);
         }}
       />
@@ -123,7 +151,7 @@ export default function AdminDesk({
         tables={visibleTables}
         selectedTable={selectedTable}
         setSelectedTable={setSelectedTable}
-        data={selectedTable ? data : []}
+        data={selectedTable && visibleTables.some((t) => t.name === selectedTable.name) ? data : []}
         loading={loading}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
@@ -137,6 +165,7 @@ export default function AdminDesk({
         isExporting={isExporting}
         fetchData={fetchData}
         onClose={onClose}
+        isFullAdmin={isFullAdmin}
       />
     </div>
   );
