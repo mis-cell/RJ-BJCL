@@ -50,6 +50,7 @@ export default function SaudaEntry({
 
   const [brokers, setBrokers] = useState<string[]>([]);
   const [suppliers, setSuppliers] = useState<string[]>([]);
+  const [supplierMaster, setSupplierMaster] = useState<any[]>([]);
   const [areas, setAreas] = useState<string[]>([]);
   const [agencies, setAgencies] = useState<any[]>([]);
   const [grades, setGrades] = useState<any[]>([]);
@@ -231,7 +232,16 @@ export default function SaudaEntry({
         setBaseRateApprovalState(getCachedBaseRateApprovalState());
 
         if (brokData) setBrokers(brokData.map((b: any) => b.brok_name || b.name || '').filter(Boolean));
-        if (suppData) setSuppliers(suppData.map((s: any) => s.supp_name || s.name || '').filter(Boolean));
+        //if (suppData) setSuppliers(suppData.map((s: any) => s.supp_name || s.name || '').filter(Boolean));
+        if (Array.isArray(suppData)) {
+          setSupplierMaster(suppData);
+
+          setSuppliers(
+            suppData
+              .map((s: any) => s.supp_name || s.name || '')
+              .filter(Boolean)
+          );
+        }
         if (areaData) setAreas(areaData.map((a: any) => a.area_name || a.name || '').filter(Boolean));
         if (agcData) setAgencies(agcData);
         if (gradeData) setGrades(gradeData);
@@ -680,6 +690,7 @@ export default function SaudaEntry({
   };
 
   const handleSave = async (targetMode: 'DRAFT' | 'SUBMIT' = 'SUBMIT') => {
+    
     const freshApproval = await getBaseRateApprovalState(true);
     setBaseRateApprovalState(freshApproval);
     if (!freshApproval.isApproved) {
@@ -697,6 +708,51 @@ export default function SaudaEntry({
     }
     if (isUser010) {
       alert("🔒 Notice: User 010 (Checker) can only Approve or Reject entries from the Sauda Approval Dashboard.");
+      return;
+    }
+    // --------------------------------------------------
+    // SUPPLIER VALIDATION
+    // --------------------------------------------------
+
+    const upperSupplier = String(formData.supplier || '').trim().toUpperCase();
+    const upperSupplierCode = String(formData.supplier_code || '').trim().toUpperCase();
+
+    const selectedSupplier = supplierMaster.find((s: any) => {
+      const supplierName = String(s.supp_name || s.name || '')
+        .trim()
+        .toUpperCase();
+
+      const supplierCode = String(s.supp_code || s.supplier_code || '')
+        .trim()
+        .toUpperCase();
+
+      return (
+        (upperSupplier !== '' && supplierName === upperSupplier) ||
+        (upperSupplierCode !== '' && supplierCode === upperSupplierCode)
+      );
+    });
+
+    const isValidSupplier = supplierMaster.length > 0
+      ? Boolean(selectedSupplier)
+      : Boolean(upperSupplier);
+
+    if (!upperSupplier || !isValidSupplier) {
+      alert("Please select a valid option for Supplier.");
+      return;
+    }
+
+    // --------------------------------------------------
+    // SUPPLIER JCI REGISTRATION NUMBER VALIDATION
+    // --------------------------------------------------
+
+    const supplierJciNo = String(
+      selectedSupplier?.jc_regis_no ?? ''
+    ).trim();
+
+    if (!supplierJciNo) {
+      alert(
+        "Supplier JCI Registration Number Missing. Please update the Supplier JCI No."
+      );
       return;
     }
 

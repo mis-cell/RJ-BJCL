@@ -1188,9 +1188,9 @@ export function usePurchaseOrderFormLogic({
       return;
     }
 
-    // Validate Supplier Account Number
-    if (!selectedSupplier?.acc_no || !String(selectedSupplier.acc_no).trim()) {
-      alert("Supplier Account Number missing. Please update the Supplier Acc No.");
+    // Validate Supplier JCI Number
+    if (!selectedSupplier?.jc_regis_no || !String(selectedSupplier.jc_regis_no).trim()) {
+      alert("Supplier JCI Registration Number Missing. Please update the Supplier JCI No.");
       return;
     }
 
